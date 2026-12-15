@@ -38,6 +38,20 @@ to that installation's absolute executable path. Missing or unusable helpers
 fail provider activation; there is no PATH search. Discovery is not consent.
 Do not select this bundle for remote pairing or on a non-Linux host.
 
+For a stock DSH host without an existing Computer Use row, run
+`node bridge.mjs --list` from the installed provider. Discovery resolves local
+entry points and peers without importing drivers; `installedUnverified` is
+not a usable session. To select the local package, pass the JSON overlay from
+`node bridge.mjs --select gxde-dsh-computer-use /usr/bin/gxde-computer-use`
+to the host for this launch only, **instead of** the bundle. The equivalent
+API is `selectBridge(packageName, {from, helperPath})` from the `/bridge`
+export; `from` is the host's absolute package.json path. This mode reserves
+the official slot, verifies the protocol and queries native window channels
+before publishing tools. It neither returns window titles during discovery
+nor requests a lease. Unload the provider to revoke it. A missing, stopped
+or unresponsive backend does not leave an active registration. Managed GXDE
+launchers still require their own explicit `--computer-use` binding.
+
 The package metadata field `gxdeComputerUse.launchBinding: 1` advertises
 support for managed admission; it does not enable the provider.
 

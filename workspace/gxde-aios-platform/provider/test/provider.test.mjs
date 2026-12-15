@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isolateStopState } from './private-stop-state.mjs'
 import { Context } from '@deepseek-ai/cordis'
@@ -12,7 +13,7 @@ import Registry from '@deepseek-ai/dsh-computer-use'
 import Tools from '@deepseek-ai/dsh-tools'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as plugin from '../index.mjs'
-import { detectBridge, bridgeConfiguration } from '../bridge.mjs'
+import { detectBridge, discoverBridges, bridgeConfiguration } from '../bridge.mjs'
 import { NativeSession } from '../safety.mjs'
 import { framePoint, captureForAgent } from '../image.mjs'
 
@@ -104,7 +105,10 @@ test('ecosystem detection reads pinned metadata, does not execute bootstraps or 
     const req={from,platform,arch};assert.equal(detectBridge(req).state,'notInstalled')
     const dir=join(root,'node_modules',name);mkdirSync(dir,{recursive:true});const file=join(dir,'package.json')
     writeFileSync(file,JSON.stringify({name,version:'9.0.0'}));assert.equal(detectBridge(req).state,'versionMismatch')
-    writeFileSync(file,JSON.stringify({name,version}));const d=detectBridge(req);assert.equal(d.state,'installedUnverified')
+    writeFileSync(file,JSON.stringify({name,version}))
+    assert.equal(detectBridge(req).state,'invalidInstallation')
+    writeFileSync(join(dir,'index.js'), 'throw Error("Discovery must not import the driver")')
+    const d=detectBridge(req);assert.equal(d.state,'installedUnverified')
     for (const apps of [[], ['*'], ['.exe'], ['  ']]) assert.throws(()=>bridgeConfiguration(d,apps))
     const [{ insert: [row] }] = bridgeConfiguration(d,['Editor'])
     assert.equal(row.disabled,true)
@@ -112,7 +116,7 @@ test('ecosystem detection reads pinned metadata, does not execute bootstraps or 
     assert.deepEqual(config.allowedApps,['Editor']); if(platform==='darwin'){assert.equal(config.permissionMode,'prompt');assert.equal(config.autoSetup,false)}
     else assert.equal(config.requireApprovalForTyping,true)
   }
-  assert.equal(detectBridge({platform:'linux',arch:'x64',from}).state,'unsupported')
+  assert.equal(detectBridge({platform:'linux',arch:'x64',from}).state,'notInstalled')
 })
 
 test('official providers win over community packages but cannot grant an app list or replace a private registry', t => {
@@ -124,9 +128,14 @@ test('official providers win over community packages but cannot grant an app lis
     const dir = join(base, 'node_modules', name)
     mkdirSync(dir, { recursive:true })
     writeFileSync(join(dir,'package.json'), JSON.stringify({ name, version, peerDependencies:{ [registry]:version } }))
+    writeFileSync(join(dir,'index.js'), 'throw Error("Discovery must not import the driver")')
+    if (name === registry) writeFileSync(join(dir,'brand.js'), 'throw Error("Discovery must not import brands")')
     return dir
   }
-  install(registry, version)
+  mkdirSync(join(root,'node_modules','@deepseek-ai'), {recursive:true})
+  const resolve = createRequire(import.meta.url).resolve
+  for (const name of [registry,'@deepseek-ai/cordis'])
+    symlinkSync(dirname(resolve(name + '/package.json')), join(root,'node_modules',name),'dir')
   for (const [platform, name, community, fallback] of [
     ['darwin', '@deepseek-ai/dsh-experimental-cua-macos', 'dsh-codex-computer-use', '0.1.0-experimental.5'],
     ['win32', '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', 'dsh-computer-use-windows', '0.2.1'],
@@ -140,6 +149,8 @@ test('official providers win over community packages but cannot grant an app lis
       const selected = detect(arch)
       assert.equal(selected.name, name)
       assert.equal(selected.gxdeWindowLease, false)
+      assert.deepEqual(discoverBridges({platform,arch,from}).filter(row => row.state === 'installedUnverified').map(row => row.name),
+        (platform === 'darwin' ? arch === 'arm64' : arch === 'x64') ? [name,community] : [name])
       assert.throws(() => bridgeConfiguration(selected, ['Editor']), /cannot enforce/)
       const [{ insert: [slot, driver] }] = bridgeConfiguration(selected)
       assert.equal(slot.name, registry)

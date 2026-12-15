@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { assertBundlePlatform, boot, initProfile, loadProfileDirectory } from '@deepseek-ai/dsh-app-boot'
 import { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import { discoverBridges, selectBridge } from 'gxde-dsh-computer-use/bridge'
 
 const run = promisify(execFile), req = createRequire(import.meta.url)
 const pkg = 'gxde-dsh-computer-use', provider = 'gxde-computer-use-linux'
@@ -165,6 +166,25 @@ const exited=once(window,'close'), lines=createInterface({input:window.stdout})[
 const counts=async()=>{window.stdin.write('r');const line=(await lines.next()).value;assert.match(line,/^\d+ \d+$/);return line.split(' ').map(Number)}
 try {
   assert.equal((await lines.next()).value,'ready')
+  const [local] = discoverBridges({from:anchor})
+  assert.equal(local.name, pkg)
+  assert.equal(local.enabled, false)
+  assert.equal(await helperCount(), 0)
+  const selection = selectBridge(pkg, {from:anchor, helperPath:helper})
+  await withHost(false, selection, async (host, tools, registry) => {
+    usable(host, tools, registry)
+    assert.equal(await helperCount(), 1)
+    assert.equal(host.get('gxdeDesktopSafety').snapshot().state, 'idle')
+    assert.throws(() => registry.register('other'), /already registered/)
+    await withAgent(host, async call => {
+      const {windows} = accepted(await call('list'))
+      assert.ok(windows.some(w => w.title === 'W5 observation window'))
+      refused(await call('inspect', {lease:'not-granted'}))
+    })
+    assert.equal(await helperCount(), 1)
+  })
+  assert.equal(await helperCount(), 0)
+  console.log('Explicit installed selection: one live helper, owned window listed without a lease, inspection denied, slot released')
   await withHost(false, [{insert:[
     {id:'computer-use',name:'@deepseek-ai/dsh-computer-use'},
     {id:'attachment-local',name:'@deepseek-ai/dsh-attachment-local'},
@@ -254,6 +274,12 @@ try {
     })
   }
   await coldRefusal()
+  await withHost(false, selection, (host, tools, registry) => {
+    unavailable(host, tools, registry)
+    assert.equal(host.get('gxdeDesktopSafety'), undefined)
+  })
+  assert.equal(await helperCount(), 0)
+  console.log('Stopped native backend: explicit selection left no tools, service, child or registration')
   env.XDG_STATE_HOME=await mkdtemp(join(env.HOME,'idle-stop-'))
   await withHost(true,config(helper),async(host,tools,registry)=>{
     usable(host,tools,registry); assert.equal(await helperCount(),0)

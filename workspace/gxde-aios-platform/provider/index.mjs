@@ -28,7 +28,9 @@ function installedHelper(config, environment) {
   // Cordis keeps the old fiber on schema rejection. Validate on activation so invalid edits revoke the old provider.
   const path = config?.helperPath
   if (typeof path !== 'string' || !isAbsolute(path)) throw new TypeError('An absolute installed helperPath is required')
-  if (Object.keys(config).some(key => key !== 'helperPath')) throw new TypeError('Only helperPath is configurable; permission is granted locally')
+  if (Object.keys(config).some(key => key !== 'helperPath' && key !== 'verifyBackend') ||
+      (Object.hasOwn(config, 'verifyBackend') && config.verifyBackend !== true))
+    throw new TypeError('Only helperPath and explicit backend verification are configurable; permission is granted locally')
   const managed = environment != null && Object.hasOwn(environment, 'gxdeComputerUse')
   const choice = managed && environment.gxdeComputerUse
   if (managed && (!Object.isFrozen(choice) || choice?.version !== 1 || choice.enabled !== true))
@@ -41,10 +43,11 @@ function installedHelper(config, environment) {
     throw new Error('Desktop helper SHA-256 does not match the managed launch selection')
   return file
 }
-export function apply(ctx, config = {}) {
+export async function apply(ctx, config = {}) {
   if (process.platform !== 'linux') throw Error('This provider is Linux-only; select an installed ecosystem bridge')
   const helper = installedHelper(config, ctx.root.get('launchEnvironment'))
-  ctx.effect(function* () {
+  let ready
+  const dispose = ctx.effect(function* () {
     yield ctx.computerUse.register(ComputerUseProviderName(name))
     const session = new NativeSession(helper)
     const lifetime = new AbortController()
@@ -66,17 +69,17 @@ export function apply(ctx, config = {}) {
       if (lease?.agent === agent)
         return start('release', { lease: lease.token }, agent, lifetime.signal).catch(() => session.stop())
     })
-    yield ctx.systemPrompt.section({ name: 'computer-use:' + name,
-      order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'), text: guidance })
-
+    async function connect(signal) {
+      const hello = await session.call('hello', {}, signal)
+      if (hello.version !== 1 || hello.provider !== name || hello.reset !== 'local-only')
+        throw Error('Incompatible GXDE desktop helper protocol')
+      connected = true
+    }
     async function run(method, params, agent, signal) {
       signal.throwIfAborted()
       if (!connected) {
         try {
-          const hello = await session.call('hello', {}, signal)
-          if (hello.version !== 1 || hello.provider !== name || hello.reset !== 'local-only')
-            throw Error('Incompatible GXDE desktop helper protocol')
-          connected = true
+          await connect(signal)
         } catch (error) {
           await session.stop()
           throw error
@@ -111,32 +114,51 @@ export function apply(ctx, config = {}) {
       pending = { agent, done }
       return done
     }
-    for (const [method, [description, properties]] of Object.entries(operations)) {
-      const toolName = 'gxde_desktop_' + method.replace(/[A-Z]/g, c => '_' + c.toLowerCase())
-      const required = Object.keys(properties)
-      yield ctx.tools.register({ name: toolName, description,
-        parameters: {type:'object',properties,required,additionalProperties:false},
-        isConcurrencySafe: () => false,
-        presentCall: () => ({card:'generic',title:toolName,kind: ['inspect','capture','list','capabilities'].includes(method) ? 'read' : 'execute'}),
-        output: { schema: {type:'object',additionalProperties:true}, render: (_args, value) => method === 'capture'
-          ? [{type:'text',text:JSON.stringify({frameId:value.frameId,width:value.width,height:value.height})},{type:'image',attachment:value.attachment}]
-          : [{type:'text',text:JSON.stringify(value)}] },
-        async execute(params, exec) {
-          if (lifetime.signal.aborted) throw Error('Native desktop session is terminal')
-          const agent = exec?.agent, agents = ctx.get('agents')
-          if (!agent?.id || (agents && agents.get(agent.id) !== agent)) throw Error('An active DSH agent is required')
-          if (pending) throw Error('Another desktop operation is pending')
-          // DSH can resume the same session ID with a different Agent instance.
-          if (method !== 'list' && method !== 'acquire' && lease?.agent !== agent) throw Error('Lease belongs to a different agent')
-          if (method === 'acquire' && lease) throw Error('Release the current window lease first')
-          if (!params || typeof params !== 'object' || Array.isArray(params) ||
-              Object.keys(params).length !== required.length || required.some(key => !Object.hasOwn(params, key)))
-            throw TypeError('Invalid arguments for ' + toolName)
-          const signal = exec.signal ? AbortSignal.any([exec.signal, lifetime.signal]) : lifetime.signal
-          return start(method, params, agent, signal)
-        },
-      })
+    function* registerTools(scope) {
+      yield scope.systemPrompt.section({ name: 'computer-use:' + name,
+        order: scope.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'), text: guidance })
+      for (const [method, [description, properties]] of Object.entries(operations)) {
+        const toolName = 'gxde_desktop_' + method.replace(/[A-Z]/g, c => '_' + c.toLowerCase())
+        const required = Object.keys(properties)
+        yield scope.tools.register({ name: toolName, description,
+          parameters: {type:'object',properties,required,additionalProperties:false},
+          isConcurrencySafe: () => false,
+          presentCall: () => ({card:'generic',title:toolName,kind: ['inspect','capture','list','capabilities'].includes(method) ? 'read' : 'execute'}),
+          output: { schema: {type:'object',additionalProperties:true}, render: (_args, value) => method === 'capture'
+            ? [{type:'text',text:JSON.stringify({frameId:value.frameId,width:value.width,height:value.height})},{type:'image',attachment:value.attachment}]
+            : [{type:'text',text:JSON.stringify(value)}] },
+          async execute(params, exec) {
+            if (lifetime.signal.aborted) throw Error('Native desktop session is terminal')
+            const agent = exec?.agent, agents = ctx.get('agents')
+            if (!agent?.id || (agents && agents.get(agent.id) !== agent)) throw Error('An active DSH agent is required')
+            if (pending) throw Error('Another desktop operation is pending')
+            // DSH can resume the same session ID with a different Agent instance.
+            if (method !== 'list' && method !== 'acquire' && lease?.agent !== agent) throw Error('Lease belongs to a different agent')
+            if (method === 'acquire' && lease) throw Error('Release the current window lease first')
+            if (!params || typeof params !== 'object' || Array.isArray(params) ||
+                Object.keys(params).length !== required.length || required.some(key => !Object.hasOwn(params, key)))
+              throw TypeError('Invalid arguments for ' + toolName)
+            const signal = exec.signal ? AbortSignal.any([exec.signal, lifetime.signal]) : lifetime.signal
+            return start(method, params, agent, signal)
+          },
+        })
+      }
     }
+    if (config.verifyBackend) {
+      const backend = ctx.plugin({ name: name + '-discovery', async apply(scope) {
+        const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(5000)])
+        await connect(signal)
+        // Native list succeeds only if an actual channel answered. Do not expose
+        // titles, ask for consent or acquire a lease during availability checks.
+        const { windows } = await session.call('list', {}, signal)
+        signal.throwIfAborted()
+        if (!Array.isArray(windows) || session.safety.snapshot().state !== 'idle') throw Error('Desktop backend unavailable')
+        scope.effect(() => registerTools(scope))
+      } })
+      yield backend.dispose
+      ready = backend.await()
+    } else yield* registerTools(ctx)
     return () => { void session.stop() }
   }, 'GXDE guarded native desktop provider')
+  try { await ready } catch (error) { await dispose(); throw error }
 }
