@@ -20,14 +20,14 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T14:01:42Z",
+"as_of_utc": "2026-12-15T14:08:23Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
 "workspace/gxde-aios-desktop": {
 "closed": 57,
-"device": 55,
-"isolated_only": 2,
+"device": 56,
+"isolated_only": 1,
 "merged": 57,
 "remaining": 0,
 "total": 57
@@ -50,12 +50,12 @@
 }
 },
 "denominator": 144,
-"device": 136,
-"fraction": "136/144",
-"isolated_only": 6,
+"device": 137,
+"fraction": "137/144",
+"isolated_only": 5,
 "remaining": 2
 },
-"evidence_as_of_utc": "2026-12-15T14:01:42Z",
+"evidence_as_of_utc": "2026-12-15T14:08:23Z",
 "features": [
 {
 "architecture": {
@@ -7974,10 +7974,10 @@
 "name": "gxde-k9 后台保活",
 "progress": {
 "acceptance": "只托管当前用户宿主",
-"as_of_utc": "2026-12-15T05:48:24Z",
-"boundary": "普通用户的三个独立 Openbox/X11 会话通过正式 XDG 入口启动 K9 2.0.0。仅托管自有宿主，外接宿主在所有阶段均保持可用。",
+"as_of_utc": "2026-12-15T14:08:23Z",
+"boundary": "GXDE OS 25.5 实机上三个普通用户独立 Openbox/X11 会话，K9 2.0.0 与重建的桌面安装件（ELF 69b74eae）；未走物理登录。 默认不自动启动。开启保活、关窗再开不重复启动，下一会话自动启动一次。托盘退出后自有宿主结束，第三次会话不再自动启动。外接宿主始终可连接，停止、重启和保活按钮禁用。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -8059,16 +8059,30 @@
 "recorded_at_utc": "2026-12-15T05:48:24Z",
 "summary": "未启用、启用保活和托盘退出后的三次会话分别自动启动 0、1、0 次。退出时桌面和自有宿主正常结束；连接外接宿主时停用停止、重启和保活控件，外接进程未变且一直可连接。",
 "tested_at_utc": "2026-12-15T05:32:25Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 实机上三个普通用户独立 Openbox/X11 会话，K9 2.0.0 与重建的桌面安装件（ELF 69b74eae）；未走物理登录。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f056-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T14:08:23Z",
+"summary": "默认不自动启动。开启保活、关窗再开不重复启动，下一会话自动启动一次。托盘退出后自有宿主结束，第三次会话不再自动启动。外接宿主始终可连接，停止、重启和保活按钮禁用。",
+"tested_at_utc": "2026-12-15T14:08:23Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T05:32:25Z",
+"evidence_as_of_utc": "2026-12-15T14:08:23Z",
 "historical_boundary": "待 distro 服务集成。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "默认不自动启动。开启保活、关窗再开不重复启动，下一会话自动启动一次。托盘退出后自有宿主结束，第三次会话不再自动启动。外接宿主始终可连接，停止、重启和保活按钮禁用。",
 "isolated": "K9 按设置启动一次，托盘退出后不再拉起，外接宿主未受管理。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -23594,12 +23608,12 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T14:01:42Z",
+"as_of_utc": "2026-12-15T14:08:23Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
-"device": 39,
-"isolated_only": 3,
+"device": 40,
+"isolated_only": 2,
 "merged": 43,
 "remaining": 1,
 "total": 43
@@ -23621,7 +23635,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T14:01:42Z",
+"evidence_as_of_utc": "2026-12-15T14:08:23Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25726,8 +25740,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 142,
-"device": 136,
-"isolated_only": 6,
+"device": 137,
+"isolated_only": 5,
 "merged": 143,
 "remaining": 2,
 "total": 144

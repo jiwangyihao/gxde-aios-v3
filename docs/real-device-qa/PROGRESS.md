@@ -1,8 +1,16 @@
 # 实机与视觉验收进度
 
-**功能实机通过 136/144，仅隔离通过 6 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 137/144，仅隔离通过 5 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 54 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 56 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 登录后保活与托盘退出
+
+**F056 · 只管理当前用户自行启动的引擎。** 在 GXDE OS 实机上，用 [`b4a47a03`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d) 重建的桌面安装件和 K9 2.0.0 创建三个独立的普通用户 Openbox/X11 会话，未切换实际登录用户。
+
+- 默认不自动启动。勾选“登录后保活桌面与本机引擎”后，关窗再开没有重复启动。首场由测具发送 SIGTERM 收尾，桌面返回 −15，自有引擎返回 0。
+- 第二次会话只自动启动一次，[保活设置仍勾选](images/current-k9-enabled.png)。从[主托盘退出](images/current-k9-quit-menu.png)后，桌面和自有引擎均正常退出。
+- 第三次会话没有自动启动。连接独立运行的外接引擎时，停止、重启和保活按钮都不可用。三个会话前后，外接引擎的进程和启动时间不变，始终可连接。
 
 ## 原生窗口投递与语音输入
 

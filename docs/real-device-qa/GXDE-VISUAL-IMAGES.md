@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **54 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **56 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -58,6 +58,19 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 模型账号页已实测同名替换后的取消和保存，也已核对 Tab 从左侧「取消」移至右侧「保存账号」、Shift+Tab 原路返回。现有局部图不代替整窗；仍需在不采集密钥栏内容的前提下，对照原版账号列表、编辑窗，核对提示和刷新的列表，并检查浅深色原窗、品红衬底和 4× 接缝。
 
 还需补拍百炼套餐及地区切换、模型发现成功与失败后重试、账号初读失败时的重读焦点，以及搜索授权的沿用、未配置、已保存和移除确认四态。当前图库没有这些状态；[隔离桌面结果](PROGRESS.md#切换账号套餐和搜索服务)不作实机图片。
+
+## 登录后保活与托盘退出
+
+| 新会话仍勾选保活（设置局部） | 从主托盘退出 |
+| --- | --- |
+| [![桌面集成的保活设置](images/current-k9-enabled.png)](images/current-k9-enabled.png) | [![退出 GXDE AIOS](images/current-k9-quit-menu.png)](images/current-k9-quit-menu.png) |
+
+[三次独立图形会话的启动情况与外接引擎对照](PROGRESS.md#登录后保活与托盘退出)。设置图仅截取桌面集成区域，保留原始像素。
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [保活启用后的桌面集成设置（局部）](images/current-k9-enabled.png) | [`b4a47a03`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d) | 599×394 | `69e1f81c41ad854ab919894970fc6437371e79ae1429816421b723c557594068` |
+| [主托盘的退出菜单](images/current-k9-quit-menu.png) | [`b4a47a03`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d) | 138×102 | `83eb2a655b7e2933846b3834ac186e654ce19f99105d42095fb7280a7d39b3e6` |
 
 ## 桌面待办
 
