@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T15:55:08Z",
+"as_of_utc": "2026-12-15T15:58:15Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -34,8 +34,8 @@
 },
 "workspace/gxde-aios-platform": {
 "closed": 9,
-"device": 7,
-"isolated_only": 2,
+"device": 8,
+"isolated_only": 1,
 "merged": 10,
 "remaining": 1,
 "total": 10
@@ -50,12 +50,12 @@
 }
 },
 "denominator": 144,
-"device": 139,
-"fraction": "139/144",
-"isolated_only": 4,
+"device": 140,
+"fraction": "140/144",
+"isolated_only": 3,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T15:55:08Z",
+"evidence_as_of_utc": "2026-12-15T15:58:15Z",
 "features": [
 {
 "architecture": {
@@ -19142,10 +19142,10 @@
 "name": "Portal 触摸拖拽",
 "progress": {
 "acceptance": "触摸取消不误投递",
-"as_of_utc": "2026-12-15T15:06:07Z",
-"boundary": "隔离 Linux，KWin 6.6.7 的虚拟触摸和数据源同时取消，不涉及物理触屏或仅触摸取消。取消 A 时目标零读取、零投递，两项内容保留。A 返回后独立起拖 B，松手前未读取，松手后仅收到 B 一次、41 字节且读到 EOF。26 项协议检查通过。",
+"as_of_utc": "2026-12-15T15:58:15Z",
+"boundary": "GXDE OS 实机，私有嵌套 Wayland、KWin 6.6.7 与 wlroots 0.19.2。使用虚拟触摸，同时取消触摸和数据源，未使用物理触屏。 取消 A 后目标未读取或接收内容，两项原文均保留。A 返回后独立起拖 B，松手前零读取，松手后只收到一次 41 字节的 B 并读到 EOF。26 项协议检查通过，未使用鼠标代替触摸。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -19178,15 +19178,29 @@
 "summary": "取消 A 时目标零读取、零投递，两项内容保留。A 返回后独立起拖 B，松手前未读取，松手后仅收到 B 一次、41 字节且读到 EOF。26 项协议检查通过。",
 "tested_at_utc": "2026-12-15T15:06:07Z",
 "timestamp_basis": "取该场最后一份功能结果的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，私有嵌套 Wayland、KWin 6.6.7 与 wlroots 0.19.2。使用虚拟触摸，同时取消触摸和数据源，未使用物理触屏。",
+"commit": "7244fe832408555367f7b302a78a6d3dd77da50c",
+"id": "gxde-f133-1215-7244fe83",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/7244fe832408555367f7b302a78a6d3dd77da50c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T15:58:15Z",
+"summary": "取消 A 后目标未读取或接收内容，两项原文均保留。A 返回后独立起拖 B，松手前零读取，松手后只收到一次 41 字节的 B 并读到 EOF。26 项协议检查通过，未使用鼠标代替触摸。",
+"tested_at_utc": "2026-12-15T15:58:15Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T15:06:07Z",
+"evidence_as_of_utc": "2026-12-15T15:58:15Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "取消 A 后目标未读取或接收内容，两项原文均保留。A 返回后独立起拖 B，松手前零读取，松手后只收到一次 41 字节的 B 并读到 EOF。26 项协议检查通过，未使用鼠标代替触摸。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -23760,12 +23774,12 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T15:55:08Z",
+"as_of_utc": "2026-12-15T15:58:15Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
-"device": 40,
-"isolated_only": 2,
+"device": 41,
+"isolated_only": 1,
 "merged": 43,
 "remaining": 1,
 "total": 43
@@ -23787,7 +23801,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T15:55:08Z",
+"evidence_as_of_utc": "2026-12-15T15:58:15Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25892,8 +25906,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
-"device": 139,
-"isolated_only": 4,
+"device": 140,
+"isolated_only": 3,
 "merged": 144,
 "remaining": 1,
 "total": 144
