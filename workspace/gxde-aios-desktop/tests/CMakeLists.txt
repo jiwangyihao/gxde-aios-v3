@@ -30,6 +30,14 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(windows_portal_surface PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QSG_INFO=1" TIMEOUT 15)
 endif()
+if(WIN32)
+    add_executable(tst_windows_portal_product tst_windows_portal_product.cpp)
+    target_link_libraries(tst_windows_portal_product PRIVATE gxde_app Qt6::Test)
+    add_test(NAME windows_portal_product_unavailable COMMAND tst_windows_portal_product -platform offscreen unavailable)
+    set_tests_properties(windows_portal_product_unavailable PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
+    # Run the native slot with -platform windows only on an isolated desktop.
+endif()
 set(contract_manifest "${GXDE_CONTRACTS_DIR}/contract.json")
 file(READ "${contract_manifest}" contract)
 string(JSON preference_contract GET "${contract}" parts legacyDesktopPreferences)
