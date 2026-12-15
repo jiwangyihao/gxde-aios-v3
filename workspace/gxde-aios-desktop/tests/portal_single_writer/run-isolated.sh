@@ -94,6 +94,7 @@ if [[ ${1:-} == --inside ]]; then
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/download_cancel_x11.py"
     elif [[ $W7_PORTAL_SCENE == media-services ]]; then
+        ld.so --list "$W3_APP" >/dev/null
         exec timeout --signal=TERM --kill-after=5s 100s /usr/bin/python3 -B "$here/media_services_x11.py"
     elif [[ $W7_PORTAL_SCENE == audio-details ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=5s 90s /usr/bin/python3 -B "$here/audio_details_x11.py"
@@ -277,6 +278,9 @@ else
         [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
         extra=(--cap-drop ALL --ro-bind "$install_root" /mnt/installation
                --setenv W3_APP "/mnt/installation/bin/$(basename "$app")" --setenv W7_MEDIA_LOCALE "$locale")
+        if [[ -z $sdk && -f $install_root/lib/qt6/qml/QtQuick/Controls/Gxde/qmldir ]]; then
+            extra+=(--setenv QML_IMPORT_PATH /mnt/installation/lib/qt6/qml)
+        fi
         scenes=(media-services); prefix=portal-media-services
     elif [[ $audio == 1 ]]; then
         extra=(--cap-drop ALL)
@@ -353,9 +357,11 @@ if [[ -n $plugins_source ]]; then
     [[ -f $plugins_source/packages/portal/test/portal-window-single-writer-host.mjs ]] || usage
     extra+=(--ro-bind "$plugins_source" /mnt/source/gxde-aios-plugins)
 fi
-for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
+command -v bwrap >/dev/null
 if (( remove_ack || cancel_download || confirm_keys || save_ack || copy_feedback || staging_order || global_drag || dialog_focus )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
-    for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
+    for tool in xvfb-run xauth; do
+        [[ -x ${GXDE_TEST_SYSROOT:-}/usr/bin/$tool ]] || { echo "Missing X11 dependency: $tool" >&2; exit 2; }
+    done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)
 output=$(mktemp -d "$artifacts/$prefix-XXXXXXXX")
@@ -367,9 +373,7 @@ for current in "${scenes[@]}"; do
     destination=$output
     if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
     set +e
-    bwrap --die-with-parent --new-session --unshare-all --unshare-user --clearenv \
-        --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
-        --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /dev/shm --tmpfs /tmp --tmpfs /run --tmpfs /mnt \
+    bash "$here/../x11-runtime.sh" --tmpfs /mnt \
         --ro-bind "$source_root" /mnt/source --ro-bind "$runtime" /mnt/runtime \
         --ro-bind "$(dirname "$app")" /mnt/qt --ro-bind "$(dirname "$source")" /mnt/helpers \
         --bind "$destination" /mnt/evidence --dir /mnt/profile --dir /mnt/tmp --chdir /mnt/profile \
