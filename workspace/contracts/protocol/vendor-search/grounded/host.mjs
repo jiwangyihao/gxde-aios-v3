@@ -94,8 +94,12 @@ const showCards = trackSelection || batch || proof.googleTurns;
 const scenarios = mixed ? ownershipTurns(spec) : counts ? [spec, externalSearch()]
   : proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
 const dispatch = sample => batch ? ['model', 'google', 'google', 'model'] : ['model', sample.target ?? spec.target, 'model'];
+// Successful mixed turns deliberately reuse the query, even across providers.
+// Missing-source controls keep fresh queries. Only the request and call own a result.
+const query = () => 'local-query-' + randomUUID();
+const repeated = mixed && hot ? query() : undefined;
 const plans = scenarios.map((sample, index) => {
-  const queries = hot ? Array.from({length:batch ? 2 : 1}, ()=>'local-query-' + randomUUID())
+  const queries = hot ? (repeated && !sample.missing ? [repeated] : Array.from({length:batch ? 2 : 1}, query))
     : batch ? prior.history.records[0].queries : undefined;
   return {index, queries, sample:batch ? googleBatch(batch, queries) : sample, ...(hot && {
     prompt:'Local source check ' + randomUUID(), callId:'call_' + randomUUID().replaceAll('-', ''), requestId:randomUUID(),
@@ -313,7 +317,7 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     promptSha256:hash(textOf(user.data.content)), toolTextSha256:hash(toolText),
     ...(batch ? {queries:args.queries, queryHashes} : {querySha256:queryHashes[0]}),
     callId:call.data.callId, tool:call.data.name, toolCalls:all('tool/call').length,
-    ...(showCards ? {error:result.data.error?.code ?? null} : {searchCount:spec.isGoogle ? 1 : source.data.searchCount}),
+    ...(showCards ? {error:result.data.error?.code ?? null} : {searchCount:source.data.searchCount ?? null}),
     evidence:batch ? sources.map(e=>e.data) : source?.data ?? null,
     meta:result.data.meta ?? null, replySha256:hash(textOf(reply.data.message.content)),
     terminal:end.data.reason.kind, turn:start.data.turn,
@@ -382,8 +386,16 @@ function readTurns(log) {
     const until = starts[i+1]?.seq ?? Infinity;
     return audit(log.filter(e=>e.seq >= from && e.seq < until), plan);
   });
-  for (const field of ['requestId','callId','turn',...batch ? [] : ['querySha256']]) {
+  for (const field of ['requestId','callId','turn']) {
     assert.equal(new Set(records.map(r=>r[field])).size, records.length);
+  }
+  if (!batch) {
+    const queries = records.map(r=>r.querySha256);
+    if (mixed) {
+      const successes = records.filter(r=>!r.error);
+      assert.ok(successes.every(r=>r.querySha256 === successes[0].querySha256));
+      assert.equal(new Set(queries).size, records.length - successes.length + 1);
+    } else assert.equal(new Set(queries).size, records.length);
   }
   return {records, journalSha256:digest(log), events:log.length};
 }
@@ -464,16 +476,15 @@ async function run() {
   assert.equal(web.value.searchProvider, initial); assert.equal(web.user.searchProvider, initial);
   assert.equal(ctx.web.config.searchProvider.get(), initial);
   report.selection = initial; report.ready = {};
-  for (const id of [selected, alternate, 'deepseek-search-api']) {
+  for (const id of ['google-grounded', 'dashscope', alternate, 'deepseek-search-api']) {
     const provider = ctx.web.searchProviders.get(id);
-    if (trackSelection && id === selected && !hot) {
+    if ((id === 'google-grounded' || id === 'dashscope') && id !== initial) {
       assert.equal(provider.available(),false);
       report.ready[id] = false;
       continue;
     }
     assert.ok(provider.available() && await provider.ready(route.provider)); report.ready[id] = true;
   }
-  assert.equal(ctx.web.searchProviders.get(spec.isGoogle ? 'dashscope' : 'google-grounded').available(),false);
   assert.equal(report.wire.length, 0);
   if (hot) {
     const {workspace} = await rpc('workspace/create', {request:{path:join(home,'workspace')}});
@@ -556,7 +567,7 @@ async function run() {
   if (showCards) {
     stage = 'web-cards';
     viewer.send({login:ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()), sessionId,
-      workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records, directLoopback:mixed});
+      workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records});
     const [code, signal] = await viewerExit;
     report.webExit = code;
     report.web = JSON.parse(await readFile(out + phase + '-web.json','utf8'));

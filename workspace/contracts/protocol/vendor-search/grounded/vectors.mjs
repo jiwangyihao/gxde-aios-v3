@@ -134,7 +134,8 @@ export function googleFollowUp(mode, batch = false) {
 // Neither a failed turn nor an explicitly selected external service owns old citations.
 export function ownershipTurns(firstSearch) {
   return [firstSearch, googleFollowUp('retitled'), googleFollowUp('missing'),
-    vector('F091', false, 'reported'), vector('F091', false, 'sourceless'), externalSearch(a, 'Beta')];
+    vector('F091', false, 'reported'), vector('F091', false, 'sourceless'), externalSearch(a, 'Beta'),
+    vector('F091', false, 'unreported')];
 }
 
 // Expectations come from the two HTTP fixtures, never from the provider output.

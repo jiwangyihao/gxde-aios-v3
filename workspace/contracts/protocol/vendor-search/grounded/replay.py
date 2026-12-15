@@ -21,7 +21,7 @@ CASES = Path('/mnt/cases')
 OUT = Path('/mnt/run')
 NODE = 'node_modules/node/bin/node'
 FILES = ('host.mjs', 'pins.json', 'replay.py', 'install.py', 'index.mjs', 'shared.mjs', 'google.mjs', 'dashscope.mjs', 'vectors.mjs')
-PIN_SHA = 'db05b8f1ae428a3134449c559295ee3ee17fdcfccc477c1dbf4e19b572b7bce5'
+PIN_SHA = '0a4475c3e498236e8338bd49b2aedff0494436825dd79be5ec36764b850cbaf3'
 CHROME = Path('/mnt/browser/chrome')
 CHROME_SHA = '045558b2f167db04624e36d952496705418a85d87ff9b5fb55a8c40cc59201ae'
 CARDS = Path('/mnt/grounded-cards.mjs')
@@ -58,23 +58,10 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def pins(row):
+def pins():
     raw = (HERE / 'pins.json').read_bytes()
     need(hashlib.sha256(raw).hexdigest() == PIN_SHA, 'wrong-pin-set')
-    frozen = json.loads(raw)
-    if row == MIXED:
-        # A directly installed ordinary Host, not the older archived bundle.
-        frozen.update(product='6a86cb603d0ed6f033b000c2e803439c8ac40c0b',
-                      scenario='c6ae4791bda5d115896311bd6e6bdb6a65c2141c', archiveSha256=None)
-        frozen['files'].update({
-            'gxde-host-runtime.json': '17f59c18a99243e6f5565fa29fc09265b40064872b4419000a74537a9f7d5960',
-            'packages/workspace/dist/accounts.js': '087c814322388aa4df975460cef12f5794c8c6489261cea33f89c8c2823bab9c',
-            'packages/workspace/dist/token-plan-capacity.js': '43982c5e614f9912e18c98eb6b452cc82cfe43a6a015ca71d85503f8677bcc93',
-            'packages/workspace/dist/index.js': 'b8d5c4072f21a380bd198ac5425d3bd8478ff1b468eae7f04ee0ce67ef9a9f15',
-            'packages/workspace/package.json': '9ab449ed6e1c3b0573db9d9370a04ed873eb1dc0b1bd8c29239f001dab80fdaf',
-            'node_modules/@deepseek-ai/dsh-client-connection/lib/client.browser.js': 'de753beed29e72e8613807ace62cd66db4407631119960f6ff865f551ff83d4f',
-        })
-    return frozen
+    return json.loads(raw)
 
 
 def admit(frozen, row):
@@ -187,12 +174,12 @@ def inside(frozen, row, paired, turns, batch, counts):
             provider = 'google' if row == 'F090' else 'dashscope'
             if cards:
                 if row == MIXED or counts:
-                    targets = ['google'] * 3 + ['dashscope'] * 2 + ['api'] if row == MIXED else ['dashscope', 'api']
+                    targets = ['google'] * 3 + ['dashscope', 'dashscope', 'api', 'dashscope'] if row == MIXED else ['dashscope', 'api']
                     calls = len(targets)
                     expected = [peer for target in targets for peer in ('model', target, 'model')]
                     need(hot['web']['turnCounts'] == cold['web']['turnCounts'] == [1] * calls, 'wrong-tool-count')
                     if row == MIXED:
-                        need([r['searchCount'] for r in hot['history']['records']] == [None, None, None, 3, None, None],
+                        need([r['searchCount'] for r in hot['history']['records']] == [None, None, None, 3, None, None, 2],
                              'wrong-search-count')
                 else:
                     calls = 1 if batch else 2
@@ -202,8 +189,9 @@ def inside(frozen, row, paired, turns, batch, counts):
                 need(hot['web']['cards'] == cold['web']['cards'] and len(hot['web']['cards']) == calls
                      and hot['webExit'] == cold['webExit'] == 0, 'wrong-turn-display')
             else:
+                usage = None if row == 'F090' else 2 if paired else 1
                 need([item['receiver'] for item in hot['wire']] == ['model', provider, 'model']
-                     and hot['history']['searchCount'] == (2 if paired else 1) and hot['history']['toolCalls'] == 1
+                     and hot['history']['searchCount'] == usage and hot['history']['toolCalls'] == 1
                      and hot['history']['replySha256'] == hot['wire'][-1]['replySha256'], 'wrong-dispatch')
             save(OUT / 'observations.json', {'schema': 'grounded-session-search-v1', 'row': row, 'status': 'PASS',
                  'boundarySha256': digest(OUT / 'boundary.json'), 'deviceVerdict': None,
@@ -282,7 +270,7 @@ def main():
     if args.command == 'server' and bool(args.chromium) != bool(args.row == MIXED or args.turns or args.batch or args.counts):
         parser.error('supply --chromium with F090-F091, --turns, --batch or --counts')
     try:
-        frozen = pins(args.row)
+        frozen = pins()
         if args.command == 'inside':
             return inside(frozen, args.row, args.paired, args.turns, args.batch, args.counts)
         return server(frozen, args.host, args.output, args.row, args.paired, args.turns, args.batch, args.counts, args.chromium)
