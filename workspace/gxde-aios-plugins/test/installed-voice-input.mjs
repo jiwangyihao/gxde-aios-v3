@@ -1,15 +1,15 @@
-// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT [cancel|denied|unavailable|transcribe ASSET_DIR]
-// Default: cancel unprepared setup. Offline cases use only Chromium synthetic
-// input. Transcription requires local FFmpeg with the flite filter.
+// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT [cancel|denied|unavailable|transcribe ASSET_DIR [SYNTHETIC_WAV]]
+// Default: cancel unprepared setup. Transcribe accepts the pinned synthetic
+// WAV, or generates it with local FFmpeg/flite if no sample is supplied.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { networkInterfaces } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { contextHome } from './context-host.mjs';
@@ -27,52 +27,6 @@ const recordsAudio = scenario => scenario === 'cancel' || scenario === 'transcri
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
 const load = file => JSON.parse(readFileSync(file));
-
-function server(host, chrome, output, scenario = 'setup', assets) {
-  assert.ok(['setup', 'cancel', 'denied', 'unavailable', 'transcribe'].includes(scenario));
-  assert.ok(scenario === 'setup' ? assets === undefined : !!assets);
-  host = realpathSync(host);
-  chrome = realpathSync(chrome);
-  output = resolve(output);
-  assert.equal(load(join(host, 'gxde-host-runtime.json')).versions['@deepseek-ai/dsh'], '0.2.2-rc.1');
-  assert.ok(['chrome', 'chromium', 'headless_shell'].includes(basename(chrome)));
-  for (const input of [host, dirname(chrome), import.meta.dirname]) assert.ok(!output.startsWith(input + sep));
-  mkdirSync(output, { mode: 0o700 });
-  const scratch = mkdtempSync(join(tmpdir(), 'voice-system-'));
-  try {
-    writeFileSync(join(scratch, 'passwd'), 'qa:x:1000:1000::/tmp/home:/bin/sh\n');
-    writeFileSync(join(scratch, 'group'), 'qa:x:1000:\n');
-    const args = ['--unshare-all', '--unshare-user', '--uid', '1000', '--gid', '1000', '--cap-drop', 'ALL',
-      '--die-with-parent', '--new-session', '--clearenv', '--ro-bind', '/usr', '/usr',
-      '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
-      '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/dev/shm', '--tmpfs', '/tmp', '--tmpfs', '/run',
-      '--dir', '/etc', '--ro-bind', join(scratch, 'passwd'), '/etc/passwd', '--ro-bind', join(scratch, 'group'), '/etc/group',
-      '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind-try', '/etc/fonts', '/etc/fonts',
-      '--ro-bind', host, hostDir, '--ro-bind', dirname(chrome), '/mnt/browser', '--dir', testDir,
-      '--ro-bind', import.meta.filename, `${testDir}/voice.mjs`,
-      '--ro-bind', join(import.meta.dirname, 'context-host.mjs'), `${testDir}/context-host.mjs`, '--bind', output, out,
-      '--chdir', '/tmp', '--setenv', 'HOME', home, '--setenv', 'DSH_HOME', home + '/dsh',
-      '--setenv', 'DSH_AGENTS_HOME', home + '/agents', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LANG', 'C.UTF-8'];
-    for (const ns of ['user', 'net', 'mnt', 'pid']) args.push('--setenv', `OUTER_${ns}`, readlinkSync(`/proc/self/ns/${ns}`));
-    if (assets) {
-      // Keep the profile empty until contextHome attests it. Only the three
-      // managed files are mounted; the provider verifies its own size/hash lock.
-      const lock = load(join(host, 'node_modules/@deepseek-ai/dsh-experimental-speech-to-text-sensevoice/runtime/assets.json'));
-      for (const [dir, asset] of [['sensevoice-onnx', lock.models.int8], ['sensevoice-onnx', lock.tokens], ['silero', lock.vad]]) {
-        assert.equal(basename(asset.name), asset.name);
-        args.push('--ro-bind', realpathSync(join(assets, asset.name)), join('/mnt/models', dir, asset.name));
-      }
-    }
-    args.push('--', '/usr/bin/setpriv', '--no-new-privs', node, `${testDir}/voice.mjs`, 'inside', basename(chrome), scenario);
-    const result = spawnSync('/usr/bin/bwrap', args, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 80000 });
-    save(join(output, 'outer.json'), { code: result.status, signal: result.signal });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null);
-    process.exitCode = result.status;
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
 
 function isolated() {
   assert.equal(process.getuid(), 1000);
@@ -227,12 +181,19 @@ function recordingCoverage(entries, scenario) {
 function synthesize(report) {
   const path = join(out, 'phrase.wav');
   const voice = 'rms';
-  const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-n',
-    '-f', 'lavfi', '-i', `flite=text=${phrase}:voice=${voice}`, '-af', 'adelay=500:all=1,apad=pad_dur=0.5',
-    '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', '-bitexact', path], { timeout: 6000, stdio: 'ignore' });
-  report.synthesis = { phrase, voice, code: result.status, signal: result.signal };
-  assert.ifError(result.error);
-  assert.equal(result.status, 0);
+  if (existsSync(path)) {
+    report.synthesis = { phrase, voice, source: 'pinned-wav' };
+  } else {
+    const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-n',
+      '-f', 'lavfi', '-i', `flite=text=${phrase}:voice=${voice}`, '-af', 'adelay=500:all=1,apad=pad_dur=0.5',
+      '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', '-bitexact', path], { timeout: 6000, stdio: ['ignore', 'ignore', 'pipe'] });
+    report.synthesis = { phrase, voice, source: 'ffmpeg', code: result.status, signal: result.signal };
+    if (result.error) report.synthesis.error = result.error.code;
+    const missing = result.stderr?.toString().match(/error while loading shared libraries: ([\w.+-]+):/);
+    if (missing) report.synthesis.missingLibrary = missing[1];
+    assert.ifError(result.error);
+    assert.equal(result.status, 0);
+  }
   const wav = readFileSync(path);
   assert.equal(wav.toString('ascii', 36, 40), 'data');
   const seconds = wav.readUInt32LE(40) / wav.readUInt32LE(28);
@@ -675,7 +636,13 @@ async function exercise(phase, executable, scenario) {
   }
 }
 
-const [, , mode, executable, argument, scenario, assets] = process.argv;
+const [, , mode, executable, argument] = process.argv;
 if (mode === 'inside') inside(executable, argument);
 else if (mode === 'enable' || mode === 'browser') await exercise(mode, executable, argument);
-else server(mode, executable, argument, scenario, assets);
+else {
+  // Replace the outer launcher before starting any child. Only the supervisor
+  // waits for bwrap and writes its actual status; no Node teardown follows it.
+  const python = '/usr/bin/python3';
+  process.execve(python, [python, '-IB', join(import.meta.dirname, 'installed-voice-input.py'), ...process.argv.slice(2)],
+    { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' });
+}
