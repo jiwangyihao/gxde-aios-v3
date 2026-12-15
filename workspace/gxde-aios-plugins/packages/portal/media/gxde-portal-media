@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+"""Optional, offline Portal processor. A probe has no access to the selected file."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import subprocess
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def processors(kind, *, probe=False):
+    if kind == 'image':
+        try:
+            from background import remove_background
+        except ImportError:
+            return {}
+        return {'remove_background': (20 << 20, remove_background)}
+    if kind in ('audio', 'video'):
+        try:
+            from audio import capabilities
+        except ImportError:
+            return {}
+        return capabilities(kind, probe)
+    return {}
+
+
+def main(args):
+    os.umask(0o077)
+    if len(args) == 2 and args[0] == 'probe':
+        actions = processors(args[1], probe=True)
+        print(json.dumps({name: limit for name, (limit, _) in actions.items()}))
+        return 0
+    if len(args) != 4 or args[0] != 'run':
+        return 64
+    _, kind, action, expected = args
+    available = processors(kind)
+    if action not in available:
+        return 69
+    limit, process = available[action]
+    data = sys.stdin.buffer.read(limit + 1)
+    if len(data) > limit:
+        return 75
+    if not data or hashlib.sha256(data).hexdigest() != expected:
+        return 65
+    try:
+        result = process(data)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        return {'no-backdrop': 66, 'no-speech': 67, 'stereo': 68, 'limit': 75}.get(str(error), 65)
+    if not result or len(result) > 20 << 20:
+        return 65
+    sys.stdout.buffer.write(result)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

@@ -458,6 +458,7 @@ bool DeskStore::requirePortal()
 void DeskStore::clearProjection()
 {
     ++m_projectionEpoch;
+    inspectMedia({});
     cancelSpeechPreparation();
     m_entries.clear();
     m_drag = {};

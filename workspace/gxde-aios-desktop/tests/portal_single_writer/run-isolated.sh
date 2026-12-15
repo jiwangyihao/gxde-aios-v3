@@ -93,6 +93,8 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/download_cancel_x11.py"
+    elif [[ $W7_PORTAL_SCENE == local-media-* ]]; then
+        exec timeout --signal=TERM --kill-after=5s 180s /usr/bin/python3 -B "$here/local_media_x11.py"
     elif [[ $W7_PORTAL_SCENE == media-services ]]; then
         ld.so --list "$W3_APP" >/dev/null
         exec timeout --signal=TERM --kill-after=5s 100s /usr/bin/python3 -B "$here/media_services_x11.py"
@@ -106,12 +108,14 @@ fi
 usage() {
     printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag [--scene nonempty|connected] | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET [--scene text|image] | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen [--scene manual-intent] | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Optional media service states: --media-services [--locale zh_CN|en_US|en_GB] (installed --app required).\n' >&2
+    printf 'Local processors: --local-media absent|image|audio|video|vocals|budget (installed --app required).\n' >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 confirm_keys=0 save_ack=0
 staging_order=0 global_drag=0 copy_feedback=0 dialog_focus=0
 media_services=0
+local_media=
 result_scheme=
 frame_scene=
 frame_suite=
@@ -141,6 +145,9 @@ while [[ $# -gt 0 ]]; do
         --global-drag) global_drag=1; shift; continue ;;
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
+        --local-media)
+            [[ $# -ge 2 && $2 =~ ^(absent|image|audio|video|vocals|budget)$ ]] || usage
+            local_media=$2; media_services=1; shift 2; continue ;;
         --media-services) media_services=1; shift; continue ;;
         --cancel-download) cancel_download=1; shift; continue ;;
         --confirm-keys) confirm_keys=1; shift; continue ;;
@@ -282,6 +289,9 @@ else
             extra+=(--setenv QML_IMPORT_PATH /mnt/installation/lib/qt6/qml)
         fi
         scenes=(media-services); prefix=portal-media-services
+        if [[ -n $local_media ]]; then
+            scenes=("local-media-$local_media"); prefix=portal-${scenes[0]}
+        fi
     elif [[ $audio == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(audio-details)

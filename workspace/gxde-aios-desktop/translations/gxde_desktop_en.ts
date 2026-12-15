@@ -483,6 +483,8 @@
     </context>
     <context>
         <name>PortalWindow</name>
+        <message><source>取消处理</source><translation>Cancel processing</translation></message>
+        <message><source>仅处理此文件</source><translation>Process this file only</translation></message>
         <message><source>本机服务：OCR %1 · 语音 %2 · 翻译 %3</source><translation>Local services: OCR %1 · Speech %2 · Translation %3</translation></message>
         <message><source>已运行</source><translation>running</translation></message>
         <message><source>可按需启动</source><translation>available on demand</translation></message>
@@ -2287,6 +2289,22 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>DeskStore</name>
+        <message><source>已取消处理，未保存结果。</source><translation>Processing canceled. No result was saved.</translation></message>
+        <message><source>%1：文件为 %2 字节，超过本机处理上限 %3 字节。</source><translation>%1: This file is %2 bytes. The local processing limit is %3 bytes.</translation></message>
+        <message><source>去除纯色背景</source><translation>Remove solid background</translation></message>
+        <message><source>仅在本机移除与边缘相连的纯色背景。另存透明 PNG 到暂存区，保留原图。</source><translation>Remove the edge-connected solid background locally. Save a transparent PNG to the staging area and keep the original.</translation></message>
+        <message><source>本地转写</source><translation>Transcribe locally</translation></message>
+        <message><source>仅在本机转写音轨（最长 120 秒）。结果可预览，不会自动发送。</source><translation>Transcribe the audio track locally (up to 120 seconds). Preview the result without sending it.</translation></message>
+        <message><source>提取人声</source><translation>Extract vocals</translation></message>
+        <message><source>仅在本机提取立体声录音中居中的人声。另存 WAV 到暂存区，保留原件。</source><translation>Extract centered vocals locally from a stereo recording. Save a new WAV to the staging area and keep the original.</translation></message>
+        <message><source>所选原件或暂存区已变化，未采用处理结果。请重新选择文件。</source><translation>The original or staging area changed. The result was discarded. Select the file again.</translation></message>
+        <message><source>超过本机处理器的文件大小或时长上限，未截断原件。</source><translation>The local size or duration limit was exceeded. The original was not truncated.</translation></message>
+        <message><source>未找到可移除的纯色背景，原图未改变。</source><translation>No removable solid background found. The image is unchanged.</translation></message>
+        <message><source>未识别到语音，未生成转写结果。</source><translation>No speech detected. No transcript was created.</translation></message>
+        <message><source>需要包含居中人声和独立声道的立体声录音。</source><translation>Use a stereo recording with centered vocals and distinct channels.</translation></message>
+        <message><source>本机处理失败。请检查文件格式和已安装的处理组件。</source><translation>Local processing failed. Check the file format and installed processors.</translation></message>
+        <message><source>转写结果无效。</source><translation>Invalid transcription result.</translation></message>
+        <message><source>处理结果格式无效，未保存。</source><translation>Invalid output format. The result was not saved.</translation></message>
         <message><source>图片另存为</source><translation>Save image as</translation></message>
         <message><source>请模型总结</source><translation>Ask the model to summarize</translation></message>
         <message><source>请模型翻译</source><translation>Ask the model to translate</translation></message>
