@@ -1,0 +1,4 @@
+- insert:
+    - id: gxde-gemma-router
+      name: gxde-gemma-router
+      disabled: true

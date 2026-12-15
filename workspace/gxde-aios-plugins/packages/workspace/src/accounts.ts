@@ -302,6 +302,7 @@ class AccountRoute {
   private credentialVersions = new Map<string, number>();
   // Short-lived evidence of one native discovery, never an account/catalog source.
   private catalogs = new Map<string, CatalogProof>();
+  private discoveries = new Set<{ id: string; subject: PeerScope; controller: AbortController }>();
   private lifetime = new AbortController();
   private last?: { config: Configuration; accountFacts: unknown; defaultFacts: unknown; revision: number; defaultRevision: number };
 
@@ -455,7 +456,7 @@ class AccountRoute {
       revision: rev, defaultRevision: def };
   }
 
-  private async discover(action: Action, authorize: Authorize, requestSignal: AbortSignal) {
+  private async startDiscovery(action: Action, authorize: Authorize, requestSignal: AbortSignal) {
     const subject = authorize();
     for (const [token, proof] of this.catalogs) {
       if (proof.expires <= performance.now() || proof.subject.signal.aborted
@@ -470,7 +471,19 @@ class AccountRoute {
     if (action.baseURL !== account.baseURL) throw invalid();
     if (!account.configured || typeof state.config.native.llm.discoverModels !== 'function') throw unavailable();
     this.exclusive(this.fresh(state, authorize), account.ref, account.id);
-    const signal = AbortSignal.any([requestSignal, subject.signal, this.lifetime.signal, AbortSignal.timeout(15_000)]);
+    // Only admission is serialized. An upstream listing must not hold the account write queue.
+    for (const pending of this.discoveries) {
+      if (pending.id === account.id && sameIdentity(pending.subject, subject)) pending.controller.abort();
+    }
+    const pending = { id: account.id, subject, controller: new AbortController() };
+    this.discoveries.add(pending);
+    const signal = AbortSignal.any([requestSignal, subject.signal, this.lifetime.signal, pending.controller.signal, AbortSignal.timeout(15_000)]);
+    return { discovery: this.fetchCatalog(state, account, before, subject, authorize, signal)
+      .finally(() => this.discoveries.delete(pending)) };
+  }
+
+  private async fetchCatalog(state: State, account: ManagedAccount, before: Snapshot, subject: PeerScope,
+    authorize: Authorize, signal: AbortSignal) {
     let discovered;
     try {
       // This is the implementation behind native llm/discoverModels. The saved custom provider resolves
@@ -736,6 +749,12 @@ class AccountRoute {
 
   private async revoke(state: State, account: ManagedAccount, authorize: Authorize): Promise<OperationResult> {
     if (!ownsRoute(state.config, account.id)) throw unavailable();
+    for (const pending of this.discoveries) {
+      if (pending.id === account.id) pending.controller.abort();
+    }
+    for (const [token, proof] of this.catalogs) {
+      if (proof.id === account.id) this.catalogs.delete(token);
+    }
     const before = state;
     const native = state.config.native;
     const { ref } = await this.stageCredential(state, account.id, undefined, authorize);
@@ -915,11 +934,7 @@ class AccountRoute {
         const operation = this.queue.then(async () => {
           authorize();
           const action = request.method === 'POST' ? await readAction(request) : undefined;
-          if (action?.op === 'discover') {
-            const discovery = await this.discover(action, authorize, request.signal);
-            authorize();
-            return Response.json(discovery, { headers });
-          }
+          if (action?.op === 'discover') return this.startDiscovery(action, authorize, request.signal);
           const result: OperationResult = action ? await this.mutate(action, authorize) : { state: await this.read(authorize) };
           try {
             this.fresh(result.state, authorize, result.patches !== undefined || result.retired !== undefined);
@@ -934,7 +949,13 @@ class AccountRoute {
           }
         });
         this.queue = operation.then(() => {}, () => {});
-        try { return await operation; } finally { --this.pending; }
+        try {
+          const result = await operation;
+          if (result instanceof Response) return result;
+          const discovery = await result.discovery;
+          authorize();
+          return Response.json(discovery, { headers });
+        } finally { --this.pending; }
       } catch (error) {
         // Native parsers and providers may include credentials in their diagnostics. This is a closed, value-free boundary.
         const failure = error instanceof AccountFailure ? error : new AccountFailure(500, 'mutation-failed');
