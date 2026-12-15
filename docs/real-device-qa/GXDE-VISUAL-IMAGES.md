@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **42 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **44 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -87,6 +87,12 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | --- | --- |
 | [![链接名称与原网址](images/current-portal-link-name.png)](images/current-portal-link-name.png) | [![图片已保存原件](images/current-portal-image-original.png)](images/current-portal-image-original.png) |
 
+| 从条目右侧拖出文本 | 松手前的两行预览 |
+| --- | --- |
+| [![拖拽前的传送门](images/current-portal-text-drag-source.png)](images/current-portal-text-drag-source.png) | [![跟随指针的预览窗](images/current-portal-text-drag-preview.png)](images/current-portal-text-drag-preview.png) |
+
+[查看预览移动轨迹和独立窗口收件结果](PROGRESS.md#文本拖拽预览与收件)。
+
 [![传送门批量菜单：按钮提示已收起，首项完整可见](images/current-portal-batch.png)](images/current-portal-batch.png)
 
 [![文本内容工厂：已勾选，尚未展开更多动作](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png)
@@ -99,6 +105,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
 | [批量菜单：两项中勾选一项，指针停在按钮上](images/current-portal-batch.png) | [`a1984098`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) | 420×482 | `c4b151152ac8a510c9b32661589f2efaa4d49bd8acefab1e2b7863a3be522ce4` |
+| [文本拖拽：悬停条目右侧拖柄](images/current-portal-text-drag-source.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 420×389 | `bd428878e5f590f4cc8cd158fedd3e284ee9db091ab031672746c422cf8480ac` |
+| [文本拖拽：松手前预览](images/current-portal-text-drag-preview.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 146×60 | `5af34460fde29178d48bf96d05b02392854c8df9bf4e19faa5ce833f3c8ea585` |
 | [复制链接名称：Blue Notes.pdf](images/current-portal-link-name.png) | [`9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9) | 1400×910 | `f9db7c35b5b84cdc7fe687bec7a4789efb5b60da8c7e8b4471b965d345bf8241` |
 | [复制图片原件：已保存原件](images/current-portal-image-original.png) | [`9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9) | 1400×910 | `99e5d3226f85722bcde3d3ff857cf81850f312de36505bde734ae3f386690fd9` |
 | [文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×389 | `828ff26ade9a92e11ed3e839c75ee3a77874885d190fc6c8496b4f2df6ed7abf` |
