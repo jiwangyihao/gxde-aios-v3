@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T13:56:12Z",
+"as_of_utc": "2026-12-15T14:01:42Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -42,20 +42,20 @@
 },
 "workspace/gxde-aios-plugins": {
 "closed": 76,
-"device": 73,
-"isolated_only": 3,
+"device": 74,
+"isolated_only": 2,
 "merged": 76,
 "remaining": 1,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 135,
-"fraction": "135/144",
-"isolated_only": 7,
+"device": 136,
+"fraction": "136/144",
+"isolated_only": 6,
 "remaining": 2
 },
-"evidence_as_of_utc": "2026-12-15T13:56:12Z",
+"evidence_as_of_utc": "2026-12-15T14:01:42Z",
 "features": [
 {
 "architecture": {
@@ -11409,10 +11409,10 @@
 "name": "账号凭据分离存储",
 "progress": {
 "acceptance": "导出无secret；撤销立即生效",
-"as_of_utc": "2026-12-15T13:50:35Z",
-"boundary": "隔离环境通过无凭据导出、独立导入和在途目录读取撤销。GXDE OS 实机通过本地文件后端的双窗撤销与冷开；单独的导出导入场尚未完成。",
+"as_of_utc": "2026-12-15T14:01:42Z",
+"boundary": "GXDE OS 25.5 的 Qt 双窗与普通宿主，使用本地文件后端和两个合成账号。仅验证本机撤销，不涉及系统钥匙串或供应商端吊销。 导出文件不含两份凭据，取消导出或取消撤销都不写入。确认撤销 A 后，旧草稿、原会话和冷开均在建立连接前被拦截，B 可继续使用。目标端导入后须独立配置，源端不变，历史保留。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -11499,9 +11499,23 @@
 "summary": "账号选择查询返回 200。确认撤销 A 后，另一窗口的旧草稿和原会话均未发出请求。重启后依旧拦截，B 可正常使用，历史保留。",
 "tested_at_utc": "2026-12-15T13:50:16Z",
 "timestamp_basis": "取双窗实机场景回传结果的最后写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 的 Qt 双窗与普通宿主，使用本地文件后端和两个合成账号。仅验证本机撤销，不涉及系统钥匙串或供应商端吊销。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f080-1215-6a1c5c7a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T14:01:42Z",
+"summary": "导出文件不含两份凭据，取消导出或取消撤销都不写入。确认撤销 A 后，旧草稿、原会话和冷开均在建立连接前被拦截，B 可继续使用。目标端导入后须独立配置，源端不变，历史保留。",
+"tested_at_utc": "2026-12-15T14:01:42Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T13:50:16Z",
+"evidence_as_of_utc": "2026-12-15T14:01:42Z",
 "historical_boundary": "本地配置白名单导出、受控文件的撤销后冷读，以及同一客户端撤销后的下一次目录读取；W1 对三个提交分别签署。不外推在途并发、跨宿主、供应商吊销、系统钥匙串或 Qt。",
 "isolated": true,
 "lost_bindings": [
@@ -11523,8 +11537,8 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "双窗撤销通过，重开仍生效。导出导入场停在发送与打开设置阶段，未完成整项验收。",
+"closed": "实机通过。",
+"device": "导出文件不含两份凭据，取消导出或取消撤销都不写入。确认撤销 A 后，旧草稿、原会话和冷开均在建立连接前被拦截，B 可继续使用。目标端导入后须独立配置，源端不变，历史保留。",
 "isolated": "导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。",
 "merged": "已合入受测实现。"
 },
@@ -23580,7 +23594,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T13:56:12Z",
+"as_of_utc": "2026-12-15T14:01:42Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23592,8 +23606,8 @@
 },
 "dsh_with_desktop": {
 "closed": 64,
-"device": 62,
-"isolated_only": 2,
+"device": 63,
+"isolated_only": 1,
 "merged": 64,
 "remaining": 1,
 "total": 65
@@ -23607,7 +23621,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T13:56:12Z",
+"evidence_as_of_utc": "2026-12-15T14:01:42Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25712,8 +25726,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 142,
-"device": 135,
-"isolated_only": 7,
+"device": 136,
+"isolated_only": 6,
 "merged": 143,
 "remaining": 2,
 "total": 144

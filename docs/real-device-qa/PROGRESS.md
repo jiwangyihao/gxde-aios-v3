@@ -1,6 +1,6 @@
 # 实机与视觉验收进度
 
-**功能实机通过 135/144，仅隔离通过 7 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 136/144，仅隔离通过 6 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
 **当前图库收录 54 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
@@ -397,7 +397,7 @@ GXDE OS 实机使用正式网页和本机回环服务完成七轮搜索，共七
 
 - **F080：撤销账号后，另一个窗口的旧草稿也不能用它发送。** 不刷新、不重开，直接发送已备好的草稿。两个窗口在重启前后共四次提示缺少凭据，两个接收端都没有收到新连接或请求。另一账号仍可正常使用。只验本地文件存储，不代表系统钥匙串或供应商端吊销。[双窗用例](https://github.com/jiwangyihao/gxde-aios-v3/commit/b8d335d3a61e3e84a747b076125281970bb217c4)
 
-  GXDE OS 实机加载 [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) 的账号模块后，账号选择查询恢复正常。确认撤销、旧草稿拦截和冷开复验均通过，另一账号可用，原会话历史保留。单独的导出导入场未完成，整项仍计入仅隔离通过。
+  GXDE OS 实机使用 [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) 的账号模块与本地文件后端。导出文件不含两份凭据；取消导出或取消撤销都不写入。确认撤销 A 后，另一窗口的旧草稿和原会话均在建立连接前被拦截，重开仍然生效，B 可继续使用。目标端导入后须独立配置，只给 B 配置不会使 A 可用，源端与会话历史保持不变。
 - **F145：只恢复选中工作区的同名文件。** 在隔离的 Linux [桌面安装版](https://github.com/jiwangyihao/gxde-aios-v3/commit/99fbc160b102d20467eda129cf3f221b74824f36)中，连接[受测宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/05a52b9d46f43d428bfa8e9c484cde02943e9c70)，预览工作区 A 的 `note.txt` 后按一次“恢复此文件”。只发出一次恢复请求，文件从 10 字节恢复为原来的 17 字节，换行格式也一致。工作区 B 的同名文件和区外回执没有变化。
 
   自动刷新、手动刷新和重开后都没有旧恢复按钮。两份会话历史保持不变，重开时没有再次恢复。这次没有重放旧请求，也不计为实机验收。
