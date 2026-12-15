@@ -11,6 +11,30 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const report = { phase, cards: [], prompts: 0, otherOrigins: 0 };
 let context, page, stage = 'start';
 
+async function frameCard(card, turn) {
+  // The sticky composer overlays part of the scrollport. Playwright can consider
+  // a row fully intersecting while its answer and links are behind the editor.
+  const visible = await card.evaluate(async node => {
+    const scroll = node.closest('[data-conversation-scroll]');
+    const composer = scroll.querySelector('[data-composer-seat]');
+    const viewport = scroll.getBoundingClientRect();
+    const top = Math.max(0, viewport.top);
+    const bottom = () => Math.min(innerHeight, viewport.bottom, composer.getBoundingClientRect().top);
+    const before = node.getBoundingClientRect();
+    scroll.scrollBy({top:(before.top + before.bottom - top - bottom()) / 2, behavior:'instant'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const box = node.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || box.top < top || box.bottom > bottom() ||
+        box.left < Math.max(0, viewport.left) || box.right > Math.min(innerWidth, viewport.right)) return false;
+    return [...node.querySelectorAll('[data-web="search"], [data-error="true"], a[href]')].every(part => {
+      const rect = part.getBoundingClientRect();
+      return part.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    });
+  });
+  assert.ok(visible, `Search card ${turn} is clipped or covered`);
+  if (phase === 'hot') await page.screenshot({path:`/mnt/run/turn-${turn}.png`});
+}
+
 async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, queryHashes, replySha256, provider}) {
   const external = provider === 'deepseek-search-api';
   const batch = queryHashes !== undefined;
@@ -33,8 +57,6 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
   if (!await detail.isVisible()) await card.getByText('Search', {exact:true}).first().click();
   await detail.waitFor();
   await detail.scrollIntoViewIfNeeded();
-  const rect = await detail.boundingBox();
-  assert.ok(rect && rect.width > 0 && rect.height > 0 && rect.y < 1100 && rect.y + rect.height > 0);
   const observed = {turn, callId, state, sources:[]};
   report.cards.push(observed);
   if (error) {
@@ -63,7 +85,7 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
       assert.equal(compact(observed.answer), compact(meta.answer.replace(/^### /gm, '')));
     } else assert.equal(observed.answer,meta.answer);
   }
-  if (phase === 'hot') await detail.screenshot({path:`/mnt/run/turn-${turn}.png`});
+  await frameCard(card, turn);
   stage = 'assistant-' + turn;
   const label = external ? 'External result:' : provider === 'dashscope' && error ? 'No attributable search result.'
     : batch ? (error ? 'The combined search failed.' : 'Weather:')
