@@ -20,6 +20,7 @@ bwrap --die-with-parent --new-session --unshare-all --clearenv --cap-drop ALL \
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --dir /etc --proc /proc --dev /dev \
     --tmpfs /run --tmpfs /tmp --tmpfs /case --dir /app --dir /dsh \
     --ro-bind "$client" /app/node_modules --ro-bind "$host" /dsh/node_modules \
+    --ro-bind "$suite/../../../gxde-aios-plugins/scripts/acp-session.mjs" /app/acp-session.mjs \
     --ro-bind "$suite/caller.mjs" /app/caller.mjs --ro-bind "$suite/approval-audit.mjs" /app/approval-audit.mjs \
     --bind "$out" /evidence --chdir /app \
     --setenv PATH /dsh/node_modules/node/bin:/usr/bin:/bin --setenv LANG C.UTF-8 --setenv LC_ALL C.UTF-8 \

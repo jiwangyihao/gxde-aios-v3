@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAcpRuntime, createAgentRegistry, createRuntimeStore } from 'acpx/runtime';
 import { auditCall, snapshotSession } from './approval-audit.mjs';
+import { ensureAcpSession } from './acp-session.mjs';
 
 const root = '/case', cwd = join(root, 'project'), other = join(root, 'other');
 const cli = '/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js', patch = join(root, 'route.json');
@@ -119,8 +120,7 @@ function client(generation) {
   runtimes.push(runtime); return runtime;
 }
 function ensure(c, sessionKey, sessionId, work = cwd) {
-  return bounded(c.ensureSession({ sessionKey, agent: 'paper', mode: 'persistent', cwd: work,
-    ...(sessionId === undefined ? {} : { resumeSessionId: sessionId }) }), `ensure ${sessionKey}`);
+  return bounded(ensureAcpSession(c, { agent: 'paper', cwd: work, name: sessionKey, sessionId }), `ensure ${sessionKey}`);
 }
 function turn(c, handle, text) {
   const task = c.startTurn({ handle, mode: 'prompt', text, timeoutMs: 14000, requestId: randomUUID() });
