@@ -4,6 +4,8 @@
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QPlatformSurfaceEvent>
+#include <QQmlProperty>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QTimer>
@@ -25,9 +27,21 @@ const char *graphicsApiName(QSGRendererInterface::GraphicsApi api)
 }
 
 class PortalSurface final : public QObject {
+    Q_OBJECT
 public:
     explicit PortalSurface(QQuickWindow &portal) : QObject(&portal), window(portal)
     {
+        // Windows navigates the live task list, independently of the drag watcher.
+        // Do not offer the jump gate when enumeration is unavailable. Keep the
+        // manual staging panel usable, including after an idle-mode transition.
+        if (auto *grid = window.findChild<QQuickItem *>(QStringLiteral("deskWindowGrid"))) {
+            gridVisible = QQmlProperty(grid, QStringLiteral("visible"));
+            taskAccess = QQmlProperty(grid->property("platform").value<QObject *>(), QStringLiteral("available"));
+            stagingOnly = QQmlProperty(&window, QStringLiteral("stagingOnly"));
+            taskAccess.connectNotifySignal(this, SLOT(updateGrid()));
+            stagingOnly.connectNotifySignal(this, SLOT(updateGrid()));
+            updateGrid();
+        }
         if (qEnvironmentVariableIntValue("QSG_INFO") == 1) {
             clock.start();
             pulse = new QTimer(this);
@@ -47,6 +61,12 @@ public:
         connect(&window, &QQuickWindow::colorChanged, this, [this] { matchAlpha(); });
         matchAlpha();
         if (pulse && window.isVisible()) startTicks();
+    }
+
+private slots:
+    void updateGrid()
+    {
+        gridVisible.write(taskAccess.read().toBool() && !stagingOnly.read().toBool());
     }
 
 private:
@@ -132,6 +152,7 @@ private:
     }
 
     QQuickWindow &window;
+    QQmlProperty gridVisible, taskAccess, stagingOnly;
     bool surfaceUsesAlpha = false;
     QTimer *pulse = nullptr;
     QElapsedTimer clock;
@@ -148,3 +169,5 @@ void bindWindowsPortalSurface(QQuickWindow &window)
 {
     new PortalSurface(window); // Lifetime follows this QQuickWindow, not a reusable HWND.
 }
+
+#include "WindowsPortalSurface.moc"
