@@ -1,0 +1,31 @@
+{
+  "name": "gxde-aios-companion",
+  "displayName": "GXDE AIOS",
+  "description": "在当前工作区使用已安装的 GXDE AIOS，先查看差异，再决定是否允许本次编辑。",
+  "publisher": "gxde",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.cjs",
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "gxdeAIOS.ask", "category": "GXDE AIOS", "title": "向工作区提问", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && !gxdeAIOS.busy" }
+    ],
+    "configuration": {
+      "title": "GXDE AIOS",
+      "properties": {
+        "gxdeAIOS.hostDirectory": {
+          "type": "string",
+          "scope": "machine",
+          "default": "/opt/gxde-aios/libexec/gxde-aios/host",
+          "description": "本机 GXDE AIOS 的 Host 目录，包含 gxde-host-runtime.json 和随包 Node。"
+        }
+      }
+    }
+  }
+}
