@@ -507,6 +507,41 @@ private slots:
         }
     }
 
+#ifdef Q_OS_WIN
+    void windowsPortalGridRebindsOnAccessChange() {
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            QSKIP("Requires an isolated Windows desktop (-platform windows)");
+        PlatformBridge next;
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        auto *panel = app.qml.rootObjects().first()->findChild<QQuickWindow *>("portalWindow");
+        QVERIFY(panel);
+        app.activate("portal");
+        QVERIFY(QTest::qWaitForWindowExposed(panel));
+        QVERIFY(app.platform.available());
+        auto *staging = visibleItem(panel, "deskStagingDrop");
+        QVERIFY(staging && visibleItem(panel, "deskGridEntry"));
+        QSignalSpy visibility(panel, &QWindow::visibleChanged);
+
+        // Rebind to a real bridge before its first enumeration, then refresh it in place.
+        QVERIFY(!next.available());
+        QVERIFY(panel->setProperty("platform", QVariant::fromValue(&next)));
+        QVERIFY(!visibleItem(panel, "deskWindowGrid"));
+        QVERIFY(staging->isVisible());
+        QVERIFY(panel->setProperty("stagingOnly", true));
+        next.refreshWindows();
+        QVERIFY(next.available());
+        QVERIFY(!visibleItem(panel, "deskWindowGrid"));
+        QVERIFY(staging->isVisible());
+        QVERIFY(panel->setProperty("stagingOnly", false));
+        QTRY_VERIFY(visibleItem(panel, "deskGridEntry"));
+        QCOMPARE(visibleItem(panel, "deskStagingDrop"), staging);
+        QVERIFY(staging->width() > 0 && staging->height() > 0);
+        QVERIFY(visibility.isEmpty() && panel->isExposed() && !panel->property("automaticOpening").toBool());
+    }
+#endif
+
     void portalRemembersNormalClientSize() {
         const QSize chosen(764, 603), hiddenSize(736, 573);
         for (int launch = 0; launch < 2; ++launch) {

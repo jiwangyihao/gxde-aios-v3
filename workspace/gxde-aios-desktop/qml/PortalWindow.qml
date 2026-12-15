@@ -469,12 +469,14 @@ GX.ApplicationWindow {
                 GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    columns: portal.stagingOnly ? 1 : 2
+                    columns: windowGrid.offered ? 2 : 1
                     columnSpacing: portal.panelMargin
                     rowSpacing: Metrics.spaceS
                     WindowJumpGrid {
                         id: windowGrid
-                        visible: !portal.stagingOnly
+                        readonly property bool offered: !portal.stagingOnly
+                            && (Qt.platform.os !== "windows" || platform.available)
+                        visible: offered
                         Layout.columnSpan: expanded ? 2 : 1
                         Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width / 3)
                         Layout.fillWidth: expanded
@@ -489,7 +491,7 @@ GX.ApplicationWindow {
                     }
                     GX.Frame {
                         id: stagingFrame
-                        Layout.columnSpan: !portal.stagingOnly && windowGrid.expanded ? 2 : 1
+                        Layout.columnSpan: windowGrid.offered && windowGrid.expanded ? 2 : 1
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
