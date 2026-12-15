@@ -6,14 +6,14 @@ GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-ds
 
 <!-- progress:start -->
 
-**实机通过 137/144 项，仅隔离通过 5 项，未过 2 项。**
+**实机通过 137/144 项，仅隔离通过 6 项，未过 1 项。**
 
 | 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 34 | 2 | 0 | 36 |
-| DSH + 桌面接入 | 65 | 63 | 1 | 1 | 64 |
+| DSH + 桌面接入 | 65 | 63 | 2 | 0 | 65 |
 | GXDE 桌面产品 | 43 | 40 | 2 | 1 | 43 |
-| **合计** | 144 | 137 | 5 | 2 | 143 |
+| **合计** | 144 | 137 | 6 | 1 | 144 |
 
 已取消的 F111 不计入统计。
 
@@ -148,6 +148,14 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F01
 
 </details>
 
+
+## VS Code 工作区编辑
+
+在受信任的本机工作区中加载[可选扩展](workspace/gxde-aios-plugins/optional/vscode)，用命令面板执行 **GXDE AIOS: 向工作区提问**。如果 Host 未安装在默认目录，请把 `gxdeAIOS.hostDirectory` 设为包含 `gxde-host-runtime.json` 的安装目录。
+
+多根工作区先选择文件夹，再查看 VS Code 的只读差异。选择“仅允许一次”只批准当前修改；下一次编辑会重新询问。[隔离 Linux 下的工作区切换实测](docs/real-device-qa/PROGRESS.md#vs-code-工作区编辑)。
+
+![VS Code 中确认 Cedar-B 工作区 note.txt 的差异（隔离 Linux）](docs/real-device-qa/images/linux-vscode-accepted-preview.png)
 
 ## 六个工作面
 

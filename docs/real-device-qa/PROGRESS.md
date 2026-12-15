@@ -1,8 +1,14 @@
 # 实机与视觉验收进度
 
-**功能实机通过 137/144，仅隔离通过 5 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 137/144，仅隔离通过 6 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
 **当前图库收录 56 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## VS Code 工作区编辑
+
+**F121 · 隔离 Linux，VS Code 1.151.0。** [可选扩展](https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97)使用已安装的 GXDE AIOS Host 和随包 Node，通过 ACP 在选定文件夹内启动会话。回环模型提供合成请求，编辑和审批由实际编辑器与宿主完成。
+
+同一个窗口中，两个文件夹都有 `note.txt`。先在 [Orchid-A 拒绝](images/linux-vscode-reject-preview.png)，再在 [Cedar-B 仅允许一次](images/linux-vscode-accepted-preview.png)，[回到 Orchid-A](images/linux-vscode-return-preview.png) 时仍需重新审批。三次差异标题、确认框路径和宿主工作目录均指向所选文件夹。审批前两份文件都未变，最后 A 仍为 `A-original`，B 为 `B-accepted`。编辑器正常退出。[定向用例](../../workspace/gxde-aios-plugins/test/f121-companion.sh)
 
 ## 登录后保活与托盘退出
 
@@ -598,7 +604,11 @@ Linux 服务器上，三种连接分别发现并调用了同一个只读示例�
 
 **F122 · GXDE OS 实机复验：取消后重开原会话。** 原版 Java 客户端连接[随包 DSH 宿主 `b4a47a03`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d)，先显示中英文回复片段和工具失败记录。此时尝试重新加载会话返回 `-32602`。主动取消后，接收端读到连接关闭，原请求以 `cancelled` 结束。旧扩展 `setProvider` 仍返回 `-32601`。
 
-重启客户端和宿主后，`session/load` 恢复了同一会话、原文和工具失败记录，没有新建会话或重发旧问题。手动续问后，第二轮正常完成。两轮共收到三次回环请求，接收错误为零。Java 是调用方，只测了一个 ACP 实现；独立 Node 调用方的 MCP 文本样例仍仅在隔离环境通过。
+重启客户端和宿主后，`session/load` 恢复了同一会话、原文和工具失败记录，没有新建会话或重发旧问题。手动续问后，第二轮正常完成。两轮共收到三次回环请求，接收错误为零。
+
+**F122 · 独立 Node 调用方。** 在 GXDE OS 上，[命令行样例](https://github.com/jiwangyihao/gxde-aios-v3/commit/46722d32a7eadc7573e3236e301c3ee092f3f098)使用 Node 24.12.0 和 MCP SDK 2.2.0，通过私有 stdio 启动相邻的文本服务。`identity` 返回示例版本和来源，`limits` 返回只读限制。指定无效主题时退出 1，不传主题时打印用法并退出 2。
+
+一次初始化中，`unknown` 返回 `-32602`。取消第 4 号请求后，服务端销毁 500 毫秒计时器，没有发出迟到回复。第 5 号请求在同一连接上读到 `limits` 正文，服务端正常退出，无待处理计时器。Java 和 Node 都是调用方；尚缺同一原生插件在第二个独立发行宿主上的加载、注册和调用结果。
 
 **早期版本的兼容性对照。** 在 GXDE OS 真机上，原 Java 客户端连接随包 DSH，完成握手并新建会话。此前测试重复创建隔离空间，在握手前被系统拒绝；[修正后的测试入口](https://github.com/jiwangyihao/gxde-aios-v3/commit/2460d87a51f412c3dde49d3512af4804db8c1215)复用已经核实的无外网环境，未改变设备权限。
 
