@@ -17,11 +17,16 @@ const digest = value => createHash('sha256').update(value).digest();
 const tokenPattern = /^[A-Za-z0-9_.~-]{24,256}$/;
 
 function configuredPeers(peers) {
-  if (!Object.keys(peers ?? {}).length) throw new Error('Configure at least one A2A peer');
+  if (!peers || typeof peers !== 'object' || Array.isArray(peers) || !Object.keys(peers).length) {
+    throw new Error('Configure at least one A2A peer');
+  }
   const peersByDigest = new Map();
   for (const [userName, env] of Object.entries(peers)) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(userName) || typeof env !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(env)) {
+      throw new Error('Invalid A2A peer name or credential reference');
+    }
     const token = process.env[env];
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(userName) || !/^[A-Z][A-Z0-9_]*$/.test(env) || !tokenPattern.test(token ?? '')) {
+    if (!tokenPattern.test(token ?? '')) {
       throw new Error('Invalid A2A peer name, token variable, or token');
     }
     const key = digest(`Bearer ${token}`);
@@ -196,7 +201,7 @@ export async function apply(ctx, {
   port = Number(process.env.GXDE_A2A_PORT),
   provider = process.env.GXDE_A2A_PROVIDER,
   model = process.env.GXDE_A2A_MODEL,
-  peers = { local: 'GXDE_A2A_TOKEN' },
+  peers = process.env.GXDE_A2A_PEERS === undefined ? { local: 'GXDE_A2A_TOKEN' } : JSON.parse(process.env.GXDE_A2A_PEERS),
 } = {}) {
   if (!agentName?.trim() || !provider?.trim() || !model?.trim() || !Number.isInteger(port) || port < 1024 || port > 65535) {
     throw new Error('Configure an A2A agent name, loopback port, provider and model');

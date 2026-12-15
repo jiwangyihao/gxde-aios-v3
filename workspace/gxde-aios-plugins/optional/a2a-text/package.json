@@ -14,12 +14,15 @@
   "main": "./server.mjs",
   "files": [
     "server.mjs",
+    "peer.mjs",
+    "delegate.mjs",
     "client.mjs",
     "cordis.patch.yml"
   ],
   "exports": {
     ".": "./server.mjs",
     "./package.json": "./package.json",
+    "./client": "./delegate.mjs",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./client.mjs": "./client.mjs"
   },
