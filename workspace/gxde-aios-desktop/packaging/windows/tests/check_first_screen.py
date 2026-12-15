@@ -26,8 +26,10 @@ ANCHORS = {
         'empty conversation': ('How can I help', 'Start with a draft', '有什么可以帮你', '先写草稿'),
     },
     'portal': {
-        'staging header or actions': ('暂存区', '内容工厂'),
-        'drop area': ('把内容放在这里', '拖入或粘贴'),
+        'staging header or actions': ('暂存区', '内容工厂', 'Staging area', 'Content tools'),
+        # Without a Host snapshot the real drop area shows its read-only state.
+        'drop area': ('把内容放在这里', '拖入或粘贴', 'Drag or paste files',
+                      '尚未取得暂存列表', 'No staging list received yet'),
     },
     'todo': {
         'new task or list': ('添加一件想做的事', '共享待办未就绪'),
