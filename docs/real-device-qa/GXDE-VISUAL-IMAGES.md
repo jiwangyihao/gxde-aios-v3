@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **45 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **47 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -79,6 +79,12 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
+| 键盘上移：固定的 Bravo 到首位 | 继续重排并重开：Bravo 在末位，仍保持固定 |
+| --- | --- |
+| [![固定项上移到首位](images/current-portal-order-pinned-to-head.png)](images/current-portal-order-pinned-to-head.png) | [![重开后顺序为 Charlie、Alpha、Bravo](images/current-portal-order-reopened.png)](images/current-portal-order-reopened.png) |
+
+[查看重排步骤、首尾边界和原文核对结果](PROGRESS.md#暂存区键盘重排)。
+
 | 无窗口管理器：面板可能被遮挡 | KWin：可置顶，不显示警告 |
 | --- | --- |
 | [![置顶与窗口切换提示分开显示](images/current-portal-above-warning.png)](images/current-portal-above-warning.png) | [![支持置顶的手动传送门](images/current-portal-above-kwin.png)](images/current-portal-above-kwin.png) |
@@ -107,6 +113,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [手动打开：无法保证置顶](images/current-portal-above-warning.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
 | [手动打开：KWin 支持置顶](images/current-portal-above-kwin.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `5ab2a493fa0099896bac1cc4f0738dedeb86226250b33a9eec9e18f9655894ed` |
 | [退出全屏后恢复的固定传送门](images/current-portal-fullscreen-restored.png) | [`89469232`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89469232f6221b20bcf07a2ee74a42795b2b6d48) | 420×184 | `ac186028da868416e203954bb6d0868a35d83a3ee403e6909dd3131c0cd034b8` |
+| [固定项上移到首位](images/current-portal-order-pinned-to-head.png) | [`89469232`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89469232f6221b20bcf07a2ee74a42795b2b6d48) | 940×940 | `55503dceed8aa70d266d714d73abdf331b6e8fb77fedc002b2c50f368ace2f11` |
+| [重开后保留顺序和固定状态](images/current-portal-order-reopened.png) | [`89469232`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89469232f6221b20bcf07a2ee74a42795b2b6d48) | 940×940 | `8b55672a41a51b3d8264af0d2890255069c894f013377eab3d002dfc9238399b` |
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
 | [批量菜单：两项中勾选一项，指针停在按钮上](images/current-portal-batch.png) | [`a1984098`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) | 420×482 | `c4b151152ac8a510c9b32661589f2efaa4d49bd8acefab1e2b7863a3be522ce4` |
