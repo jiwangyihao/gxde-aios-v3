@@ -6,14 +6,14 @@ GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-ds
 
 <!-- progress:start -->
 
-**实机通过 110/144 项，仅隔离通过 21 项，未过 13 项。**
+**实机通过 134/144 项，仅隔离通过 8 项，未过 2 项。**
 
 | 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 官方 DSH 直接承载 | 36 | 25 | 10 | 1 | 36 |
-| DSH + 桌面接入 | 65 | 47 | 7 | 11 | 59 |
-| GXDE 桌面产品 | 43 | 38 | 4 | 1 | 43 |
-| **合计** | 144 | 110 | 21 | 13 | 138 |
+| 官方 DSH 直接承载 | 36 | 34 | 2 | 0 | 36 |
+| DSH + 桌面接入 | 65 | 61 | 3 | 1 | 64 |
+| GXDE 桌面产品 | 43 | 39 | 3 | 1 | 43 |
+| **合计** | 144 | 134 | 8 | 2 | 143 |
 
 已取消的 F111 不计入统计。
 
@@ -88,12 +88,29 @@ GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-ds
 
 [多格式复制](docs/real-device-qa/PROGRESS.md#传送门多格式复制)：Markdown 保留原网址，移走源图后仍能复制暂存的原件。
 
+| 原生窗口跃迁：已选中接收窗口 | 语音输入：转写结果停在草稿中 |
+| --- | --- |
+| ![松手前的目标窗口](docs/real-device-qa/images/current-portal-native-selection.png) | ![本地识别后等待手动发送](docs/real-device-qa/images/current-voice-transcribed-draft.png) |
+
+[原生窗口投递与语音输入](docs/real-device-qa/PROGRESS.md#原生窗口投递与语音输入)：松手后才投递；拒绝时不换路。录音取消不改草稿，转写后仍需手动发送。
+
 <details>
 <summary>已通过完整实机验收的功能</summary>
 
-F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F021、F022、F023、F024、F025、F026、F027、F028、F029、F031、F032、F033、F034、F035、F036、F037、F038、F039、F040、F041、F042、F043、F044、F045、F046、F047、F048、F049、F050、F051、F052、F053、F054、F055、F057、F058、F059、F060、F062、F063、F064、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F092、F095、F097、F098、F099、F100、F101、F103、F104、F105、F106、F107、F109、F113、F115、F116、F117、F119、F123、F124、F125、F126、F130、F131、F135、F136、F137、F139、F140、F141、F142、F143。[逐项验收记录](docs/real-device-qa/PROGRESS.md)
+F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F021、F022、F023、F024、F025、F026、F027、F028、F029、F030、F031、F032、F033、F034、F035、F036、F037、F038、F039、F040、F041、F042、F043、F044、F045、F046、F047、F048、F049、F050、F051、F052、F053、F054、F055、F057、F058、F059、F060、F062、F063、F064、F065、F066、F067、F068、F069、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F089、F090、F091、F092、F093、F094、F095、F096、F097、F098、F099、F100、F101、F102、F103、F104、F105、F106、F107、F108、F109、F110、F112、F113、F114、F115、F116、F117、F118、F119、F120、F123、F124、F125、F126、F127、F128、F129、F130、F131、F135、F136、F137、F139、F140、F141、F142、F143、F144、F145
 
 </details>
+
+## 本地媒体与自动化任务
+
+传送门在 GXDE OS 实机上逐个确认文件，结果保留在本机。任务删除图来自隔离 Linux 网页。[查看处理上限和任务中止范围](docs/real-device-qa/PROGRESS.md#本地媒体与自动化任务)。
+
+| 逐文件确认去除纯色背景 | 预览音视频转写结果 |
+| --- | --- |
+| ![处理前确认原图](docs/real-device-qa/images/linux-portal-background.png) | ![预览转写文本](docs/real-device-qa/images/linux-portal-transcript.png) |
+
+从立体声录音中[提取居中人声](docs/real-device-qa/images/linux-portal-vocals.png)会另存 WAV，保留原件。[删除任务](docs/real-device-qa/images/linux-schedule-delete.png)会停止该任务的排队和在途执行，已完成的操作不会撤销。
+
 
 <details>
 <summary>展开已合入的桌面与跨平台改动</summary>
@@ -191,6 +208,8 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 **可选 A2A 纯文本插件（默认关闭）**：将 [a2a-text](workspace/gxde-aios-plugins/optional/a2a-text/) 放在宿主安装目录外的固定位置，在该目录运行 `npm ci --ignore-scripts --workspaces=false`。用已配置 pnpm 的 DSH 插件管理器安装该目录的绝对路径。选择组合包不会自动启动监听；需另行启用其中的 `gxde-a2a-text` 条目。启动宿主前设置 `GXDE_A2A_PORT`（1024–65535）、已配置的 `GXDE_A2A_PROVIDER` 和 `GXDE_A2A_MODEL`，并通过环境私下提供独立的 `GXDE_A2A_TOKEN`（24–256 位 URL 安全字符）。
 
 仅监听 `127.0.0.1`。在插件目录运行 `node client.mjs card http://127.0.0.1:$GXDE_A2A_PORT 'GXDE A2A Text'` 查看名片；把 `card` 换成 `send`，从标准输入送入纯文本，客户端需持有同一对端令牌。每个身份同时只接受一笔任务，不提供工具调用或跨重启任务存储。停用条目可停止监听；不再使用时从插件管理器移除组合包，再清理外部目录。若宿主提示需要重启，以重启后的实际状态为准。
+
+需要在会话中委派文本时，另启用默认关闭的 `gxde-a2a-client`。在 `GXDE_A2A_REMOTES` 中按别名配置本机对端地址 `origin`、名称 `agentName`、令牌环境变量名 `tokenEnv` 和允许使用的会话编号 `sessionIds`。每次调用独立授权，取消只影响选定任务。
 
 **QwenCloud Standard（显式配置）**：在 `workspace/gxde-aios-plugins` 运行 `node examples/qwencloud-standard/configure.mjs cn-qianwenai > standard.patch.json`（国际区用 `intl-qwencloud`），再用 `node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0 --patch standard.patch.json` 加载。生成文件只声明普通区域端点、模型和凭据引用，不含密钥。通过宿主凭据设置单独配置 `QWENCLOUD_API_KEY`；Token Plan 使用自己的端点和凭据。Standard 不是随包内置预设，声明的模型不代表账号权益。只核对两区生成结果、不启动宿主：`node --test examples/qwencloud-standard/configure.test.mjs`。
 

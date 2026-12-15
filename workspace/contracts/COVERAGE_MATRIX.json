@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T11:29:08Z",
+"as_of_utc": "2026-12-15T13:35:53Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -34,28 +34,28 @@
 },
 "workspace/gxde-aios-platform": {
 "closed": 9,
-"device": 6,
-"isolated_only": 3,
+"device": 7,
+"isolated_only": 2,
 "merged": 10,
 "remaining": 1,
 "total": 10
 },
 "workspace/gxde-aios-plugins": {
-"closed": 65,
-"device": 49,
-"isolated_only": 16,
-"merged": 71,
-"remaining": 12,
+"closed": 76,
+"device": 72,
+"isolated_only": 4,
+"merged": 76,
+"remaining": 1,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 110,
-"fraction": "110/144",
-"isolated_only": 21,
-"remaining": 13
+"device": 134,
+"fraction": "134/144",
+"isolated_only": 8,
+"remaining": 2
 },
-"evidence_as_of_utc": "2026-12-15T11:16:10Z",
+"evidence_as_of_utc": "2026-12-15T13:35:53Z",
 "features": [
 {
 "architecture": {
@@ -3759,10 +3759,10 @@
 "name": "GXDE 原生 Portal 跃迁",
 "progress": {
 "acceptance": "有服务失败不绕路强制执行",
-"as_of_utc": "2026-12-15T05:06:17Z",
-"boundary": "单屏 GXDE Wayland，三场均保留暂存原文。跨屏另见 F132。 选定窗口在松手后只收到一次 41 字节原文。服务拒绝时只请求一次，不改用本地网格；服务缺席时本地选窗可取消，零投递。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 单屏原生服务，允许与拒绝两场。 原生服务允许时只投递一次，目标读到 41 字节原文。拒绝时只请求一次，不换路，目标零收件。两场暂存修订和原文不变。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -3875,18 +3875,32 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "选定窗口在松手后只收到一次 41 字节原文。服务拒绝时只请求一次，不改用本地网格；服务缺席时本地选窗可取消，零投递。",
 "tested_at_utc": "2026-12-15T05:06:17Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 单屏原生服务，允许与拒绝两场。",
+"commit": "c67b5897484d4a6d63983796bd9aa89520d2e9b6",
+"id": "gxde-f030-1215-c67b5897",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/c67b5897484d4a6d63983796bd9aa89520d2e9b6",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "原生服务允许时只投递一次，目标读到 41 字节原文。拒绝时只请求一次，不换路，目标零收件。两场暂存修订和原文不变。",
+"tested_at_utc": "2026-12-15T13:03:47Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T05:06:17Z",
+"evidence_as_of_utc": "2026-12-15T13:03:47Z",
 "historical_boundary": "仍须实际 GXDE 合成器成功/拒绝两条路径，不得把 Xvfb 当 GXDE。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "原生服务允许时只投递一次，目标读到 41 字节原文。拒绝时只请求一次，不换路，目标零收件。两场暂存修订和原文不变。",
 "isolated": "选定窗口在松手后只收到一次 41 字节原文。服务拒绝时只请求一次，不改用本地网格；服务缺席时本地选窗可取消，零投递。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -8857,9 +8871,9 @@
 "name": "Core Google/Vertex/ADC 鉴权",
 "progress": {
 "acceptance": "按凭据来源验证，无等价实现时阻止该调用方切换，不阻塞普通桌面账号",
-"as_of_utc": "2026-12-13T02:16:25Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。已修复选模污染默认值，并在正式 Linux 解包件验证；不等价于已验证所有旧认证调用方。 最新证据：两种密钥正例仅在自有回环完成；ADC 和服务账号只核本地配置识别，未核真实授权、CodeAssist 等价性或原机整行。",
-"closed": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "正式 DSH 宿主与本地合成来源，验证来源选择和拒绝路径。 缺少指定 Google 或 Vertex 来源时拒绝选模，不修改默认值。指定的服务账号文件不可用时不改用环境中的 Cloud Key。恢复可用来源后原有账号仍能对话。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -8916,11 +8930,36 @@
 "summary": "正式宿主在写会话和默认模型前拒绝不可用的 Vertex 来源。14 次拒选均没有新增请求、事件或配置及凭据文件写入；旧会话可继续，新会话和冷开保留原普通模型。有可用合成来源时仍能选择。",
 "tested_at_utc": "2026-12-13T02:16:25Z",
 "timestamp_basis": "正式修后解包件热场、冷开、独立凭据来源三份业务原件中最后完成的一份。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "正式 DSH 宿主与本地合成来源，验证来源选择和拒绝路径。",
+"commit": "b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"id": "linux-f061-1215-b1cea939",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "缺少指定 Google 或 Vertex 来源时拒绝选模，不修改默认值。指定的服务账号文件不可用时不改用环境中的 Cloud Key。恢复可用来源后原有账号仍能对话。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "实机仅覆盖合成来源与缺配置拒绝路径。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f061-sources-1215",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "缺少 Vertex 来源时拒绝切换，重开后普通账号仍可用。",
+"tested_at_utc": "2026-12-15T13:08:13Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T02:16:25Z",
+"evidence_as_of_utc": "2026-12-15T13:29:02Z",
 "historical_boundary": "先按旧凭据来源盘点实际调用者，再逐类迁移或明确不能切换。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [
 {
 "kind": "removed_source",
@@ -8930,12 +8969,12 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "隔离环境通过。",
+"device": "已验证合成来源和缺配置时拒绝切换，未覆盖全部来源。",
+"isolated": "缺少指定 Google 或 Vertex 来源时拒绝选模，不修改默认值。指定的服务账号文件不可用时不改用环境中的 Cloud Key。恢复可用来源后原有账号仍能对话。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources_and_committed_lock; not_a_test_by_itself",
@@ -8945,18 +8984,25 @@
 "resolution": "@deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.1"
 },
 {
-"basis": "linux-vertex-admission-before-selection-1213",
-"blob": "84c3c5c259788526205a9b61e8d41027af0005b5",
+"basis": "canonical_target_sources",
+"blob": "c1b5ff5cb5d5aec6b50f227c87278b72a7f1104d",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/patches/dsh-llm-pi-ai-0.2.2-rc.1.patch",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/patches/dsh-llm-pi-ai-0.2.2-rc.1.patch",
 "path": "workspace/gxde-aios-plugins/patches/dsh-llm-pi-ai-0.2.2-rc.1.patch"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "cce1d261c8ea8ca2bf29fc11e2feb64d7750c538",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/patches/pi-ai-1.7.0.patch",
+"path": "workspace/gxde-aios-plugins/patches/pi-ai-1.7.0.patch"
 }
 ],
-"state": "evidence-invalidated"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 102,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -9317,10 +9363,10 @@
 "name": "Alibaba Coding Plan",
 "progress": {
 "acceptance": "不与Standard互换key",
-"as_of_utc": "2026-12-13T20:11:48Z",
-"boundary": "仅在隔离安装件和受控回环服务验证套餐隔离，未使用真实商业账号。 最新证据：恢复原配置后仍可用，未向另一套餐补发。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 安装窗与合成百炼账号，Coding Plan 和 Standard 分开选择。 中国区和新加坡区各八次请求，套餐交叉使用各有两次预期 401，均未向另一端点补发。恢复后请求成功，冷读无新请求。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -9361,9 +9407,23 @@
 "summary": "Coding Plan 与 Standard 分开选择和保存，六次正常请求成功；两次交叉使用测试凭据均仅由所选端点收到并返回 401。",
 "tested_at_utc": "2026-12-13T20:11:48Z",
 "timestamp_basis": "取本项受测版本的结果与退出记录中最晚的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗与合成百炼账号，Coding Plan 和 Standard 分开选择。",
+"commit": "4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"id": "gxde-f065-1215-4f1b6ae9",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "中国区和新加坡区各八次请求，套餐交叉使用各有两次预期 401，均未向另一端点补发。恢复后请求成功，冷读无新请求。",
+"tested_at_utc": "2026-12-15T12:38:38Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T20:11:48Z",
+"evidence_as_of_utc": "2026-12-15T12:38:38Z",
 "historical_boundary": "需在原生编辑器选择后仅访问该套餐端点。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9385,10 +9445,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "中国区和新加坡区各八次请求，套餐交叉使用各有两次预期 401，均未向另一端点补发。恢复后请求成功，冷读无新请求。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -9426,10 +9486,10 @@
 "name": "Alibaba Standard",
 "progress": {
 "acceptance": "endpoint与模型目录独立",
-"as_of_utc": "2026-12-14T02:52:48Z",
-"boundary": "仅验证隔离 Linux 的合成账号概览，不代表商业服务连通性。 最新证据：四次关闭设置后都回到原菜单按钮。只读取账号，没有写设置或发起模型请求。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 安装窗与四地 Standard 合成目录。 北京、新加坡、弗吉尼亚和香港分别读取模型目录，保存后重开，各有一次请求到达对应端点和模型。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -9485,9 +9545,23 @@
 "summary": "在设置中分别查看北京、新加坡、弗吉尼亚和香港账号，服务地址和模型均与所选账号对应，新会话默认账号仍为北京。",
 "tested_at_utc": "2026-12-14T02:52:48Z",
 "timestamp_basis": "取本项原始实测记录与退出记录中最后一份的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗与四地 Standard 合成目录。",
+"commit": "4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"id": "gxde-f066-1215-4f1b6ae9",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "北京、新加坡、弗吉尼亚和香港分别读取模型目录，保存后重开，各有一次请求到达对应端点和模型。",
+"tested_at_utc": "2026-12-15T12:39:26Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-14T02:52:48Z",
+"evidence_as_of_utc": "2026-12-15T12:39:26Z",
 "historical_boundary": "不能拿 Coding Plan 的成功当 Standard 证明。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9504,10 +9578,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "北京、新加坡、弗吉尼亚和香港分别读取模型目录，保存后重开，各有一次请求到达对应端点和模型。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -9559,10 +9633,10 @@
 "name": "Alibaba Token Plan",
 "progress": {
 "acceptance": "账号模型选择不串路由",
-"as_of_utc": "2026-12-14T02:46:44Z",
-"boundary": "仅在隔离 Linux 验证合成账号、地区和模型对应关系。 最新证据：两次按 Esc 都回到原菜单按钮。各读取账号一次，无写入和模型请求。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 安装窗与两地 Token Plan 合成账号。 北京和新加坡两组各七次请求。同会话切换模型、切换地区再切回，选择与接收端一致，重开保留原选择。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -9618,9 +9692,23 @@
 "summary": "分别启动北京和新加坡的 Token Plan 账号，概览显示各自的地区地址和 qwen3.7-plus。",
 "tested_at_utc": "2026-12-14T02:46:44Z",
 "timestamp_basis": "取本项原始实测记录与退出记录中最后一份的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗与两地 Token Plan 合成账号。",
+"commit": "4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"id": "gxde-f067-1215-4f1b6ae9",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "北京和新加坡两组各七次请求。同会话切换模型、切换地区再切回，选择与接收端一致，重开保留原选择。",
+"tested_at_utc": "2026-12-15T12:40:56Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-14T02:46:44Z",
+"evidence_as_of_utc": "2026-12-15T12:40:56Z",
 "historical_boundary": "账号模型选择不串路由。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9637,10 +9725,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "北京和新加坡两组各七次请求。同会话切换模型、切换地区再切回，选择与接收端一致，重开保留原选择。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -9699,10 +9787,10 @@
 "name": "DeepSeek",
 "progress": {
 "acceptance": "reasoning/价格来源验证",
-"as_of_utc": "2026-12-15T04:31:25Z",
-"boundary": "正式宿主与合成回环；上游金额和本地估价分开，缺必要单价时不估算。 11 笔请求覆盖四个推理档，区分零用量和未报告。同型号不同来源不串价，改价和冷开均不改写历史。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 正式宿主与合成 DeepSeek 回环。 11 次请求覆盖 off、low、high、max。区分零用量、未报告、上游金额和本地估价；同名模型不串价。重开零请求，事件、文件和投影摘要不变。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -9831,9 +9919,23 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "11 笔请求覆盖四个推理档，区分零用量和未报告。同型号不同来源不串价，改价和冷开均不改写历史。",
 "tested_at_utc": "2026-12-15T04:31:25Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 正式宿主与合成 DeepSeek 回环。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f068-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "11 次请求覆盖 off、low、high、max。区分零用量、未报告、上游金额和本地估价；同名模型不串价。重开零请求，事件、文件和投影摘要不变。",
+"tested_at_utc": "2026-12-15T12:46:15Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:31:25Z",
+"evidence_as_of_utc": "2026-12-15T12:46:15Z",
 "historical_boundary": "需同一请求核对推理档、报告费用的来源与账号隔离。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9850,10 +9952,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "11 次请求覆盖 off、low、high、max。区分零用量、未报告、上游金额和本地估价；同名模型不串价。重开零请求，事件、文件和投影摘要不变。",
 "isolated": "11 笔请求覆盖四个推理档，区分零用量和未报告。同型号不同来源不串价，改价和冷开均不改写历史。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -9926,10 +10028,10 @@
 "name": "Idealab",
 "progress": {
 "acceptance": "缺支持则停用该账号并报差距",
-"as_of_utc": "2026-12-11T08:08:11Z",
-"boundary": "仅签已配置的自有兼容账号的显式停用和不可用反馈。 最新证据：在隔离服务器用合成 Idealab 兼容接收端，正式包没有内置 Idealab 预设。错误不会自动删除配置，未访问内部服务或验证商业权益。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 正式宿主与自有兼容回环，未内置 Idealab 预设。 显式配置的 Idealab 账号可区分非空、空和不可用目录。发现出错保留配置，主动移除后热、冷两场均不能再选择或调用，普通账号仍能对话。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -9970,9 +10072,23 @@
 "summary": "已配置的兼容账号、成功发现的目录、空目录及 503 故障可以区分。显式停用该账号后，新的模型选择被拒，原会话获明确的无适配器错误，未再请求该端点或改走邻居账号。冷开后仍停用，另一个账号可正常发送。",
 "tested_at_utc": "2026-12-11T08:08:11Z",
 "timestamp_basis": "取公开测试入口在已核安装宿主上独立运行完成的时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 正式宿主与自有兼容回环，未内置 Idealab 预设。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f069-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "显式配置的 Idealab 账号可区分非空、空和不可用目录。发现出错保留配置，主动移除后热、冷两场均不能再选择或调用，普通账号仍能对话。",
+"tested_at_utc": "2026-12-15T13:08:13Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-11T08:08:11Z",
+"evidence_as_of_utc": "2026-12-15T13:08:13Z",
 "historical_boundary": "应能区分可配置、已取得目录和账号需禁用三个状态。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9989,10 +10105,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "显式配置的 Idealab 账号可区分非空、空和不可用目录。发现出错保留配置，主动移除后热、冷两场均不能再选择或调用，普通账号仍能对话。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -11293,9 +11409,9 @@
 "name": "账号凭据分离存储",
 "progress": {
 "acceptance": "导出无secret；撤销立即生效",
-"as_of_utc": "2026-12-13T07:35:52Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。已验证本地文件后端的导出、独立导入和双窗撤销。 最新证据：只用合成账号和本机接收端，不代替系统钥匙串、供应商吊销或实机验收。",
-"closed": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "本地文件后端、两个独立宿主与 Qt 双窗；本机撤销，不涉及供应商账户注销。 导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -11357,11 +11473,23 @@
 "summary": "一个窗口撤销账号后，另一个窗口直接发送之前备好的草稿也被拒绝。重启前后两窗共四次提示缺少凭据，均未发出请求；另一账号仍能正常使用。",
 "tested_at_utc": "2026-12-13T07:35:52Z",
 "timestamp_basis": "双窗撤销用例完成冷启动并退出的时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "本地文件后端、两个独立宿主与 Qt 双窗；本机撤销，不涉及供应商账户注销。",
+"commit": "b5b2aa5868b14e3d344436c293a318232f59c5c1",
+"id": "linux-f080-1215-b5b2aa58",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b5b2aa5868b14e3d344436c293a318232f59c5c1",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T07:35:52Z",
+"evidence_as_of_utc": "2026-12-15T13:29:02Z",
 "historical_boundary": "本地配置白名单导出、受控文件的撤销后冷读，以及同一客户端撤销后的下一次目录读取；W1 对三个提交分别签署。不外推在途并发、跨宿主、供应商吊销、系统钥匙串或 Qt。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [
 {
 "kind": "removed_source",
@@ -11381,12 +11509,12 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "隔离环境通过。",
+"device": "已建立两个账号，首窗默认选择尚未绑定，未执行撤销。",
+"isolated": "导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "linux-portable-accounts-target-cold-1211",
@@ -11404,13 +11532,6 @@
 },
 {
 "basis": "linux-portable-accounts-target-cold-1211",
-"blob": "59d60175775d6c4014c6c4f5b850eb07c6e461a1",
-"kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/packages/workspace/src/accounts.ts",
-"path": "workspace/gxde-aios-plugins/packages/workspace/src/accounts.ts"
-},
-{
-"basis": "linux-portable-accounts-target-cold-1211",
 "blob": "0737a91c373f1862648eb5c04a6ea71a483be3fd",
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/tests/credential_separation/window.py",
@@ -11422,13 +11543,27 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/tests/credential_separation/two_windows.py",
 "path": "workspace/gxde-aios-desktop/tests/credential_separation/two_windows.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "559ede56b910ca6b0abdf7d5bc4971f15d5fabbf",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/packages/workspace/src/accounts.ts",
+"path": "workspace/gxde-aios-plugins/packages/workspace/src/accounts.ts"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "01f8c184df083e141454e52561d55171ea539e8d",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/packages/workspace/test/account-catalog-host.mjs",
+"path": "workspace/gxde-aios-plugins/packages/workspace/test/account-catalog-host.mjs"
 }
 ],
-"state": "evidence-invalidated"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 121,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -12817,10 +12952,10 @@
 "name": "搜索密钥独立管理",
 "progress": {
 "acceptance": "导出和跨端不泄漏key",
-"as_of_utc": "2026-12-13T20:12:30Z",
-"boundary": "两个独立宿主和 Qt 桌面，使用合成资料；不代表商业服务或跨系统实机验证。 最新证据：五轮对话期间切换搜索服务三次，重启后八笔估价与原记录一致；503 只发一次。估价不是扣款。",
+"as_of_utc": "2026-12-15T13:31:46Z",
+"boundary": "GXDE OS 两个独立 DSH 宿主，合成搜索服务。 源端与目标端导出均为 161 字节，未包含合成凭据。目标端导入后先拒绝，独立授权后收到一次请求；移除后不再外发，源端仍可用。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -12864,9 +12999,23 @@
 "summary": "导出的搜索配置不携带密钥。空白目标导入后没有发出搜索请求，单独授权后才成功搜索一次；源端仍可用。",
 "tested_at_utc": "2026-12-13T20:12:30Z",
 "timestamp_basis": "取本项受测版本的结果与退出记录中最晚的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 两个独立 DSH 宿主，合成搜索服务。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f089-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:31:46Z",
+"summary": "源端与目标端导出均为 161 字节，未包含合成凭据。目标端导入后先拒绝，独立授权后收到一次请求；移除后不再外发，源端仍可用。",
+"tested_at_utc": "2026-12-15T13:27:59Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T20:12:30Z",
+"evidence_as_of_utc": "2026-12-15T13:27:59Z",
 "historical_boundary": "正式本机 CLI 与两个隔离的生产宿主，证明导出/跨 Host 不转移搜索密钥或使用权；未验 Qt 设置、真实用户账号迁移或商业服务。",
 "isolated": true,
 "lost_bindings": [
@@ -12888,10 +13037,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "源端与目标端导出均为 161 字节，未包含合成凭据。目标端导入后先拒绝，独立授权后收到一次请求；移除后不再外发，源端仍可用。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -12929,10 +13078,10 @@
 "name": "Google grounded search",
 "progress": {
 "acceptance": "引用与模型输出可追踪",
-"as_of_utc": "2026-12-15T04:56:46Z",
-"boundary": "安装版 DSH Web 与合成回环，七张卡片及 104 个事件冷开一致。 相同查询更换来源、标题和顺序后，工具卡与模型回答的引用仍逐轮对应。缺少可核实来源时未带出旧链接。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 的 DSH 网页与本机合成搜索服务。 同一会话七轮对照，七张工具卡的来源和模型引用逐轮对应，无来源时不继承上一轮链接。重开七张卡片，未重发。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -13033,9 +13182,23 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "相同查询更换来源、标题和顺序后，工具卡与模型回答的引用仍逐轮对应。缺少可核实来源时未带出旧链接。",
 "tested_at_utc": "2026-12-15T04:56:46Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 的 DSH 网页与本机合成搜索服务。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f090-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "同一会话七轮对照，七张工具卡的来源和模型引用逐轮对应，无来源时不继承上一轮链接。重开七张卡片，未重发。",
+"tested_at_utc": "2026-12-15T12:47:23Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:56:46Z",
+"evidence_as_of_utc": "2026-12-15T12:47:23Z",
 "historical_boundary": "固定生产 Cordis/DSH 插件的受控回环协议与原生搜索结果；仅上述端点、认证与工具面。不代表公网服务可用、商业账单或 Qt 设置页。",
 "isolated": true,
 "lost_bindings": [
@@ -13057,10 +13220,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "同一会话七轮对照，七张工具卡的来源和模型引用逐轮对应，无来源时不继承上一轮链接。重开七张卡片，未重发。",
 "isolated": "相同查询更换来源、标题和顺序后，工具卡与模型回答的引用仍逐轮对应。缺少可核实来源时未带出旧链接。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -13126,10 +13289,10 @@
 "name": "DashScope 联网搜索",
 "progress": {
 "acceptance": "不能与外部搜索双计一次调用",
-"as_of_utc": "2026-12-15T04:56:46Z",
-"boundary": "安装版 DSH Web 与合成回环，每轮只调用一次搜索工具，冷开零请求。 百炼上报 3 次时只记 3 次；无来源或外部搜索仅给出条数上限时不计。切回百炼后按两项去重完成记录计 2 次。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 的 DSH 网页与本机合成搜索服务。 七次搜索均只生成一份工具结果，百炼按已报告用量或去重完成项记次，不重复计算外部搜索。热场 21 次请求，冷开零请求。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -13231,9 +13394,23 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "百炼上报 3 次时只记 3 次；无来源或外部搜索仅给出条数上限时不计。切回百炼后按两项去重完成记录计 2 次。",
 "tested_at_utc": "2026-12-15T04:56:46Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 的 DSH 网页与本机合成搜索服务。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f091-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "七次搜索均只生成一份工具结果，百炼按已报告用量或去重完成项记次，不重复计算外部搜索。热场 21 次请求，冷开零请求。",
+"tested_at_utc": "2026-12-15T12:47:23Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:56:46Z",
+"evidence_as_of_utc": "2026-12-15T12:47:23Z",
 "historical_boundary": "固定生产 Cordis/DSH 插件的受控回环协议与原生搜索结果；仅上述端点、认证与工具面。不代表公网服务可用、商业账单或 Qt 设置页。",
 "isolated": true,
 "lost_bindings": [
@@ -13250,10 +13427,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "七次搜索均只生成一份工具结果，百炼按已报告用量或去重完成项记次，不重复计算外部搜索。热场 21 次请求，冷开零请求。",
 "isolated": "百炼上报 3 次时只记 3 次；无来源或外部搜索仅给出条数上限时不计。切回百炼后按两项去重完成记录计 2 次。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -13442,10 +13619,10 @@
 "name": "Exa 搜索 Provider",
 "progress": {
 "acceptance": "引用/空结果/限流语义验收",
-"as_of_utc": "2026-12-11T07:40:12Z",
-"boundary": "已验 Exa 引用、空结果和限流，以及 Perplexity 的答复、来源和实际点击。 最新证据：正式 DSH 搜索工具和独立浏览器只访问已配置的合成回环服务。不代表商业端点、付费额度、原机浏览器或桌面截图。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 可选官方搜索插件与合成回环。首次点击测具过早选行，补验未改变产品或来源断言。 Exa 六次请求覆盖引用、空结果和限流。等会话列表就绪后按编号选行，两次点击均打开本轮对应的来源。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -13490,9 +13667,23 @@
 "summary": "Exa 的结果卡保留来源链接，实际空列表与 429 错误可区分。Perplexity 的答复与来源列表分开展示，调换元数据顺序后引文编号仍指向原文。两种结果卡各显式打开两个本地文档，正文与实际接收端匹配。",
 "tested_at_utc": "2026-12-11T07:36:41Z",
 "timestamp_basis": "取独立消费者点击来源后的原文回执及独审交接的时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 可选官方搜索插件与合成回环。首次点击测具过早选行，补验未改变产品或来源断言。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f093-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "Exa 六次请求覆盖引用、空结果和限流。等会话列表就绪后按编号选行，两次点击均打开本轮对应的来源。",
+"tested_at_utc": "2026-12-15T13:02:13Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-11T07:40:12Z",
+"evidence_as_of_utc": "2026-12-15T13:02:13Z",
 "historical_boundary": "原生 DSH 搜索服务/工具结果，私有受控回环供应方；无商用账号、未验证真实公网搜索服务、结果页面内容或 Qt 设置页。",
 "isolated": true,
 "lost_bindings": [
@@ -13509,10 +13700,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "Exa 六次请求覆盖引用、空结果和限流。等会话列表就绪后按编号选行，两次点击均打开本轮对应的来源。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -13557,10 +13748,10 @@
 "name": "Perplexity 搜索 Provider",
 "progress": {
 "acceptance": "来源列表与回复分离",
-"as_of_utc": "2026-12-11T07:40:12Z",
-"boundary": "已验 Exa 引用、空结果和限流，以及 Perplexity 的答复、来源和实际点击。 最新证据：正式 DSH 搜索工具和独立浏览器只访问已配置的合成回环服务。不代表商业端点、付费额度、原机浏览器或桌面截图。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 可选官方搜索插件与合成回环，未访问商业服务。 Perplexity 47 次请求验证答复与来源分开、引用顺序正确，取消前置场未发送请求。按会话编号补验，两次点击均打开对应来源。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -13605,9 +13796,23 @@
 "summary": "Exa 的结果卡保留来源链接，实际空列表与 429 错误可区分。Perplexity 的答复与来源列表分开展示，调换元数据顺序后引文编号仍指向原文。两种结果卡各显式打开两个本地文档，正文与实际接收端匹配。",
 "tested_at_utc": "2026-12-11T07:36:41Z",
 "timestamp_basis": "取独立消费者点击来源后的原文回执及独审交接的时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 可选官方搜索插件与合成回环，未访问商业服务。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f094-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "Perplexity 47 次请求验证答复与来源分开、引用顺序正确，取消前置场未发送请求。按会话编号补验，两次点击均打开对应来源。",
+"tested_at_utc": "2026-12-15T13:02:13Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-11T07:40:12Z",
+"evidence_as_of_utc": "2026-12-15T13:02:13Z",
 "historical_boundary": "原生 DSH 搜索服务/工具结果，私有受控回环供应方；无商用账号、未验证真实公网搜索服务、结果页面内容或 Qt 设置页。",
 "isolated": true,
 "lost_bindings": [
@@ -13624,10 +13829,10 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "Perplexity 47 次请求验证答复与来源分开、引用顺序正确，取消前置场未发送请求。按会话编号补验，两次点击均打开对应来源。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -13843,10 +14048,10 @@
 "name": "本地文件读取与目录浏览",
 "progress": {
 "acceptance": "越界路径拒绝",
-"as_of_utc": "2026-12-15T04:54:01Z",
-"boundary": "Web 浏览目录并定位行，Remote 按行读取；Qt 安装窗验证读取工具卡和拒绝反馈。 两工作区同名文件分别读到第 37、61 行，区外和跨工作区读取均被拒绝。冷开未重发请求。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 读取工具卡与工作区边界，独立目录浏览沿用原有隔离验收。 两处工作区的同名文件分别读取第 37、61 行，区外读取被拒绝。重开未重放提问、模型或工具。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -13919,18 +14124,32 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "两工作区同名文件分别读到第 37、61 行，区外和跨工作区读取均被拒绝。冷开未重发请求。",
 "tested_at_utc": "2026-12-15T04:54:01Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 读取工具卡与工作区边界，独立目录浏览沿用原有隔离验收。",
+"commit": "bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"id": "gxde-f096-1215-bd87438a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "两处工作区的同名文件分别读取第 37、61 行，区外读取被拒绝。重开未重放提问、模型或工具。",
+"tested_at_utc": "2026-12-15T12:44:42Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:54:01Z",
+"evidence_as_of_utc": "2026-12-15T12:44:42Z",
 "historical_boundary": "07 要求按 DSH 工作区重授权、越界路径拒绝。目录适用；普通文件 read 不施加同样的目录范围检查。工作区内 mode 000 的 EACCES 不能证明工作区外普通文件因工作区策略被拒。没有普通文件工作区级拒绝的产品实证，不签整行。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "两处工作区的同名文件分别读取第 37、61 行，区外读取被拒绝。重开未重放提问、模型或工具。",
 "isolated": "两工作区同名文件分别读到第 37、61 行，区外和跨工作区读取均被拒绝。冷开未重发请求。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -14591,10 +14810,10 @@
 "name": "可选沙箱",
 "progress": {
 "acceptance": "无等价沙箱时该profile不可迁移",
-"as_of_utc": "2026-12-15T11:29:08Z",
-"boundary": "Linux 隔离环境，迁移到 DSH headless profile。只接受实际可执行的文件策略，不将其视作网络或容器隔离。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 运行该版迁移 CLI，依赖使用已安装的 DSH 宿主。 沙箱可用时读回 reader、ordinary、writer 三种策略；不可用时只迁移 ordinary，其余明确跳过。两场均保留已有同名配置，跳过不支持的容器。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -14620,17 +14839,31 @@
 "recorded_at_utc": "2026-12-15T11:29:08Z",
 "summary": "文件沙箱可用时，读回只读、工作区写入和普通配置。缺少本机沙箱时只迁移普通配置，两个受限配置均未创建目录。容器要求和已有同名配置逐项跳过，已有内容不变，部分完成返回 3。",
 "tested_at_utc": "2026-12-15T11:16:08Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 运行该版迁移 CLI，依赖使用已安装的 DSH 宿主。",
+"commit": "83ba0ddfcbec61c991531d2a085c11f91ad99461",
+"id": "gxde-f102-1215-83ba0ddf",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/83ba0ddfcbec61c991531d2a085c11f91ad99461",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "沙箱可用时读回 reader、ordinary、writer 三种策略；不可用时只迁移 ordinary，其余明确跳过。两场均保留已有同名配置，跳过不支持的容器。",
+"tested_at_utc": "2026-12-15T12:56:16Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T11:16:08Z",
+"evidence_as_of_utc": "2026-12-15T12:56:16Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "待实机复验。",
+"closed": "实机通过。",
+"device": "沙箱可用时读回 reader、ordinary、writer 三种策略；不可用时只迁移 ordinary，其余明确跳过。两场均保留已有同名配置，跳过不支持的容器。",
 "isolated": "文件沙箱可用时，读回只读、工作区写入和普通配置。缺少本机沙箱时只迁移普通配置，两个受限配置均未创建目录。容器要求和已有同名配置逐项跳过，已有内容不变，部分完成返回 3。",
-"merged": "实现和定向回归已合入产品分支。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -15303,10 +15536,10 @@
 "name": "生命周期 Hooks",
 "progress": {
 "acceptance": "触发次数/失败策略一致",
-"as_of_utc": "2026-12-15T04:34:20Z",
-"boundary": "普通 Qt 安装窗与正式宿主。按实际回合事件验证，释放回调后历史不变。 四轮各完成一次。同步抛错和异步拒绝各警告一次，健康订阅者均收到对应序号，挂起期间下一轮仍可完成。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 安装窗与正式宿主的生命周期回调。 四轮各发送、完成一次。同步抛错和异步拒绝互不影响，观察者挂起时下一轮仍能完成。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -15365,18 +15598,32 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "四轮各完成一次。同步抛错和异步拒绝各警告一次，健康订阅者均收到对应序号，挂起期间下一轮仍可完成。",
 "tested_at_utc": "2026-12-15T04:34:20Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗与正式宿主的生命周期回调。",
+"commit": "bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"id": "gxde-f108-1215-bd87438a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "四轮各发送、完成一次。同步抛错和异步拒绝互不影响，观察者挂起时下一轮仍能完成。",
+"tested_at_utc": "2026-12-15T12:43:53Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:34:20Z",
+"evidence_as_of_utc": "2026-12-15T12:43:53Z",
 "historical_boundary": "原生 turn/end 不等于旧 SessionEnd 或 AfterAgent。旧钩子的完整载荷、全局工具选择、压缩前干预及逐钩子超时和失败策略尚未证实等价。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "四轮各发送、完成一次。同步抛错和异步拒绝互不影响，观察者挂起时下一轮仍能完成。",
 "isolated": "四轮各完成一次。同步抛错和异步拒绝各警告一次，健康订阅者均收到对应序号，挂起期间下一轮仍可完成。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -15610,10 +15857,10 @@
 "name": "远程 A2A 代理调用",
 "progress": {
 "acceptance": "外部agent身份/工具权限独立",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "尚无兼容目标 Agent 身份、取消及权限的运行证据。未取得该项全部目标验收。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 正式插件管理器安装，两个回环对端与独立合成身份。 六次独立审批中四次单次允许；跨身份及越界调用被拒绝，取消一项时相邻任务仍完成，未调用外部工具。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -15626,25 +15873,66 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "7b5ab190c024e9bb668770523fce1d7fc03c2ca95089db0766e6588b3e8ec829",
 "status": "unverified"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "已安装的可选 A2A 客户端；独立回环对端、合成文本、逐次授权。",
+"commit": "34197bbc1be445ac02f9d87dacd990e29700cd4e",
+"id": "linux-f110-1215-34197bbc",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/34197bbc1be445ac02f9d87dacd990e29700cd4e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "两个对端只向获准的会话提供各自的工具。拒绝、越界调用及额外路由参数均未触发远端推理。取消左侧任务时右侧任务和普通对话继续完成。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 正式插件管理器安装，两个回环对端与独立合成身份。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f110-1215-6a1c5c7a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "六次独立审批中四次单次允许；跨身份及越界调用被拒绝，取消一项时相邻任务仍完成，未调用外部工具。",
+"tested_at_utc": "2026-12-15T13:17:07Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T13:17:07Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "实机通过。",
+"device": "六次独立审批中四次单次允许；跨身份及越界调用被拒绝，取消一项时相邻任务仍完成，未调用外部工具。",
+"isolated": "两个对端只向获准的会话提供各自的工具。拒绝、越界调用及额外路由参数均未触发远端推理。取消左侧任务时右侧任务和普通对话继续完成。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "unaccepted"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "f5248f1be982b386b3b16949c6ef42fcddadc225",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/a2a-text/delegate.mjs",
+"path": "workspace/gxde-aios-plugins/optional/a2a-text/delegate.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "a22fa28ca406035962ede14607ad9a6f6fa8c102",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/a2a-text/peer.mjs",
+"path": "workspace/gxde-aios-plugins/optional/a2a-text/peer.mjs"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 167,
-"status": "unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -15708,10 +15996,10 @@
 "name": "可选 Gemma 分类路由",
 "progress": {
 "acceptance": "分类失败有明确路径，不伪模型结果",
-"as_of_utc": "2026-12-04T06:16:04Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。仅本机隔离宿主的未配置与连接被拒两种分类失败路径。不签可用模型正向分类、质量、生成成功，或完整上游 CLI/SDK 版本等价。 最新证据：删除旧实现不是新官方实现通过旧逐项契约；依赖已退役实现的历史 PASS 不再计入当前整行通过。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:31:46Z",
+"boundary": "GXDE OS 正式宿主与可选分类插件，合成回环；验证失败回退和手动选模。 分类器不可用时明确报告 unavailable，普通模型继续回答。手动选择 paper 后按指定模型完成。三次请求均成功，停用并移除插件。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -15739,10 +16027,36 @@
 "recorded_at_utc": "2026-12-04T06:16:04Z",
 "summary": "重复的模型路由、目录、账号账本和费率实现已删除；产品使用官方 DSH，桌面仅保留轻量余额。",
 "timestamp_basis": "受审集成提交时间；不是另一次测试运行时间"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "默认关闭的可选插件。仅验证分类失败与手动选择，未测量 Gemma 模型的分类质量。",
+"commit": "d4626430664e37e849f4cee409fb411bd8a01fd2",
+"id": "linux-f112-1215-d4626430",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/d4626430664e37e849f4cee409fb411bd8a01fd2",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "未配置分类器或本地分类器不可用时明确报告 unavailable，并由普通模型完成对话。手动指定模型仍直接使用该模型。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 正式宿主与可选分类插件，合成回环；验证失败回退和手动选模。",
+"commit": "d4626430664e37e849f4cee409fb411bd8a01fd2",
+"id": "gxde-f112-1215-d4626430",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/d4626430664e37e849f4cee409fb411bd8a01fd2",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:31:46Z",
+"summary": "分类器不可用时明确报告 unavailable，普通模型继续回答。手动选择 paper 后按指定模型完成。三次请求均成功，停用并移除插件。",
+"tested_at_utc": "2026-12-15T13:23:13Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T13:23:13Z",
+"isolated": true,
 "lost_bindings": [
 {
 "kind": "removed_source",
@@ -15755,20 +16069,35 @@
 "path": "workspace/gxde-aios-plugins/packages/account-cost/src/gemma-router.ts"
 }
 ],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "实机通过。",
+"device": "分类器不可用时明确报告 unavailable，普通模型继续回答。手动选择 paper 后按指定模型完成。三次请求均成功，停用并移除插件。",
+"isolated": "未配置分类器或本地分类器不可用时明确报告 unavailable，并由普通模型完成对话。手动指定模型仍直接使用该模型。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "evidence-invalidated"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "41045edc8d808b18d778db3be54187a4f5104e83",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/gemma-router/index.mjs",
+"path": "workspace/gxde-aios-plugins/optional/gemma-router/index.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "ad69825c06fd96a2eccdc549ef856e7db5fd2dfc",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/gemma-router/cordis.patch.yml",
+"path": "workspace/gxde-aios-plugins/optional/gemma-router/cordis.patch.yml"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 169,
-"status": "unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -15994,10 +16323,10 @@
 "name": "ACP 服务与会话恢复接口",
 "progress": {
 "acceptance": "所有调用者切完才删；不假恢复审批",
-"as_of_utc": "2026-12-14T00:39:12Z",
-"boundary": "仅在隔离 Linux 上由本机网关调用正式宿主。未验证远程配对或实机，外部命令行客户端同名选错会话的问题仍在。 最新证据：旧版不支持历史回放时明确拒绝。工作区不匹配和未知会话均未新建替代会话。加载历史与继续提问分开验证。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 随包 CLI 与正式宿主，按工作区和会话编号恢复。 同一工作区有两个同名会话，经目录别名按编号恢复 B，续问只带 B 的历史；未知编号和错误目录均拒绝。两个会话共三次显式请求，恢复未重发。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -16102,20 +16431,46 @@
 "summary": "修复远程组件能列出会话却不能读取历史的问题。重开后六次加载均读到对应会话的原问题、回答和工具结果。两次续接只返回新答案，没有重复执行原文件操作。",
 "tested_at_utc": "2026-12-14T00:39:12Z",
 "timestamp_basis": "取四阶段原始记录和整场退出记录中最晚的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "随包 CLI 和 ACP 宿主；按工作区与编号恢复。外部 acpx 按名字查缓存的行为未变。",
+"commit": "3028a7e973c92b11436ad570c3b7d57126e9b851",
+"id": "linux-f114-1215-3028a7e9",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/3028a7e973c92b11436ad570c3b7d57126e9b851",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "同一工作区建立两个同名会话，按编号从目录别名恢复 B，只读回 B 的历史。恢复不发题；显式续问一次才产生一次推理。未知编号和工作区不符均拒绝，断连后不重放旧审批。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 随包 CLI 与正式宿主，按工作区和会话编号恢复。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f114-1215-6a1c5c7a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "同一工作区有两个同名会话，经目录别名按编号恢复 B，续问只带 B 的历史；未知编号和错误目录均拒绝。两个会话共三次显式请求，恢复未重发。",
+"tested_at_utc": "2026-12-15T13:15:18Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-14T00:39:12Z",
+"evidence_as_of_utc": "2026-12-15T13:15:18Z",
 "historical_boundary": "未证明所有调用方已迁移，也未验证旧 session/load 或已批准工具副作用的恢复；不得据此删除旧接口。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "实机通过。",
+"device": "同一工作区有两个同名会话，经目录别名按编号恢复 B，续问只带 B 的历史；未知编号和错误目录均拒绝。两个会话共三次显式请求，恢复未重发。",
+"isolated": "同一工作区建立两个同名会话，按编号从目录别名恢复 B，只读回 B 的历史。恢复不发题；显式续问一次才产生一次推理。未知编号和工作区不符均拒绝，断连后不重放旧审批。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -16130,20 +16485,6 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/bun.lock",
 "package": "@deepseek-ai/dsh",
 "resolution": "@deepseek-ai/dsh@0.2.2-rc.1"
-},
-{
-"basis": "linux-acp-resume-approved-effect-1213",
-"blob": "461c956ba333eedc5fbc58e4727e7457060d99f3",
-"kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/contracts/protocol/acp-reconnect/approved-effect.mjs",
-"path": "workspace/contracts/protocol/acp-reconnect/approved-effect.mjs"
-},
-{
-"basis": "linux-acp-resume-approved-effect-1213",
-"blob": "6a4de1db0f5f6a7634e19840df39d44a96768b65",
-"kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/contracts/protocol/acp-reconnect/run-approved.sh",
-"path": "workspace/contracts/protocol/acp-reconnect/run-approved.sh"
 },
 {
 "basis": "linux-acp-cancel-resume-1214",
@@ -16181,18 +16522,67 @@
 "path": "workspace/gxde-aios-plugins/scripts/acp-release.mjs"
 },
 {
-"basis": "linux-remote-history-load-and-resume-1214",
-"blob": "97e8cbeeeceb4611c23a4d640479d6c92ffb9a51",
+"basis": "canonical_target_sources",
+"blob": "54ec7ed19789fdf3ae372217a6aa353548ffbaf7",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/scripts/package-host.mjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/scripts/acp-session.mjs",
+"path": "workspace/gxde-aios-plugins/scripts/acp-session.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "d7ecef6659b116976ca4f98614788f108b64b817",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/scripts/acp-client.mjs",
+"path": "workspace/gxde-aios-plugins/scripts/acp-client.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "74ab51734baab529c2c2b7cccec93bfa9cb6d53e",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/scripts/start-cli.mjs",
+"path": "workspace/gxde-aios-plugins/scripts/start-cli.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "6b6e34fee91d37e83e4880ad776c57d4aec737a7",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/scripts/package-host.mjs",
 "path": "workspace/gxde-aios-plugins/scripts/package-host.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "94ed44619d74bb8749a948d34c9ff597191272d6",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/contracts/protocol/acp-reconnect/approved-effect.mjs",
+"path": "workspace/contracts/protocol/acp-reconnect/approved-effect.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "5a2d9fdea897b6e7acd415c41afa9f54df8d31e2",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/contracts/protocol/acp-reconnect/run-approved.sh",
+"path": "workspace/contracts/protocol/acp-reconnect/run-approved.sh"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "f0f3a7321c0199779841eb8af2bc2b8197fb951e",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/contracts/protocol/acp-reconnect/caller.mjs",
+"path": "workspace/contracts/protocol/acp-reconnect/caller.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "03beae6f316deb789ecc2544756cc5dfc361624b",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/contracts/protocol/acp-reconnect/run-isolated.sh",
+"path": "workspace/contracts/protocol/acp-reconnect/run-isolated.sh"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 176,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -16572,10 +16962,10 @@
 "name": "A2A server",
 "progress": {
 "acceptance": "Agent card/task/cancel兼容",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "Agent card/task/cancel兼容。未取得该项全部目标验收。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 的可选 A2A 纯文本服务，已安装宿主与合成回环。 读取 Agent Card，两个身份并行运行，按编号只取消指定任务。停用、卸载、冷开均无监听，普通会话可用，冷开零重放。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -16588,25 +16978,73 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "62520da9d469b6533f812424fdf4bfaf1f849298ce956223d391db96facb1105",
 "status": "unverified"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "官方插件管理器安装的可选本地纯文本服务，使用合成回环模型。",
+"commit": "34197bbc1be445ac02f9d87dacd990e29700cd4e",
+"id": "linux-f118-1215-34197bbc",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/34197bbc1be445ac02f9d87dacd990e29700cd4e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "启用后读取 Agent Card，两个身份可同时执行，不能互相取消，同一身份不能同时重入。按任务编号取消只停止对应任务，停用和移除后监听关闭。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 的可选 A2A 纯文本服务，已安装宿主与合成回环。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f118-1215-6a1c5c7a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "读取 Agent Card，两个身份并行运行，按编号只取消指定任务。停用、卸载、冷开均无监听，普通会话可用，冷开零重放。",
+"tested_at_utc": "2026-12-15T13:17:07Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T13:17:07Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "实机通过。",
+"device": "读取 Agent Card，两个身份并行运行，按编号只取消指定任务。停用、卸载、冷开均无监听，普通会话可用，冷开零重放。",
+"isolated": "启用后读取 Agent Card，两个身份可同时执行，不能互相取消，同一身份不能同时重入。按任务编号取消只停止对应任务，停用和移除后监听关闭。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "unaccepted"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "2b42bb394b4a9ccb74f84e41664477324c1b1c49",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/a2a-text/server.mjs",
+"path": "workspace/gxde-aios-plugins/optional/a2a-text/server.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "d1a787c0066346db0f98edc55d1111ec53e1c38f",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/a2a-text/client.mjs",
+"path": "workspace/gxde-aios-plugins/optional/a2a-text/client.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "a22fa28ca406035962ede14607ad9a6f6fa8c102",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/optional/a2a-text/peer.mjs",
+"path": "workspace/gxde-aios-plugins/optional/a2a-text/peer.mjs"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 180,
-"status": "unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -16702,10 +17140,10 @@
 "name": "DevTools",
 "progress": {
 "acceptance": "无token/secret泄漏",
-"as_of_utc": "2026-12-15T06:49:16Z",
-"boundary": "隔离 Linux 的随包 DSH Web 会话查看器默认关闭。合成订单场中，页面、摘要、选中详情和历史均未出现测试用的鉴权、请求头、响应头或无关设置标记。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "DSH 网页会话查看器，使用合成内容，无工具或外域请求。 两次关闭查看器，只发题和收件各一次。待答时 14 行，完成与重开均为 17 条事件和 4 条流式子行；三次查看均无测试标记。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -16746,18 +17184,32 @@
 "recorded_at_utc": "2026-12-15T06:49:16Z",
 "summary": "待答时关闭会话日志未中断回复。完成后两次打开均显示 17 条事件和 4 条流式子行，摘要顺序与选中详情一致，三次查看均未发现合成标记。",
 "tested_at_utc": "2026-12-15T06:34:56Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "DSH 网页会话查看器，使用合成内容，无工具或外域请求。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "gxde-f120-1215-b4a47a03",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "两次关闭查看器，只发题和收件各一次。待答时 14 行，完成与重开均为 17 条事件和 4 条流式子行；三次查看均无测试标记。",
+"tested_at_utc": "2026-12-15T12:52:02Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T06:34:56Z",
+"evidence_as_of_utc": "2026-12-15T12:52:02Z",
 "historical_boundary": "不能把输出普通日志当作 DevTools viewer。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "待实机复验。",
+"closed": "实机通过。",
+"device": "两次关闭查看器，只发题和收件各一次。待答时 14 行，完成与重开均为 17 条事件和 4 条流式子行；三次查看均无测试标记。",
 "isolated": "待答、完成和重开三个阶段均未出现测试标记，查看详情未改动历史。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -16865,9 +17317,9 @@
 "name": "可复用测试与协议样例",
 "progress": {
 "acceptance": "按输入、事件、可见效果或错误验收，不以源码文本匹配替代",
-"as_of_utc": "2026-12-12T00:02:03Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。已在一个正式 DSH 宿主的隔离 Linux 环境核实旧 Java 调用方的两种读取决定。 最新证据：文件未变，两场 Java、宿主、转发器和测试入口均退出 0。不代表第二个独立宿主、原机或其他权限策略通过；旧取消测试的聚合停止记录保留。",
-"closed": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "MCP 文本样例由独立 Node 进程调用；ACP 已另测 Java 客户端的允许、拒绝和取消。 独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -16956,11 +17408,23 @@
 "recorded_at_utc": "2026-12-12T00:02:03Z",
 "summary": "原版 Java 客户端对一次文件读取分别选择允许和拒绝。允许场取回文件内容；拒绝场返回明确拒绝，原文件没有打开或读取。每场仅一笔审批且请求与回复编号匹配。",
 "timestamp_basis": "取后完成的拒绝场原始观察文件的落盘时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "MCP 文本样例由独立 Node 进程调用；ACP 已另测 Java 客户端的允许、拒绝和取消。",
+"commit": "46722d32a7eadc7573e3236e301c3ee092f3f098",
+"id": "linux-f122-1215-46722d32",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/46722d32a7eadc7573e3236e301c3ee092f3f098",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。"
 }
 ],
-"evidence_as_of_utc": "2026-12-12T00:02:03Z",
+"evidence_as_of_utc": "2026-12-15T13:29:02Z",
 "historical_boundary": "仍需证明旧 ACP 样例与目标两宿主的完整兼容边界，夹具本身不记分。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [
 {
 "kind": "removed_source",
@@ -16970,12 +17434,12 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "隔离环境通过。",
+"device": "待实机复验。",
+"isolated": "独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -17039,13 +17503,20 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/contracts/attachments/input.json",
 "path": "workspace/contracts/attachments/input.json"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "95cced893c6d3bb91f6a12f617549ed2f67ae0ce",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/examples/mcp-text-host.mjs",
+"path": "workspace/gxde-aios-plugins/examples/mcp-text-host.mjs"
 }
 ],
-"state": "evidence-invalidated"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 184,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -17682,10 +18153,10 @@
 "name": "音视频转写",
 "progress": {
 "acceptance": "无支持服务不展示可执行",
-"as_of_utc": "2026-12-13T08:43:20Z",
-"boundary": "只验证隔离 X11 安装窗在缺少处理能力时的可用操作。 最新证据：浏览期间没有模型或语音请求，三份原件和暂存修订均未改变。未验证逐文件授权、撤销、实际处理或实机效果。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:35:36Z",
+"boundary": "GXDE OS 25.5 传送门安装窗，合成 WAV、MP4 和本地 SenseVoice。 两段音轨转写为相同文本。取消、运行中停止及预览均不写入，点击保存后各新增一项，原件保留，未自动发送。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -17728,20 +18199,46 @@
 "summary": "启用语音包后重启，本地模型尚未准备好。分别选中 WAV、带音轨的 MP4 和透明 PNG，查看收起、展开和行菜单三种状态。九个状态都没有误显示可执行的文件转写或去背景操作。",
 "tested_at_utc": "2026-12-13T08:43:20Z",
 "timestamp_basis": "从干净环境运行公开的语音包测试入口，取外层退出记录的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗、合成音视频和本地 SenseVoice，单文件确认。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "linux-f127-1215-896b2ad8",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "WAV 与 MP4 音轨均转写为同一句文本。取消时没有写入，明确保存后才新增一项，原文件保留，未自动发送。缺少本地组件时隐藏处理入口。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 传送门安装窗，合成 WAV、MP4 和本地 SenseVoice。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "gxde-f127-1215-896b2ad8",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:35:36Z",
+"summary": "两段音轨转写为相同文本。取消、运行中停止及预览均不写入，点击保存后各新增一项，原件保留，未自动发送。",
+"tested_at_utc": "2026-12-15T13:35:36Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T08:43:20Z",
+"evidence_as_of_utc": "2026-12-15T13:35:36Z",
 "historical_boundary": "无支持服务不展示可执行。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "实机通过。",
+"device": "两段音轨转写为相同文本。取消、运行中停止及预览均不写入，点击保存后各新增一项，原件保留，未自动发送。",
+"isolated": "WAV 与 MP4 音轨均转写为同一句文本。取消时没有写入，明确保存后才新增一项，原文件保留，未自动发送。缺少本地组件时隐藏处理入口。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -17763,13 +18260,34 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/tests/portal_single_writer/voice_bundle_x11.py",
 "path": "workspace/gxde-aios-desktop/tests/portal_single_writer/voice_bundle_x11.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "8232f9d0b12669fda256f7478105ab43f752f489",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/packages/portal/media/audio.py",
+"path": "workspace/gxde-aios-plugins/packages/portal/media/audio.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "33d0171119c24b278435641ee10edd7ab167dca1",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp",
+"path": "workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "87d0c55185e459d518c947ba80da37809525d589",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/qml/PortalFactory.qml",
+"path": "workspace/gxde-aios-desktop/qml/PortalFactory.qml"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 196,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -17784,10 +18302,10 @@
 "name": "图片去背景",
 "progress": {
 "acceptance": "未装插件隐藏入口",
-"as_of_utc": "2026-12-13T08:43:20Z",
-"boundary": "只验证隔离 X11 安装窗在缺少处理能力时的可用操作。 最新证据：浏览期间没有模型或语音请求，三份原件和暂存修订均未改变。未验证逐文件授权、撤销、实际处理或实机效果。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:34:49Z",
+"boundary": "GXDE OS 25.5 传送门内容工厂，合成 PNG。 未安装处理器时隐藏入口。取消不改暂存区，确认后另存透明 PNG，只移除与边缘相连的纯色背景，保留前景、封闭区域和原图。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -17830,20 +18348,46 @@
 "summary": "启用语音包后重启，本地模型尚未准备好。分别选中 WAV、带音轨的 MP4 和透明 PNG，查看收起、展开和行菜单三种状态。九个状态都没有误显示可执行的文件转写或去背景操作。",
 "tested_at_utc": "2026-12-13T08:43:20Z",
 "timestamp_basis": "从干净环境运行公开的语音包测试入口，取外层退出记录的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 内容工厂的本地纯色背景处理。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "linux-f128-1215-896b2ad8",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "未安装处理器时不显示去背景操作。确认后生成独立透明 PNG，边缘相连的纯色背景变透明，前景和封闭区域保留，原件不变。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 传送门内容工厂，合成 PNG。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "gxde-f128-1215-896b2ad8",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:34:49Z",
+"summary": "未安装处理器时隐藏入口。取消不改暂存区，确认后另存透明 PNG，只移除与边缘相连的纯色背景，保留前景、封闭区域和原图。",
+"tested_at_utc": "2026-12-15T13:34:49Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T08:43:20Z",
+"evidence_as_of_utc": "2026-12-15T13:34:49Z",
 "historical_boundary": "需用户显式安装且拒绝时不展示可执行动作。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "实机通过。",
+"device": "未安装处理器时隐藏入口。取消不改暂存区，确认后另存透明 PNG，只移除与边缘相连的纯色背景，保留前景、封闭区域和原图。",
+"isolated": "未安装处理器时不显示去背景操作。确认后生成独立透明 PNG，边缘相连的纯色背景变透明，前景和封闭区域保留，原件不变。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "linux-portal-voice-plugin-unavailable-files-1213",
@@ -17865,13 +18409,34 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/tests/portal_single_writer/voice_bundle_x11.py",
 "path": "workspace/gxde-aios-desktop/tests/portal_single_writer/voice_bundle_x11.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "9ce7c60552c69a0f500b0b52c89f60259f76d9ef",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/packages/portal/media/background.py",
+"path": "workspace/gxde-aios-plugins/packages/portal/media/background.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "33d0171119c24b278435641ee10edd7ab167dca1",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp",
+"path": "workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "87d0c55185e459d518c947ba80da37809525d589",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/qml/PortalFactory.qml",
+"path": "workspace/gxde-aios-desktop/qml/PortalFactory.qml"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 197,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -17886,10 +18451,10 @@
 "name": "音频人声提取",
 "progress": {
 "acceptance": "大文件超额拒绝可解释",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "不能以通用 media 类型计入。未取得该项全部目标验收。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-15T13:35:53Z",
+"boundary": "GXDE OS 25.5 传送门安装窗，16 位 PCM 立体声 WAV，提取居中信号。 另存人声后与合成声道的相关性为 0.99787。8388652 字节文件超出 8388608 字节上限，界面显示两者，处理端按预期返回 75，暂存修订不变。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -17902,25 +18467,73 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "b9dc0c691cf9d9dd92ba4b1041913cfc25d1a991e06108bc2458e80bf57e552a",
 "status": "planned-unverified"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗与合成立体声录音，按声道提取居中信号。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "linux-f129-1215-896b2ad8",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "从立体声 WAV 提取居中人声并另存，合成声道与输出相关性 0.99787。文件 8388652 字节超过 8388608 字节时显示两者并拒绝处理，暂存修订不变。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 传送门安装窗，16 位 PCM 立体声 WAV，提取居中信号。",
+"commit": "896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"id": "gxde-f129-1215-896b2ad8",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:35:53Z",
+"summary": "另存人声后与合成声道的相关性为 0.99787。8388652 字节文件超出 8388608 字节上限，界面显示两者，处理端按预期返回 75，暂存修订不变。",
+"tested_at_utc": "2026-12-15T13:35:53Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T13:35:53Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "实机通过。",
+"device": "另存人声后与合成声道的相关性为 0.99787。8388652 字节文件超出 8388608 字节上限，界面显示两者，处理端按预期返回 75，暂存修订不变。",
+"isolated": "从立体声 WAV 提取居中人声并另存，合成声道与输出相关性 0.99787。文件 8388652 字节超过 8388608 字节时显示两者并拒绝处理，暂存修订不变。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "unaccepted"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "e5bce5fca3f4177843ad556da2d2af31f12e2d78",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/packages/portal/media/vocals.py",
+"path": "workspace/gxde-aios-plugins/packages/portal/media/vocals.py"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "33d0171119c24b278435641ee10edd7ab167dca1",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp",
+"path": "workspace/gxde-aios-desktop/src/desk/PortalLocalMedia.cpp"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "87d0c55185e459d518c947ba80da37809525d589",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-desktop/qml/PortalFactory.qml",
+"path": "workspace/gxde-aios-desktop/qml/PortalFactory.qml"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 198,
-"status": "planned-unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -19425,9 +20038,9 @@
 "name": "长期自主主动助手",
 "progress": {
 "acceptance": "到期/撤销停止，任务范围可审计",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "到期/撤销停止，任务范围可审计。未取得该项全部目标验收。",
-"closed": false,
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "正式 DSH 网页、合成回环服务，按任务、会话、消息与回合跟踪；已完成操作不回滚。 暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -19441,25 +20054,59 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "7008593c762ef49e2a57918354707e3f2d3e3e1e7c5d19dbe77ec87ef5843497",
 "status": "unverified"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "正式 DSH 网页、合成回环服务，按任务、会话、消息与回合跟踪；已完成操作不回滚。",
+"commit": "6789ff6806e23d45a0796d1d5b8dc0e88e33bac2",
+"id": "linux-f138-1215-6789ff68",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6789ff6806e23d45a0796d1d5b8dc0e88e33bac2",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T13:29:02Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "隔离环境通过。",
+"device": "待实机复验。",
+"isolated": "暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。",
+"merged": "已合入受测实现。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "unaccepted"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "a19e23eb7e7a850282367281abd0e26f5e8c9a3f",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/patches/dsh-schedule-0.2.2-rc.1-execution.patch",
+"path": "workspace/gxde-aios-plugins/patches/dsh-schedule-0.2.2-rc.1-execution.patch"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "c7546b79e3b4dc442fad083d0f00af84564c8c1b",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/patches/dsh-tool-schedule-0.2.2-rc.1-execution.patch",
+"path": "workspace/gxde-aios-plugins/patches/dsh-tool-schedule-0.2.2-rc.1-execution.patch"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "a4bca19cb23b3067ee25da5ca13ce0ca9e199590",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/patches/dsh-client-ui-schedule-0.2.2-rc.1-execution.patch",
+"path": "workspace/gxde-aios-plugins/patches/dsh-client-ui-schedule-0.2.2-rc.1-execution.patch"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 207,
-"status": "unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -20068,10 +20715,10 @@
 "name": "Core 语音模式",
 "progress": {
 "acceptance": "麦克风状态/取消/文本降级",
-"as_of_utc": "2026-12-15T04:48:58Z",
-"boundary": "安装版 DSH Web 使用合成音频，本地转写只写入草稿，未自动发送。 录音时可见波形，取消后音轨结束。无输入设备和拒绝权限分别提示，均保留草稿并可手动发送文本。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "GXDE OS 的 DSH 网页、Chromium 合成音源和本机 SenseVoice；固定样本替代现场合成。 取消录音不改草稿，不转写。合成语音仅转写一次，更新草稿一次。两场均在手动发送后收件一次，音轨结束、音频上下文关闭，进程正常退出。拒权、设备不可用及取消安装引导均能继续发文本。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -20142,27 +20789,48 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "录音时可见波形，取消后音轨结束。无输入设备和拒绝权限分别提示，均保留草稿并可手动发送文本。",
 "tested_at_utc": "2026-12-15T04:48:58Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 的 DSH 网页、Chromium 合成音源和本机 SenseVoice；固定样本替代现场合成。",
+"commit": "79e1739fa76f908ca48a03e510a4378ea7113ba8",
+"id": "gxde-f144-1215-79e1739f",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/79e1739fa76f908ca48a03e510a4378ea7113ba8",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "取消录音不改草稿，不转写。合成语音仅转写一次，更新草稿一次。两场均在手动发送后收件一次，音轨结束、音频上下文关闭，进程正常退出。拒权、设备不可用及取消安装引导均能继续发文本。",
+"tested_at_utc": "2026-12-15T13:19:29Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:48:58Z",
+"evidence_as_of_utc": "2026-12-15T13:19:29Z",
 "historical_boundary": "麦克风状态/取消/文本降级。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "取消录音不改草稿，不转写。合成语音仅转写一次，更新草稿一次。两场均在手动发送后收件一次，音轨结束、音频上下文关闭，进程正常退出。拒权、设备不可用及取消安装引导均能继续发文本。",
 "isolated": "录音时可见波形，取消后音轨结束。无输入设备和拒绝权限分别提示，均保留草稿并可手动发送文本。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
 {
-"basis": "linux-web-voice-setup-cancel-text-1213",
-"blob": "85f2addd830d467f955f0f710e2354a24f68c2be",
+"basis": "canonical_target_sources",
+"blob": "ae99e07f9cbe55de8f90cc98d7e0c3b38d0f5f6d",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/test/installed-voice-input.mjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/test/installed-voice-input.mjs",
 "path": "workspace/gxde-aios-plugins/test/installed-voice-input.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "62874246dc53eeda237851b48661be76479e0508",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/test/installed-voice-input.py",
+"path": "workspace/gxde-aios-plugins/test/installed-voice-input.py"
 }
 ],
 "state": "accepted-in-scope"
@@ -20184,10 +20852,10 @@
 "name": "Core 检查点与回退",
 "progress": {
 "acceptance": "只回退授权workspace，外部副作用不得伪回滚",
-"as_of_utc": "2026-12-15T04:24:57Z",
-"boundary": "普通 Qt 安装窗与正式宿主；刷新及两进程冷开均未重复恢复。 旧预览拒绝覆盖等长的新内容。只将选定文件从 10 字节恢复至 17 字节一次，另一工作区同名文件、区外回执和两份会话历史不变。",
+"as_of_utc": "2026-12-15T13:29:02Z",
+"boundary": "Qt 安装窗、两个独立工作区及区外对照文件。 拒绝用过期预览覆盖 B 的新内容。A 仅一次从 10 字节恢复到 17 字节，区外回执和两份会话历史不变，刷新及冷开只读。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -20288,18 +20956,32 @@
 "recorded_at_utc": "2026-12-15T05:17:01Z",
 "summary": "旧预览拒绝覆盖等长的新内容。只将选定文件从 10 字节恢复至 17 字节一次，另一工作区同名文件、区外回执和两份会话历史不变。",
 "tested_at_utc": "2026-12-15T04:24:57Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Qt 安装窗、两个独立工作区及区外对照文件。",
+"commit": "bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"id": "gxde-f145-1215-bd87438a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/bd87438ad6fdad3e1014c7f3fbb1579d96b3eb4c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:29:02Z",
+"summary": "拒绝用过期预览覆盖 B 的新内容。A 仅一次从 10 字节恢复到 17 字节，区外回执和两份会话历史不变，刷新及冷开只读。",
+"tested_at_utc": "2026-12-15T12:42:42Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T04:24:57Z",
+"evidence_as_of_utc": "2026-12-15T12:42:42Z",
 "historical_boundary": "需在授权目录内恢复且说明外部效果不能撤回。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "拒绝用过期预览覆盖 B 的新内容。A 仅一次从 10 字节恢复到 17 字节，区外回执和两份会话历史不变，刷新及冷开只读。",
 "isolated": "旧预览拒绝覆盖等长的新内容。只将选定文件从 10 字节恢复至 17 字节一次，另一工作区同名文件、区外回执和两份会话历史不变。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"merged": "已合入受测实现。"
 },
 "remaining": 0,
 "source_bindings": [
@@ -22870,34 +23552,34 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T11:29:08Z",
+"as_of_utc": "2026-12-15T13:35:53Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
-"device": 38,
-"isolated_only": 4,
+"device": 39,
+"isolated_only": 3,
 "merged": 43,
 "remaining": 1,
 "total": 43
 },
 "dsh_with_desktop": {
-"closed": 54,
-"device": 47,
-"isolated_only": 7,
-"merged": 59,
-"remaining": 11,
+"closed": 64,
+"device": 61,
+"isolated_only": 3,
+"merged": 64,
+"remaining": 1,
 "total": 65
 },
 "official_dsh": {
-"closed": 35,
-"device": 25,
-"isolated_only": 10,
+"closed": 36,
+"device": 34,
+"isolated_only": 2,
 "merged": 36,
-"remaining": 1,
+"remaining": 0,
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T11:16:10Z",
+"evidence_as_of_utc": "2026-12-15T13:35:53Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -24997,15 +25679,15 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T11:19:21Z",
-"product_head": "8544c56d09c76495c834e97df4f45b73c2b750d4",
+"product_committed_at_utc": "2026-12-15T13:19:32Z",
+"product_head": "edd9918289ffc67942959a57c77ac866cfbde420",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
-"closed": 131,
-"device": 110,
-"isolated_only": 21,
-"merged": 138,
-"remaining": 13,
+"closed": 142,
+"device": 134,
+"isolated_only": 8,
+"merged": 143,
+"remaining": 2,
 "total": 144
 },
 "workstreams": [

@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **47 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **52 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -79,6 +79,16 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
+| 选中原生接收窗口，尚未松手 | 录音转写后，文字留在草稿中 |
+| --- | --- |
+| [![原生窗口跃迁](images/current-portal-native-selection.png)](images/current-portal-native-selection.png) | [![本地转写草稿](images/current-voice-transcribed-draft.png)](images/current-voice-transcribed-draft.png) |
+
+| 逐文件确认去除纯色背景 | 预览本地转写文本 | 确认提取居中人声 |
+| --- | --- | --- |
+| [![逐文件确认去除纯色背景](images/linux-portal-background.png)](images/linux-portal-background.png) | [![预览本地转写文本](images/linux-portal-transcript.png)](images/linux-portal-transcript.png) | [![确认提取居中人声](images/linux-portal-vocals.png)](images/linux-portal-vocals.png) |
+
+[实机六场：缺少组件、取消、保存和文件超限](PROGRESS.md#本地媒体与自动化任务)。
+
 | 键盘上移：固定的 Bravo 到首位 | 继续重排并重开：Bravo 在末位，仍保持固定 |
 | --- | --- |
 | [![固定项上移到首位](images/current-portal-order-pinned-to-head.png)](images/current-portal-order-pinned-to-head.png) | [![重开后顺序为 Charlie、Alpha、Bravo](images/current-portal-order-reopened.png)](images/current-portal-order-reopened.png) |
@@ -109,6 +119,11 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
+| [原生跃迁：选中接收窗口](images/current-portal-native-selection.png) | [`c67b5897`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c67b5897484d4a6d63983796bd9aa89520d2e9b6) | 1280×720 | `f329fbac2760a784bbca46c4d4ba739068af2191a447dae17f74ff3f6f9258e9` |
+| [语音输入：本地转写后尚未发送](images/current-voice-transcribed-draft.png) | [`79e1739f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/79e1739fa76f908ca48a03e510a4378ea7113ba8) | 1440×960 | `1845850255fa7b15def3118343d60d9076746fecda49f84cdb448510730689cc` |
+| [逐文件确认去除纯色背景](images/linux-portal-background.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `9917aad6d171a95874b6a16c4e34c04270952e90b062c62242ec357492512be5` |
+| [预览本地转写文本](images/linux-portal-transcript.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
+| [确认提取居中人声](images/linux-portal-vocals.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `494e68d78916c2bac7f3520e5f20b15455d2148c2a6561365a9ce11f477a98e8` |
 | [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
 | [手动打开：无法保证置顶](images/current-portal-above-warning.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
 | [手动打开：KWin 支持置顶](images/current-portal-above-kwin.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `5ab2a493fa0099896bac1cc4f0738dedeb86226250b33a9eec9e18f9655894ed` |
