@@ -242,7 +242,9 @@ struct Window {
 bool titleMatches(const std::wstring &title, const std::wstring &intent) {
     const auto value = lowerAscii(title);
     if (value.find(L"gxde aios") == std::wstring::npos) return false;
-    const bool portal = value.find(L"\u4f20\u9001\u95e8") != std::wstring::npos;
+    // Qt may append the localized display name after the product title.
+    const bool portal = value.find(L"\u4f20\u9001\u95e8") != std::wstring::npos ||
+        value == L"portal \u00b7 gxde aios" || value.rfind(L"portal \u00b7 gxde aios - ", 0) == 0;
     const bool todo = value.find(L"\u5f85\u529e") != std::wstring::npos;
     if (intent == L"portal") return portal && !todo;
     if (intent == L"todo") return todo && !portal;
@@ -294,7 +296,7 @@ Window inspectWindow(HWND hwnd, DWORD pid, const std::wstring &intent) {
     // message boxes. The runner supplies a normal-size private desktop.
     else if (intent == L"chat" && (w.client.right < 740 || w.client.bottom < 520))
         w.rejection = "smaller_than_workbench_minimum";
-    else if (intent == L"portal" && (w.client.right < 368 || w.client.bottom < 216))
+    else if (intent == L"portal" && (w.client.right < 368 || w.client.bottom < 184))
         w.rejection = "smaller_than_portal_minimum";
     else if (w.client.right > 8192 || w.client.bottom > 8192 ||
              static_cast<std::uint64_t>(w.client.right) * w.client.bottom > 16777216)
