@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T14:08:23Z",
+"as_of_utc": "2026-12-15T14:27:16Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 5,
 "remaining": 2
 },
-"evidence_as_of_utc": "2026-12-15T14:08:23Z",
+"evidence_as_of_utc": "2026-12-15T14:27:16Z",
 "features": [
 {
 "architecture": {
@@ -17359,8 +17359,8 @@
 "name": "可复用测试与协议样例",
 "progress": {
 "acceptance": "按输入、事件、可见效果或错误验收，不以源码文本匹配替代",
-"as_of_utc": "2026-12-15T13:29:02Z",
-"boundary": "MCP 文本样例由独立 Node 进程调用；ACP 已另测 Java 客户端的允许、拒绝和取消。 独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。",
+"as_of_utc": "2026-12-15T14:27:16Z",
+"boundary": "隔离环境通过独立 Node 调用方的 MCP 文本样例、错误处理与取消后复用。GXDE OS 实机验证了 Java 调用方连接一个 DSH ACP 宿主时的可见回复、取消、冷开回放与续问。",
 "closed": true,
 "device": false,
 "evidence": [
@@ -17462,9 +17462,24 @@
 "outcome": "passed",
 "recorded_at_utc": "2026-12-15T13:29:02Z",
 "summary": "独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，原版 Java 客户端 13ed7b77、Temurin 21.0.9+10 与一个 DSH ACP 实现。Java 是调用方，未测试第二个独立插件宿主。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"evidence_digest": "e5bd2c6e5a4836af5e25a0a5d95c13e3322d0667e8381d51578eec340b006eb8",
+"id": "gxde-f122-java-acp-cancel-reload-1215",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T14:27:16Z",
+"summary": "原 Java 客户端显示中英文片段和工具失败后，重载在途会话返回 -32602，取消后原请求以 cancelled 结束。冷开载入同一会话，回放失败记录，不新建会话、不自动重发，显式续问后完成。",
+"tested_at_utc": "2026-12-15T14:27:16Z",
+"timestamp_basis": "取实机回传协议记录的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T13:29:02Z",
+"evidence_as_of_utc": "2026-12-15T14:27:16Z",
 "historical_boundary": "仍需证明旧 ACP 样例与目标两宿主的完整兼容边界，夹具本身不记分。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -17477,7 +17492,7 @@
 "merged": true,
 "reasons": {
 "closed": "隔离环境通过。",
-"device": "待实机复验。",
+"device": "Java 调用方的 ACP 取消与冷开回放子项通过。独立 Node 调用方的 MCP 文本样例尚待实机复验。",
 "isolated": "独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。",
 "merged": "已合入受测实现。"
 },
@@ -23608,7 +23623,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T14:08:23Z",
+"as_of_utc": "2026-12-15T14:27:16Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23635,7 +23650,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T14:08:23Z",
+"evidence_as_of_utc": "2026-12-15T14:27:16Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
