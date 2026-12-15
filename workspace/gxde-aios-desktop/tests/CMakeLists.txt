@@ -33,6 +33,8 @@ endif()
 if(WIN32)
     add_executable(tst_windows_portal_product tst_windows_portal_product.cpp)
     target_link_libraries(tst_windows_portal_product PRIVATE gxde_app Qt6::Test)
+    add_test(NAME windows_portal_restart COMMAND tst_windows_portal_product -platform offscreen restartWithReusedPid)
+    set_tests_properties(windows_portal_restart PROPERTIES TIMEOUT 15)
     add_test(NAME windows_portal_product_unavailable COMMAND tst_windows_portal_product -platform offscreen unavailable)
     set_tests_properties(windows_portal_product_unavailable PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)

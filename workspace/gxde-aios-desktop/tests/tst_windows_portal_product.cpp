@@ -4,6 +4,8 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
+#include <QLockFile>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QScopeGuard>
@@ -54,6 +56,32 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QQuickStyle::setStyle("QtQuick.Controls.Gxde");
         QQuickStyle::setFallbackStyle("Basic");
+    }
+
+    void restartWithReusedPid()
+    {
+        const auto path = data.filePath(QStringLiteral("desktop.lock"));
+        QLockFile owner(path);
+        QVERIFY(owner.tryLock());
+        QFile record(path);
+        QVERIFY(record.open(QIODevice::ReadOnly));
+        const auto contents = record.readAll();
+        record.close();
+
+        // Same PID and image, but a real owner is still holding the file.
+        QString error;
+        QCOMPARE(createShellHost()->start("portal", error), ShellHost::Start::Failure);
+        owner.unlock();
+
+        // Reproduce the bytes left by an interrupted previous process, with no handle.
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(record.write(contents), contents.size());
+        record.close();
+        auto restarted = createShellHost();
+        QCOMPARE(restarted->start("portal", error), ShellHost::Start::Primary);
+        QVERIFY(!owner.tryLock());
+        restarted.reset();
+        QVERIFY(!record.exists());
     }
 
     void unavailable()
