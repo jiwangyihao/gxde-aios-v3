@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T15:58:15Z",
+"as_of_utc": "2026-12-15T16:21:09Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -42,20 +42,20 @@
 },
 "workspace/gxde-aios-plugins": {
 "closed": 77,
-"device": 75,
-"isolated_only": 2,
+"device": 76,
+"isolated_only": 1,
 "merged": 77,
 "remaining": 0,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 140,
-"fraction": "140/144",
-"isolated_only": 3,
+"device": 141,
+"fraction": "141/144",
+"isolated_only": 2,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T15:58:15Z",
+"evidence_as_of_utc": "2026-12-15T16:21:09Z",
 "features": [
 {
 "architecture": {
@@ -17352,10 +17352,10 @@
 "name": "VS Code IDE Companion",
 "progress": {
 "acceptance": "workspace身份与diff审批一致",
-"as_of_utc": "2026-12-15T15:51:39Z",
-"boundary": "隔离 Linux 的 VS Code 1.151.0 已通过 A→B→A 三次审批，仅 B 的文件被修改。GXDE OS 实机通过首轮 A 拒绝，第二轮选择 B 超时，整项仍仅隔离通过。",
+"as_of_utc": "2026-12-15T16:21:09Z",
+"boundary": "GXDE OS 实机，独立 Xvfb/Openbox、VS Code 1.151.0、随包 DSH ACP 与合成双工作区。同一窗口依次选择 A、B、A。差异标题、审批路径和 ACP 工作目录逐轮一致。提案可见时仍忙，最终回复后命令解锁、对应 ACP 进程退出。两次拒绝 A，B 仅允许一次。退出后 A 保留原文，只有 B 被改写。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -17397,53 +17397,82 @@
 "summary": "Orchid-A 原生差异和 ACP 工作目录均指向 /work/A。拒绝后两份 note.txt 保留原文。第二次调用时，驱动等待选择器显示 Cedar-B 超时 11 秒，返回 1；未进入 B 审批或再次选择 A，未执行到编辑器正常退出检查。",
 "tested_at_utc": "2026-12-15T15:51:39Z",
 "timestamp_basis": "取实机驱动退出记录的最后写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "隔离 Linux，VS Code 1.151.0 与随包 DSH ACP，使用本机合成双工作区。",
+"commit": "5eea797a4bbecd2ec9b7137d86829115e06d1827",
+"id": "linux-f121-vscode-ready-1216-5eea797a",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T16:14:38Z",
+"summary": "编辑提案可见时状态栏仍提示正在处理，原 ACP 子进程仍在。最终回复后，等命令解锁且该进程退出才继续。A 拒绝、B 仅允许一次、回到 A 再拒绝，只有 B 的同名文件被修改，编辑器正常退出。",
+"tested_at_utc": "2026-12-15T16:11:04Z",
+"timestamp_basis": "取第三次工作区审批预览的最后写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，独立 Xvfb/Openbox、VS Code 1.151.0、随包 DSH ACP 与合成双工作区。",
+"commit": "5eea797a4bbecd2ec9b7137d86829115e06d1827",
+"evidence_digest": "cbc7552322e07eafd0a34228306663060a01e1a73db92a20c6f94649cf2a9462",
+"id": "gxde-f121-vscode-ready-1216-5eea797a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T16:21:09Z",
+"summary": "同一窗口依次选择 A、B、A。差异标题、审批路径和 ACP 工作目录逐轮一致。提案可见时仍忙，最终回复后命令解锁、对应 ACP 进程退出。两次拒绝 A，B 仅允许一次。退出后 A 保留原文，只有 B 被改写。",
+"tested_at_utc": "2026-12-15T16:21:09Z",
+"timestamp_basis": "取实机驱动完成三轮审批和退出后文件复核的退出记录时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T15:51:39Z",
+"evidence_as_of_utc": "2026-12-15T16:21:09Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "Orchid-A 原生差异和 ACP 工作目录均指向 /work/A。拒绝后两份 note.txt 保留原文。第二次调用时，驱动等待选择器显示 Cedar-B 超时 11 秒，返回 1；未进入 B 审批或再次选择 A，未执行到编辑器正常退出检查。",
-"isolated": "依次选择 A、B、A，三次原生差异预览、审批路径和 ACP 工作目录一致。两次拒绝 A，B 仅允许一次；A 保留原文，只有 B 的同名文件被改写。编辑器正常退出。",
-"merged": "已合入 VS Code 扩展及其工作区审批实现。"
+"closed": "实机通过。",
+"device": "同一窗口依次选择 A、B、A。差异标题、审批路径和 ACP 工作目录逐轮一致。提案可见时仍忙，最终回复后命令解锁、对应 ACP 进程退出。两次拒绝 A，B 仅允许一次。退出后 A 保留原文，只有 B 被改写。",
+"isolated": "编辑提案可见时状态栏仍提示正在处理，原 ACP 子进程仍在。最终回复后，等命令解锁且该进程退出才继续。A 拒绝、B 仅允许一次、回到 A 再拒绝，只有 B 的同名文件被修改，编辑器正常退出。",
+"merged": "已合入 VS Code 工作区逐次审批和提问命令忙碌提示。"
 },
 "remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
-"blob": "ce2fe26d29227186050ed962937d75a38ecff691",
+"blob": "73e6b1b10444ea448cfd64ce5eea5641cd3d321c",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b7c0d702166646444f408dbe8b2af9b18f10ee9a/workspace/gxde-aios-plugins/optional/vscode/extension.cjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/de64e7dc6f2c436ea8925fcb17cce25cf788b3b2/workspace/gxde-aios-plugins/optional/vscode/extension.cjs",
 "path": "workspace/gxde-aios-plugins/optional/vscode/extension.cjs"
 },
 {
 "basis": "canonical_target_sources",
 "blob": "010af0fb49cee6ed4ba5aafc665c026d9ac0f942",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b7c0d702166646444f408dbe8b2af9b18f10ee9a/workspace/gxde-aios-plugins/optional/vscode/host.cjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/de64e7dc6f2c436ea8925fcb17cce25cf788b3b2/workspace/gxde-aios-plugins/optional/vscode/host.cjs",
 "path": "workspace/gxde-aios-plugins/optional/vscode/host.cjs"
 },
 {
 "basis": "canonical_target_sources",
 "blob": "475c85049871ee5751cef20fd4fe5a94d576f0b1",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b7c0d702166646444f408dbe8b2af9b18f10ee9a/workspace/gxde-aios-plugins/optional/vscode/package.json",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/de64e7dc6f2c436ea8925fcb17cce25cf788b3b2/workspace/gxde-aios-plugins/optional/vscode/package.json",
 "path": "workspace/gxde-aios-plugins/optional/vscode/package.json"
 },
 {
 "basis": "canonical_target_sources",
 "blob": "627393b47f542a05fce23c50548665a7918145ac",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b7c0d702166646444f408dbe8b2af9b18f10ee9a/workspace/gxde-aios-plugins/optional/vscode/preview.cjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/de64e7dc6f2c436ea8925fcb17cce25cf788b3b2/workspace/gxde-aios-plugins/optional/vscode/preview.cjs",
 "path": "workspace/gxde-aios-plugins/optional/vscode/preview.cjs"
 },
 {
 "basis": "canonical_target_sources",
 "blob": "3225808bfa368d7fba392c3b8330d151a2c6354a",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b7c0d702166646444f408dbe8b2af9b18f10ee9a/workspace/gxde-aios-plugins/optional/vscode/review.patch.json",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/de64e7dc6f2c436ea8925fcb17cce25cf788b3b2/workspace/gxde-aios-plugins/optional/vscode/review.patch.json",
 "path": "workspace/gxde-aios-plugins/optional/vscode/review.patch.json"
 }
 ],
@@ -23774,7 +23803,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T15:58:15Z",
+"as_of_utc": "2026-12-15T16:21:09Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23786,8 +23815,8 @@
 },
 "dsh_with_desktop": {
 "closed": 65,
-"device": 63,
-"isolated_only": 2,
+"device": 64,
+"isolated_only": 1,
 "merged": 65,
 "remaining": 0,
 "total": 65
@@ -23801,7 +23830,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T15:58:15Z",
+"evidence_as_of_utc": "2026-12-15T16:21:09Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25901,13 +25930,13 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T14:46:24Z",
-"product_head": "b7c0d702166646444f408dbe8b2af9b18f10ee9a",
+"product_committed_at_utc": "2026-12-15T16:14:38Z",
+"product_head": "de64e7dc6f2c436ea8925fcb17cce25cf788b3b2",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
-"device": 140,
-"isolated_only": 3,
+"device": 141,
+"isolated_only": 2,
 "merged": 144,
 "remaining": 1,
 "total": 144

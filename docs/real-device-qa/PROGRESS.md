@@ -1,8 +1,8 @@
 # 实机与视觉验收进度
 
-**功能实机通过 140/144，仅隔离通过 3 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 141/144，仅隔离通过 2 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 58 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 61 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 回执丢失与跨会话重连
 
@@ -18,11 +18,13 @@
 
 ## VS Code 工作区编辑
 
-**F121 · 隔离 Linux，VS Code 1.151.0。** [可选扩展](https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97)使用已安装的 GXDE AIOS Host 和随包 Node，通过 ACP 在选定文件夹内启动会话。回环模型提供合成请求，编辑和审批由实际编辑器与宿主完成。
+**F121 · GXDE OS 实机通过，VS Code 1.151.0。** [可选扩展](https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827)使用已安装的 GXDE AIOS Host 和随包 Node，通过 ACP 在选定文件夹内启动会话。回环模型提供合成请求，编辑和审批由实际编辑器与宿主完成。
 
 同一个窗口中，两个文件夹都有 `note.txt`。先在 [Orchid-A 拒绝](images/linux-vscode-reject-preview.png)，再在 [Cedar-B 仅允许一次](images/linux-vscode-accepted-preview.png)，[回到 Orchid-A](images/linux-vscode-return-preview.png) 时仍需重新审批。三次差异标题、确认框路径和宿主工作目录均指向所选文件夹。审批前两份文件都未变，最后 A 仍为 `A-original`，B 为 `B-accepted`。编辑器正常退出。[定向用例](../../workspace/gxde-aios-plugins/test/f121-companion.sh)
 
-**GXDE OS 实机复验。** 在 Orchid-A 拒绝编辑后，两个目录的 `note.txt` 都保留原文。第二次调用时，驱动等待工作区选择器显示 Cedar-B，11 秒后超时。尚未进入 B 的审批，也没有再次切回 A。驱动返回 1，未执行到编辑器退出检查。整项仍仅隔离通过。
+每轮提案可见时，状态栏仍显示“GXDE AIOS 正在处理提问”，对应的 ACP 进程仍在运行。最终回复出现后，命令解锁，原进程退出，才进入下一轮。用 `Ctrl+Q` 退出编辑器后再次核对文件，仍只有 B 被修改。[三张实机预览](GXDE-VISUAL-IMAGES.md#vs-code-工作区编辑)
+
+**旧版实机记录。** [`a0d4610f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97) 在 Orchid-A 拒绝编辑后，两份 `note.txt` 都保留原文。第二次调用时，驱动等待工作区选择器显示 Cedar-B，11 秒后超时，返回 1。该场没有进入 B 的审批、返回 A 或执行编辑器退出检查。
 
 ## 登录后保活与托盘退出
 

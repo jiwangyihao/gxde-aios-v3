@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **58 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **61 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -110,6 +110,20 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | --- | --- | --- | --- |
 | [确认删除在途任务](images/linux-schedule-delete.png) | [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) | 1440×960 | `f5884450ece16566305dfbc7abe292c69e82c82cfd6b3f282cbe3e220983cfd5` |
 | [普通消息和相邻任务的回复仍在](images/current-schedule-retained.png) | [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) | 1440×960 | `394869f99371f95927d78c7fc07b1e9c0b16c1c4c5793dd19092e667002a69d8` |
+
+## VS Code 工作区编辑
+
+| Orchid-A：拒绝第一次编辑 | Cedar-B：仅允许本次编辑 | 回到 Orchid-A：再次拒绝 |
+| --- | --- | --- |
+| [![Orchid-A：拒绝第一次编辑](images/linux-vscode-reject-preview.png)](images/linux-vscode-reject-preview.png) | [![Cedar-B：仅允许本次编辑](images/linux-vscode-accepted-preview.png)](images/linux-vscode-accepted-preview.png) | [![回到 Orchid-A：再次拒绝](images/linux-vscode-return-preview.png)](images/linux-vscode-return-preview.png) |
+
+三个窗口状态都在审批前截取。确认框列出工作区和路径，状态栏显示“GXDE AIOS 正在处理提问”。[查看逐轮审批、命令解锁与文件结果](PROGRESS.md#vs-code-工作区编辑)。
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [Orchid-A：拒绝第一次编辑](images/linux-vscode-reject-preview.png) | [`5eea797a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827) | 1440×900 | `acfa4b462ee9086e51427b7690a48edbfa4580b9c0b67ce68001690bc23904f2` |
+| [Cedar-B：仅允许本次编辑](images/linux-vscode-accepted-preview.png) | [`5eea797a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827) | 1440×900 | `f3d6d3d64aa6981b61e2835e3a366e5fd9db53016ab3809a96c920f042f53330` |
+| [回到 Orchid-A：再次拒绝](images/linux-vscode-return-preview.png) | [`5eea797a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5eea797a4bbecd2ec9b7137d86829115e06d1827) | 1440×900 | `4ae2ae7987046ef72f0b3c3e22877f5a650396b65ad1b596d7e8179bb29c93bc` |
 
 ## 传送门、内容工厂与结果窗
 
