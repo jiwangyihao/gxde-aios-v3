@@ -6,14 +6,14 @@ GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-ds
 
 <!-- progress:start -->
 
-**实机通过 110/144 项，仅隔离通过 19 项，未过 15 项。**
+**实机通过 110/144 项，仅隔离通过 21 项，未过 13 项。**
 
 | 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 25 | 10 | 1 | 36 |
-| DSH + 桌面接入 | 65 | 47 | 6 | 12 | 58 |
-| GXDE 桌面产品 | 43 | 38 | 3 | 2 | 42 |
-| **合计** | 144 | 110 | 19 | 15 | 136 |
+| DSH + 桌面接入 | 65 | 47 | 7 | 11 | 59 |
+| GXDE 桌面产品 | 43 | 38 | 4 | 1 | 43 |
+| **合计** | 144 | 110 | 21 | 13 | 138 |
 
 已取消的 F111 不计入统计。
 
@@ -152,7 +152,7 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F01
 | N03 · 无损多模态与本地/模型能力标识 | **通过（限定范围）**：隔离 Linux/X11 原图跨窗、重开、草稿与显式发送；接收字节、类型、次序和来源已核对。 | 既定本地图文范围已通过；公网模型、其他 OS、通用 OCR/文档解析不在此结论内。 |
 | N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 Linux 用量面板中，复制按钮滚出视口后按回车不会复制；Tab 回到按钮再按回车，只复制一次。 换会话后，旧置顶按钮失效；新按钮只置顶当前会话。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
-| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | 部分实现：Linux 发行 Host 默认关闭电脑控制。显式启用后，隔离窗口只接受本机确认的输入，急停和冷启都拒绝旧租约。断开 DSH 时，菜单与设置仍可打开本机安全中心；停止后重开保持停止。 单窗只读观察停止后，复位不能恢复旧租约，新宿主须重新取得同意。 | 物理设备急停、原生 Wayland 输入和其他目标平台待验。 |
+| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。[发现本地后端](workspace/gxde-aios-platform/provider/README.md#install-and-discover)不会启动程序。显式选择后先核实后端可用性，操作仍须本机确认。停止和冷启均拒绝旧租约；断开 DSH 仍可打开本机安全中心。 | 物理急停时延、原生 Wayland 授权及其他目标平台待验。 |
 | N07 · 独立平台层与三端一致性 | 部分实现：Linux SDK 已实跑。Windows 三窗可见，Portal 保存和待办勾选已冷读；正式 Chat 的回复与宿主历史一致。 macOS 同包自检退出 0，AppKit 已创建原生聊天窗并加载 GXTK7 和 Bernese。 三个入口均激活同一主进程，从主托盘退出后，三次转发及原进程退出码均为 0。 Mac 正式聊天窗绘出可读内容，两次标准 Cmd-Q 都正常退出。 | Mac 的前台点按验证及三端外观对照。 |
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
@@ -185,6 +185,8 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 ```
 
 将宿主返回的启动链接填入 Qt 连接设置；链接含原生 DSH 认证，按凭据保管，不公开粘贴。开发构建可配置受信任的绝对路径 `GXDE_DSH_NODE`、`GXDE_DSH_CLI`；受管安装只使用安装件内的引擎，缺依赖不回退到环境变量或 PATH。需要的扩展在 Qt 设置中启用，再打开对应面板。
+
+**迁移本机配置**：在上述插件源码目录运行 `node scripts/legacy-migrate.mjs profile import profiles.json`。例如 `{"profiles":[{"name":"reader","sandbox":"read-only"},{"name":"writer","sandbox":"workspace-write"}]}`。省略 `sandbox` 时使用部署默认值。若本机不能落实要求，跳过该项而不降低隔离级别；同名配置不覆盖。部分完成时退出码为 `3`，逐项原因见 `skipped`。
 
 **可选 A2A 纯文本插件（默认关闭）**：将 [a2a-text](workspace/gxde-aios-plugins/optional/a2a-text/) 放在宿主安装目录外的固定位置，在该目录运行 `npm ci --ignore-scripts --workspaces=false`。用已配置 pnpm 的 DSH 插件管理器安装该目录的绝对路径。选择组合包不会自动启动监听；需另行启用其中的 `gxde-a2a-text` 条目。启动宿主前设置 `GXDE_A2A_PORT`（1024–65535）、已配置的 `GXDE_A2A_PROVIDER` 和 `GXDE_A2A_MODEL`，并通过环境私下提供独立的 `GXDE_A2A_TOKEN`（24–256 位 URL 安全字符）。
 

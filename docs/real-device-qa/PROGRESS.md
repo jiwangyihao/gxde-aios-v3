@@ -1072,6 +1072,10 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 
 [Windows x64 受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/37f0711d29929e48ba6442316c98487b93168d0d) 在 Wine 10 下完成五次冷启动复验。按回车前传送门和目标卡片均获焦；选择后只触发一次对应目标，面板隐藏。浮层不抢焦点，手动重开可继续操作。Windows 原机复验待完成。
 
+[同进程号冷开修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987)：在 Wine 10 下连接隔离 Linux 宿主，保存一条合成文本后中止客户端，保留旧锁并重启两端。新客户端复用原进程号，只读取一次，正文、标识和修订不变。仍有进程持锁时不抢锁。
+
+![Windows x64 传送门复用进程号后读回一条暂存文本（Wine 10）](images/windows-portal-cold-restart.png)
+
 ### Windows 11 x64：三个原生窗口
 
 2026-12-05 · Windows 11 x64 build 26340，Qt 6.10.2 Release。[受测源码 `4c98eebd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c98eebd3e55aab501d97af3f4986b086fb93bcc) · [打包接线 `912f3640`](https://github.com/jiwangyihao/gxde-aios-v3/commit/912f36401b50937b8692334268b5809fd8771f3d)。目标机部署文件 1454/1454 匹配；每个窗口均从该目录加载 Qt、GXTK7 与 Bernese。

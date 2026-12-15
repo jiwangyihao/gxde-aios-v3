@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T06:49:16Z",
+"as_of_utc": "2026-12-15T11:29:08Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -33,29 +33,29 @@
 "total": 57
 },
 "workspace/gxde-aios-platform": {
-"closed": 8,
+"closed": 9,
 "device": 6,
-"isolated_only": 2,
-"merged": 9,
-"remaining": 2,
+"isolated_only": 3,
+"merged": 10,
+"remaining": 1,
 "total": 10
 },
 "workspace/gxde-aios-plugins": {
-"closed": 64,
+"closed": 65,
 "device": 49,
-"isolated_only": 15,
-"merged": 70,
-"remaining": 13,
+"isolated_only": 16,
+"merged": 71,
+"remaining": 12,
 "total": 77
 }
 },
 "denominator": 144,
 "device": 110,
 "fraction": "110/144",
-"isolated_only": 19,
-"remaining": 15
+"isolated_only": 21,
+"remaining": 13
 },
-"evidence_as_of_utc": "2026-12-15T06:34:56Z",
+"evidence_as_of_utc": "2026-12-15T11:16:10Z",
 "features": [
 {
 "architecture": {
@@ -14591,9 +14591,9 @@
 "name": "可选沙箱",
 "progress": {
 "acceptance": "无等价沙箱时该profile不可迁移",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "没有等价隔离时不可迁移该 profile。未取得该项全部目标验收。",
-"closed": false,
+"as_of_utc": "2026-12-15T11:29:08Z",
+"boundary": "Linux 隔离环境，迁移到 DSH headless profile。只接受实际可执行的文件策略，不将其视作网络或容器隔离。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -14607,19 +14607,32 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "33932cea76b57d38aaabfb1e9864dd35efe327339d1939e63fd3917fad52711e",
 "status": "unverified"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Linux 隔离环境，迁移到 DSH headless profile。只接受实际可执行的文件策略，不将其视作网络或容器隔离。",
+"commit": "83ba0ddfcbec61c991531d2a085c11f91ad99461",
+"id": "linux-profile-migration-f102",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/83ba0ddfcbec61c991531d2a085c11f91ad99461",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T11:29:08Z",
+"summary": "文件沙箱可用时，读回只读、工作区写入和普通配置。缺少本机沙箱时只迁移普通配置，两个受限配置均未创建目录。容器要求和已有同名配置逐项跳过，已有内容不变，部分完成返回 3。",
+"tested_at_utc": "2026-12-15T11:16:08Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T11:16:08Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "代码已合入，隔离环境整项通过。",
+"device": "待实机复验。",
+"isolated": "文件沙箱可用时，读回只读、工作区写入和普通配置。缺少本机沙箱时只迁移普通配置，两个受限配置均未创建目录。容器要求和已有同名配置逐项跳过，已有内容不变，部分完成返回 3。",
+"merged": "实现和定向回归已合入产品分支。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources_and_committed_lock; not_a_test_by_itself",
@@ -14634,13 +14647,27 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-plugins/bun.lock",
 "package": "@deepseek-ai/dsh-sandbox-policy",
 "resolution": "@deepseek-ai/dsh-sandbox-policy@0.2.2-rc.1"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "da20095ec616919f4a3d347472d5b9f3fc7a06d0",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/83ba0ddfcbec61c991531d2a085c11f91ad99461/workspace/gxde-aios-plugins/scripts/legacy-migrate.mjs",
+"path": "workspace/gxde-aios-plugins/scripts/legacy-migrate.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "a139a6ad33468208237b01c6454c5d1ae428322a",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/83ba0ddfcbec61c991531d2a085c11f91ad99461/workspace/gxde-aios-plugins/scripts/profile-migration.mjs",
+"path": "workspace/gxde-aios-plugins/scripts/profile-migration.mjs"
 }
 ],
-"state": "unaccepted"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 159,
-"status": "unverified"
+"status": "passed"
 },
 {
 "architecture": {
@@ -18385,9 +18412,9 @@
 "name": "Windows Portal",
 "progress": {
 "acceptance": "未支持平台明确隐藏",
-"as_of_utc": "2026-12-06T06:15:58Z",
-"boundary": "Linux 编译不可代证。未取得该项全部目标验收。 最新证据：只验证启动器的参数转发。未运行完整探针或 Qt 产品，不能据此认定原机窗口采用了目录、保存或冷开成功。",
-"closed": false,
+"as_of_utc": "2026-12-15T11:29:08Z",
+"boundary": "Windows x64 桌面程序在 Wine 10 下连接隔离 Linux DSH 宿主；Windows 原机、随包 Windows 宿主和断开宿主的写入另验。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -18455,25 +18482,60 @@
 "recorded_at_utc": "2026-12-06T06:15:58Z",
 "summary": "Wine 下通过 CreateProcessW 启动子进程，Chat、Portal、Todo 三个入口各五种参数均由子进程逐个读回，15/15 一致；包含省略参数、中文空格和尾随反斜杠。",
 "timestamp_basis": "采用与受测差量对应的发布提交时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64 桌面程序在 Wine 10 下连接隔离 Linux DSH 宿主；Windows 原机、随包 Windows 宿主和断开宿主的写入另验。",
+"commit": "6906e68ed438f42135f96c6b54efab5cb4be3987",
+"id": "wine-portal-same-pid-f134",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T11:29:08Z",
+"summary": "无法枚举窗口时隐藏跃迁入口并保留暂存区；能够枚举时过滤任务栏。保存只提交一次。保留旧锁、复用 Windows 进程号重启后只读回一项，ID、正文与修订一致，活锁不被抢占。",
+"tested_at_utc": "2026-12-15T11:16:10Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
-"isolated": false,
+"evidence_as_of_utc": "2026-12-15T11:16:10Z",
+"isolated": true,
 "lost_bindings": [],
-"merged": false,
+"merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "没有同时满足已验实现、源绑定和本产品祖先关系的证据。"
+"closed": "代码已合入，隔离环境整项通过。",
+"device": "待实机复验。",
+"isolated": "无法枚举窗口时隐藏跃迁入口并保留暂存区；能够枚举时过滤任务栏。保存只提交一次。保留旧锁、复用 Windows 进程号重启后只读回一项，ID、正文与修订一致，活锁不被抢占。",
+"merged": "实现和定向回归已合入产品分支。"
 },
-"remaining": 1,
-"source_bindings": [],
-"state": "unaccepted"
+"remaining": 0,
+"source_bindings": [
+{
+"basis": "canonical_target_sources",
+"blob": "e2d0c82138e1f7fbe9054ab086231d77bbca1da2",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/6906e68ed438f42135f96c6b54efab5cb4be3987/workspace/gxde-aios-desktop/src/platform/ShellHost.cpp",
+"path": "workspace/gxde-aios-desktop/src/platform/ShellHost.cpp"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "af775193c2a44523ccff5b9baebdd1b5af8d33cc",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/6906e68ed438f42135f96c6b54efab5cb4be3987/workspace/gxde-aios-desktop/qml/PortalWindow.qml",
+"path": "workspace/gxde-aios-desktop/qml/PortalWindow.qml"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "161a542d62b906fe8892b1b8084ae19fcb26d167",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/6906e68ed438f42135f96c6b54efab5cb4be3987/workspace/gxde-aios-platform/portal-backend/windows/portal_windows.cpp",
+"path": "workspace/gxde-aios-platform/portal-backend/windows/portal_windows.cpp"
+}
+],
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-platform",
 "source_row": 203,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -21538,8 +21600,8 @@
 "name": "Computer Use 本地确认、有限租约、撤销和物理急停",
 "progress": {
 "acceptance": "Linux AT-SPI 与 X11/Wayland 在授权目标上观测；只共享一窗口，未证输入目标拒绝，按物理急停后不再派发并记录实测延迟；Mac/Windows 仅授权后接相应 provider。",
-"as_of_utc": "2026-12-07T03:32:38Z",
-"boundary": "Linux 私有本机的单窗口 Observe 与同租约停止后拒绝已证，原生确认框由测试驱动；这不是实际人工批准或物理急停。仍缺真实 Wayland 桌面同意流程、可证明目标的输入、物理急停及延时和其他目标 OS。此项不计 145 分子。 最新证据：隔离 Linux 安装态的 AT-SPI 只读观察；Wayland 授权选择器未提供服务，目标输入、截图和物理急停未测。",
+"as_of_utc": "2026-12-15T11:29:08Z",
+"boundary": "Linux 安装态的自有 X11 窗口和隔离总线。仍待验证 Wayland 原生授权、物理急停时延和其他平台的真实后端。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -21603,17 +21665,30 @@
 "recorded_at_utc": "2026-12-07T03:32:38Z",
 "summary": "本机安全中心释放或停止单窗只读观察后，旧租约立即失效，复位也不能恢复。新宿主须重新取得明确同意才能读到指定窗口，相邻窗口不可读。",
 "timestamp_basis": "受审提交时间；各项按对应安装件验证。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Linux 安装态的自有 X11 窗口和隔离总线。仍待验证 Wayland 原生授权、物理急停时延和其他平台的真实后端。",
+"commit": "2c608cba5de1e291433847cd98d480cbb576bf15",
+"id": "linux-installed-backend-selection",
+"kind": "isolated-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/2c608cba5de1e291433847cd98d480cbb576bf15",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T11:29:08Z",
+"summary": "发现后端不启动进程；显式选择后完成握手、查询本机窗口，再注册工具。未授权观察被拒，已确认的输入只到达目标。停止后重选不留下工具、服务、进程或独占注册。",
+"tested_at_utc": "2026-12-15T11:12:57Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-05T12:58:21Z",
+"evidence_as_of_utc": "2026-12-15T11:12:57Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "尚缺物理急停时延和其他平台的授权验证。",
+"device": "待实机验证。",
+"isolated": "发现后端不启动进程；显式选择后完成握手、查询本机窗口，再注册工具。未授权观察被拒，已确认的输入只到达目标。停止后重选不留下工具、服务、进程或独占注册。",
+"merged": "Linux 后端发现和显式选择已合入。"
 },
 "remaining": 1,
 "source_bindings": [
@@ -21660,11 +21735,18 @@
 "path": "workspace/gxde-aios-plugins/scripts/computer-use-runtime.mjs"
 },
 {
-"basis": "managed-linux-computer-use-install",
-"blob": "bfa146b511e160d9dbe76b39a268a3dc239b3d1f",
+"basis": "canonical_target_sources",
+"blob": "cf2d8e6f7831bcc87041dcc9f17c628a791937d3",
 "kind": "source",
-"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-platform/provider/index.mjs",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/2c608cba5de1e291433847cd98d480cbb576bf15/workspace/gxde-aios-platform/provider/index.mjs",
 "path": "workspace/gxde-aios-platform/provider/index.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "6d20690541c8f797a24d01d30e91cc2e57e01c2f",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/2c608cba5de1e291433847cd98d480cbb576bf15/workspace/gxde-aios-platform/provider/bridge.mjs",
+"path": "workspace/gxde-aios-platform/provider/bridge.mjs"
 }
 ],
 "state": "partial"
@@ -22788,22 +22870,22 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T06:49:16Z",
+"as_of_utc": "2026-12-15T11:29:08Z",
 "by_disposition": {
 "desktop_product": {
-"closed": 41,
+"closed": 42,
 "device": 38,
-"isolated_only": 3,
-"merged": 42,
-"remaining": 2,
+"isolated_only": 4,
+"merged": 43,
+"remaining": 1,
 "total": 43
 },
 "dsh_with_desktop": {
-"closed": 53,
+"closed": 54,
 "device": 47,
-"isolated_only": 6,
-"merged": 58,
-"remaining": 12,
+"isolated_only": 7,
+"merged": 59,
+"remaining": 11,
 "total": 65
 },
 "official_dsh": {
@@ -22815,7 +22897,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T06:34:56Z",
+"evidence_as_of_utc": "2026-12-15T11:16:10Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -24915,15 +24997,15 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T06:35:48Z",
-"product_head": "59cf98b04c653131ac23488a639ffe701b48a850",
+"product_committed_at_utc": "2026-12-15T11:19:21Z",
+"product_head": "8544c56d09c76495c834e97df4f45b73c2b750d4",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
-"closed": 129,
+"closed": 131,
 "device": 110,
-"isolated_only": 19,
-"merged": 136,
-"remaining": 15,
+"isolated_only": 21,
+"merged": 138,
+"remaining": 13,
 "total": 144
 },
 "workstreams": [
