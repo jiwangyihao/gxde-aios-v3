@@ -4,6 +4,17 @@
 
 **当前图库收录 64 张实机图（GXDE OS 61 张、Windows 3 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
+## GXTK7 外观窗口
+
+[外观窗口](../../workspace/gxde-aios-platform/gxtk7-cross/gx7/README.md#build-install-and-consume)是独立的 SDK 示例。构建时启用 `GX7_BUILD_WINDOW`，安装后运行 `gx7-window`。可跟随系统或手选浅色、深色，也可在 12 和 8 DIP 圆角之间切换。
+
+[Linux 安装态](https://github.com/jiwangyihao/gxde-aios-v3/commit/b8879e464e0adde5d55d8fbea3e729e042d2ea5c)在私有 X11 桌面完成控件清点和窗口操作。下图是测试窗口的客户区（Qt 6.10.2，560 × 340），不计入实机图库。
+
+![Linux 隔离窗口：浅色外观](images/sdk-linux-appearance-light.png)
+![Linux 隔离窗口：深色外观](images/sdk-linux-appearance-dark.png)
+
+毛玻璃开关表示请求。窗口无法提交时使用不透明背景；在私有 KWin 会话中，[Wayland 测试](https://github.com/jiwangyihao/gxde-aios-v3/blob/b8879e464e0adde5d55d8fbea3e729e042d2ea5c/workspace/gxde-aios-platform/gxtk7-cross/gx7/tests/wayland_blur.cpp)验证了原生窗面丢失时回退、重建后恢复、关闭后重新绘为不透明。
+
 ## 回执丢失与跨会话重连
 
 **F010 · 重复发题已修复。** GXDE OS 实机使用安装件 [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) 和[跨会话用例](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f7f2feba88a2ed63124ed71654e8d5fd7555f98)。宿主收到 A 的问题并写入历史，但成功回执没有发出任何字节。断线后，桌面重新跟随原请求，宿主仍只收到一次发题，模型只调用一次。

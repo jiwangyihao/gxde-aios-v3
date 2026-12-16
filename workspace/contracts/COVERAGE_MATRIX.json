@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T21:05:15Z",
+"as_of_utc": "2026-12-16T04:33:49Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -23899,7 +23899,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T21:05:15Z",
+"as_of_utc": "2026-12-16T04:33:49Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -26026,8 +26026,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T20:48:51Z",
-"product_head": "df58cf068ba97254415f1ce5881623f3c17ef61f",
+"product_committed_at_utc": "2026-12-16T04:33:49Z",
+"product_head": "dc296ff83650d2bae0381191db03bd4dd792f90a",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
