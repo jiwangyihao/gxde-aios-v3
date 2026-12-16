@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **64 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 3 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **72 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 3 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -215,6 +215,37 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [跃迁入口隐藏，暂存区为空](images/windows-portal-availability.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `758259c418ea866ed2db54e514332d173bbd25e4b571a0c39007fbb84280d6fb` |
 | [保存一次后，暂存区显示一项](images/windows-portal-saved.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×609 | `4bdf2981c8279de3cfb985e5380a0837fd1ea8c54fdf70bb979b4819aea957c9` |
 | [冷开读回原条目，没有再次保存](images/windows-portal-cold-restart.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `034cb042f604cdb34e1d4d0e998233716994aafc4a6efe2ebbb38a46c00d0793` |
+
+## macOS arm64 外观窗口
+
+在同一扇 GXTK7 窗口下反转测试色带，窗内颜色随之变化，细斜纹变模糊。关闭毛玻璃或遇到遮罩冲突时，色带不再透入。[安装和实测范围](PROGRESS.md#macos-arm64-外观窗口)。
+
+| 开启毛玻璃，12 DIP | 同一窗口下方反转色带 |
+| --- | --- |
+| [![开启毛玻璃，12 DIP](images/macos-gx7-glass-12.png)](images/macos-gx7-glass-12.png) | [![同一窗口下方反转色带](images/macos-gx7-changed-plate-12.png)](images/macos-gx7-changed-plate-12.png) |
+
+| 深色外观，12 DIP | 小圆角，8 DIP |
+| --- | --- |
+| [![深色外观，12 DIP](images/macos-gx7-dark-12.png)](images/macos-gx7-dark-12.png) | [![小圆角，8 DIP](images/macos-gx7-glass-8.png)](images/macos-gx7-glass-8.png) |
+
+| 关闭毛玻璃，12 DIP | 关闭毛玻璃，8 DIP |
+| --- | --- |
+| [![关闭毛玻璃，12 DIP](images/macos-gx7-opaque-12.png)](images/macos-gx7-opaque-12.png) | [![关闭毛玻璃，8 DIP](images/macos-gx7-off-8.png)](images/macos-gx7-off-8.png) |
+
+| 遮罩冲突，回退为不透明背景 | 移除冲突，恢复毛玻璃 |
+| --- | --- |
+| [![遮罩冲突，回退为不透明背景](images/macos-gx7-declined-8.png)](images/macos-gx7-declined-8.png) | [![移除冲突，恢复毛玻璃](images/macos-gx7-restored-12.png)](images/macos-gx7-restored-12.png) |
+
+| 原尺寸图片与状态 | 客户端版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [开启毛玻璃，12 DIP](images/macos-gx7-glass-12.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `ec51756174e3af0b41b101595dc971dcb7d95e08803db5450d46a71e6884d37e` |
+| [同一窗口下方反转色带](images/macos-gx7-changed-plate-12.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `c891c9bfd8d2e1c271f23ee32cc3e3d7ad802465ae8384455d9793d095bd56cb` |
+| [深色外观，12 DIP](images/macos-gx7-dark-12.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `4626117500496ef6dd7a2b9f2ea9a771f6b171c656ab291194789048e0fd600b` |
+| [小圆角，8 DIP](images/macos-gx7-glass-8.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `a5488a6410d4a9c6f15f3eef177bd9ae2aaaa531c7f2aede22a2bc25ce48422d` |
+| [关闭毛玻璃，12 DIP](images/macos-gx7-opaque-12.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `610fc8d8d7c80fc968258108d7689ecc5eeb860e8e794d0676bde604c1546b08` |
+| [关闭毛玻璃，8 DIP](images/macos-gx7-off-8.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `432a623c8ab70c4bac6747f73064704d9a14eeaf1b52c8687a74040c03866210` |
+| [遮罩冲突，回退为不透明背景](images/macos-gx7-declined-8.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `bcee14ebb19bc4bb295aaf0e0f60be4d4583e3e82dcf7e1785a9710ed4dd4b5d` |
+| [移除冲突，恢复毛玻璃](images/macos-gx7-restored-12.png) | [`39542691`](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) | 1280×840 | `f2c90c96f4b52c8b9cfd4d54d12e4e174e281221bc10de48a9f71a6b8b6f259e` |
 
 ## 逐图替换清单
 

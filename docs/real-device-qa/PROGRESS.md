@@ -2,7 +2,7 @@
 
 **功能实机通过 142/144，仅隔离通过 1 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 64 张实机图（GXDE OS 61 张、Windows 3 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 72 张实机图（GXDE OS 61 张、Windows 3 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## GXTK7 外观窗口
 
@@ -14,6 +14,19 @@
 ![Linux 隔离窗口：深色外观](images/sdk-linux-appearance-dark.png)
 
 毛玻璃开关表示请求。窗口无法提交时使用不透明背景；在私有 KWin 会话中，[Wayland 测试](https://github.com/jiwangyihao/gxde-aios-v3/blob/b8879e464e0adde5d55d8fbea3e729e042d2ea5c/workspace/gxde-aios-platform/gxtk7-cross/gx7/tests/wayland_blur.cpp)验证了原生窗面丢失时回退、重建后恢复、关闭后重新绘为不透明。
+
+### macOS arm64 外观窗口
+
+[独立窗口 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) 在 Apple M5、macOS 27.2.1 和 Qt 6.10.3 上构建并实测。用[打包脚本](../../workspace/gxde-aios-desktop/packaging/macos/deploy_window.py)生成 `gx7-window-macos-arm64.zip` 后，在新目录解包并启动：
+
+```sh
+ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
+./gx7-demo/gx7-window.app/Contents/MacOS/gx7-window
+```
+
+测试包使用本地临时签名，未经 Developer ID 签名或公证。ZIP 的 SHA-256 为 `26cffec9416bb5b81eb39897e38d814b32f29596feaffd6be26edd13bf798a8f`。
+
+[同窗实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-外观窗口)显示了色带反转、深色外观、12 与 8 DIP 圆角，以及遮罩冲突时的不透明回退。移除冲突后，毛玻璃恢复。测试通过包外 Qt 工具操作自有窗口，关窗后应用正常退出。正式聊天窗的[前台交互](#macos-原生首窗)仍待验证。
 
 ## 回执丢失与跨会话重连
 
