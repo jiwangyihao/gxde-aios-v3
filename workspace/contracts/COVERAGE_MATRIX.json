@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-16T05:12:09Z",
+"as_of_utc": "2026-12-16T06:46:54Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 1,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T21:05:15Z",
+"evidence_as_of_utc": "2026-12-16T06:19:20Z",
 "features": [
 {
 "architecture": {
@@ -5341,8 +5341,8 @@
 "name": "多格式复制",
 "progress": {
 "acceptance": "只复制当前用户选择",
-"as_of_utc": "2026-12-14T17:44:47Z",
-"boundary": "GXDE OS 实机 X11。勾选、反选、清空、复制结果选文及全文、文件引用和编码地址在 R28 验证；9a76c281 复验链接名称、Markdown、图片路径、原件和移走源图后再次复制。 最新证据：用独立剪贴板读取器核对文本、文件 URI 和 PNG 原始字节，五次操作前后选中项不变。",
+"as_of_utc": "2026-12-16T06:46:54Z",
+"boundary": "GXDE OS 实机 X11。勾选、反选、清空、复制结果选文及全文、文件引用和编码地址在 R28 验证；9a76c281 复验链接名称、Markdown、图片路径、原件和移走源图后再次复制。 最新证据：GXDE OS X11、Qt 6.8.2。实测版本 baa694f4，主线仅移入其中的关窗修复。五次复制前后勾选不变；传送门和聊天窗同属原进程，均可见时从菜单退出。",
 "closed": true,
 "device": true,
 "evidence": [
@@ -5374,9 +5374,24 @@
 "summary": "传送门只复制当前选项。链接名称和 Markdown 标签取文件名，目标地址保留原始编码、查询和片段。图片路径指向所选文件，源图移走后仍能复制同一份 92 字节 PNG 原件。",
 "tested_at_utc": "2026-12-14T17:43:30Z",
 "timestamp_basis": "GXDE OS 复验结果和退出记录的落盘时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS X11、Qt 6.8.2。实测版本 baa694f4，主线仅移入其中的关窗修复。五次复制前后勾选不变；传送门和聊天窗同属原进程，均可见时从菜单退出。",
+"commit": "e10c16d7fa5f2e940aa53a3a6e974bc8a4107e1e",
+"evidence_digest": "e737757fe18731693772221a975555803f288583cd6f993d108bf413cb62b8cb",
+"id": "gxde-physical-portal-clipboard-quit-1216",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/e10c16d7fa5f2e940aa53a3a6e974bc8a4107e1e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-16T06:50:38Z",
+"summary": "链接名称、Markdown、图片路径、原件和移走源图后再次复制均正确。两次只展开内容工厂、一次完成五项复制后从菜单退出，三次主进程均自然返回 0。另一次在点击退出前失焦，测试驱动终止主进程（-15），未计入自然退出。",
+"tested_at_utc": "2026-12-16T06:19:20Z",
+"timestamp_basis": "取修复版四场退出记录中最后一份的落盘时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-14T17:43:30Z",
+"evidence_as_of_utc": "2026-12-16T06:19:20Z",
 "historical_boundary": "仅签固定 Linux/Qt xcb 上所测选择与多格式系统剪贴板，不签后台监听、下载、系统打开或其他操作系统。",
 "isolated": true,
 "lost_bindings": [],
@@ -23899,7 +23914,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-16T05:12:09Z",
+"as_of_utc": "2026-12-16T06:46:54Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23926,7 +23941,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T21:05:15Z",
+"evidence_as_of_utc": "2026-12-16T06:19:20Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26026,8 +26041,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-16T05:12:09Z",
-"product_head": "f7229eceab6c68d97979508d563ad194b76808a3",
+"product_committed_at_utc": "2026-12-16T06:46:54Z",
+"product_head": "e10c16d7fa5f2e940aa53a3a6e974bc8a4107e1e",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
