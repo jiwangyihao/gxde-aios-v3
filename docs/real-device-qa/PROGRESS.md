@@ -2,7 +2,7 @@
 
 **功能实机通过 142/144，仅隔离通过 1 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 72 张实机图（GXDE OS 61 张、Windows 3 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 77 张实机图（GXDE OS 61 张、Windows 8 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## GXTK7 外观窗口
 
@@ -14,6 +14,24 @@
 ![Linux 隔离窗口：深色外观](images/sdk-linux-appearance-dark.png)
 
 毛玻璃开关表示请求。窗口无法提交时使用不透明背景；在私有 KWin 会话中，[Wayland 测试](https://github.com/jiwangyihao/gxde-aios-v3/blob/b8879e464e0adde5d55d8fbea3e729e042d2ea5c/workspace/gxde-aios-platform/gxtk7-cross/gx7/tests/wayland_blur.cpp)验证了原生窗面丢失时回退、重建后恢复、关闭后重新绘为不透明。
+
+### Windows x64 外观窗口
+
+将 [0.1.0 预览版 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip) 和[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip.sha256)放在一起，在该目录打开 PowerShell。校验通过后，完整解压到新目录，不要单独移动 EXE：
+
+```powershell
+$zip = 'gx7-window-windows-x64.zip'
+$expected = ((Get-Content -Raw "$zip.sha256") -split '\s+')[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 mismatch' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\gx7-demo
+& .\gx7-demo\bin\gx7-window.exe
+```
+
+[实测版本 `7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) 在 Windows x64（系统版本 10.0.26340、Qt 6.10.2、175% 缩放）从解压目录加载 Qt、GXTK7 和 Bernese。窗口为 980 × 595 像素，可切换明暗和 12/8 DIP 圆角。恢复 12 DIP 后没有蓝色双框，关闭窗口后程序正常退出。
+
+[后台实拍](GXDE-VISUAL-IMAGES.md#windows-x64-外观窗口)中，毛玻璃开关打开时显示“当前使用不透明背景”，切换底图后正文区仍不透明。前台毛玻璃成像尚未通过验收。此预览版只包含独立窗口。
+
+[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-0.1.0-source.tar.gz)包含[窗口源码与补丁](https://github.com/jiwangyihao/gxde-aios-v3/tree/7c7511199ab9dded462d748cb5961f05685477eb/workspace/gxde-aios-platform/gxtk7-cross/gx7)、[打包脚本](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c7511199ab9dded462d748cb5961f05685477eb/workspace/gxde-aios-desktop/packaging/windows/package_gx7_window.py)、固定版本的上游构建源码和运行库声明。许可和署名见解压后的 `share/doc/`。
 
 ### macOS arm64 外观窗口
 

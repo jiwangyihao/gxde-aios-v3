@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **72 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 3 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **77 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 8 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -215,6 +215,28 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [跃迁入口隐藏，暂存区为空](images/windows-portal-availability.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `758259c418ea866ed2db54e514332d173bbd25e4b571a0c39007fbb84280d6fb` |
 | [保存一次后，暂存区显示一项](images/windows-portal-saved.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×609 | `4bdf2981c8279de3cfb985e5380a0837fd1ea8c54fdf70bb979b4819aea957c9` |
 | [冷开读回原条目，没有再次保存](images/windows-portal-cold-restart.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `034cb042f604cdb34e1d4d0e998233716994aafc4a6efe2ebbb38a46c00d0793` |
+
+## Windows x64 外观窗口
+
+同一安装包在 175% 缩放下的后台窗口。两档圆角均可见，切回 12 DIP 后没有蓝色双框。开关打开时显示的是不透明回退，前台毛玻璃效果尚未通过验收。[下载、校验和运行](PROGRESS.md#windows-x64-外观窗口)。
+
+| 12 DIP，关闭毛玻璃 | 12 DIP，开启后回退为不透明背景 |
+| --- | --- |
+| [![12 DIP，关闭毛玻璃](images/windows-gx7-initial.png)](images/windows-gx7-initial.png) | [![12 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-12.png)](images/windows-gx7-fallback-12.png) |
+
+| 8 DIP，后台窗口保持不透明 | 8 DIP，深色，关闭毛玻璃 |
+| --- | --- |
+| [![8 DIP，后台窗口保持不透明](images/windows-gx7-fallback-8.png)](images/windows-gx7-fallback-8.png) | [![8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png)](images/windows-gx7-dark-off-8.png) |
+
+[![切回 12 DIP，深色，无蓝色双框](images/windows-gx7-dark-fallback-12.png)](images/windows-gx7-dark-fallback-12.png)
+
+| 原尺寸图片与状态 | 客户端版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [12 DIP，关闭毛玻璃](images/windows-gx7-initial.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `3041bee3a3b2b826b97524d1fcd3d6efc858deb17e378ba7c54d44e7e9029aa6` |
+| [12 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `7a291d0ef0832554c1b15abb5268e01051abed668fb7bb396327c1a78bf4d7f8` |
+| [8 DIP，后台窗口保持不透明](images/windows-gx7-fallback-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `8282e5e986c2d7bc599c26f81aedec4fa8176b299d44e11fc7a943560679be8b` |
+| [8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `986a11552756ecfb9469436c9887dc426d561685dc0fa71ba701780da3ecad23` |
+| [切回 12 DIP，深色，无蓝色双框](images/windows-gx7-dark-fallback-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `a931e087cf96c1dcbb48ccf44ffbc01dd1e4b91b7c99360901c339d23cdd0edd` |
 
 ## macOS arm64 外观窗口
 
