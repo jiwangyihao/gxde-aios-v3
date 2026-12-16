@@ -17,14 +17,15 @@
 
 ### macOS arm64 外观窗口
 
-[独立窗口 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/commit/39542691bf30fd6dd92440eefa9e715c8b8ad936) 在 Apple M5、macOS 27.2.1 和 Qt 6.10.3 上构建并实测。用[打包脚本](../../workspace/gxde-aios-desktop/packaging/macos/deploy_window.py)生成 `gx7-window-macos-arm64.zip` 后，在新目录解包并启动：
+[下载独立窗口 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-macos-arm64.zip) 和[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-macos-arm64.zip.sha256)，将两者放在同一目录。此预览版在 Apple M5、macOS 27.2.1 和 Qt 6.10.3 上实测，使用本地临时签名，未经 Developer ID 签名或 Apple 公证。校验通过后再解包运行：
 
 ```sh
+shasum -a 256 -c gx7-window-macos-arm64.zip.sha256
 ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 ./gx7-demo/gx7-window.app/Contents/MacOS/gx7-window
 ```
 
-测试包使用本地临时签名，未经 Developer ID 签名或公证。ZIP 的 SHA-256 为 `26cffec9416bb5b81eb39897e38d814b32f29596feaffd6be26edd13bf798a8f`。
+[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-0.1.0-source.tar.gz)包含[窗口源码和补丁](https://github.com/jiwangyihao/gxde-aios-v3/tree/39542691bf30fd6dd92440eefa9e715c8b8ad936/workspace/gxde-aios-platform/gxtk7-cross/gx7)、[打包脚本](https://github.com/jiwangyihao/gxde-aios-v3/blob/39542691bf30fd6dd92440eefa9e715c8b8ad936/workspace/gxde-aios-desktop/packaging/macos/deploy_window.py)及固定版本的 GXTK7、Bernese 和 QWindowKit 构建源码。许可和署名见 `gx7-window.app/Contents/Resources/share/doc/gxde-gxtk7-cross/`。
 
 [同窗实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-外观窗口)显示了色带反转、深色外观、12 与 8 DIP 圆角，以及遮罩冲突时的不透明回退。移除冲突后，毛玻璃恢复。测试通过包外 Qt 工具操作自有窗口，关窗后应用正常退出。正式聊天窗的[前台交互](#macos-原生首窗)仍待验证。
 

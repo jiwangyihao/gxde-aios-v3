@@ -1,6 +1,6 @@
 # GXDE AIOS
 
-GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项进度](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
+GXDE 桌面使用 DSH 内核，完整应用尚未正式发版。[Mac 外观窗口预览版](#macos-上的-gxtk7-外观窗口) · [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项进度](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
 ## 总体进度
 
@@ -168,6 +168,10 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 | ![空暂存区，没有空置的跃迁栏](docs/real-device-qa/images/windows-portal-availability.png) | ![冷开读回原条目](docs/real-device-qa/images/windows-portal-cold-restart.png) |
 
 ## macOS 上的 GXTK7 外观窗口
+
+**[下载 macOS arm64 预览版 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-macos-arm64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-macos-arm64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-0.1.0-source.tar.gz)
+
+这是独立外观窗口，不含聊天和传送门。使用本地临时签名，未经 Apple 公证。
 
 打开毛玻璃后，背景色带透入窗口，细斜纹变得模糊。关闭开关或遇到遮罩冲突时，窗口恢复不透明。[八张实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#macos-arm64-外观窗口) · [独立窗口的打包与运行](docs/real-device-qa/PROGRESS.md#macos-arm64-外观窗口)
 
