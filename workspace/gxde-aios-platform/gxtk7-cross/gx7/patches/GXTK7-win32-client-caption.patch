@@ -40,3 +40,18 @@
          // Unhook the window procedure, but only when ours is still the one installed. Anybody
          // is free to subclass the window after we did, and writing g_qtWindowProc back
          // unconditionally would silently drop them out of the chain. When that happens we
+--- a/src/style/window_agent/window_agent.cc
++++ b/src/style/window_agent/window_agent.cc
+@@ -130,6 +130,12 @@
+   if (ready_ || !complete_ || window_ == nullptr) {
+     return;
+   }
++  // Qt makes an alpha-capable frameless HWND layered, which excludes DWM
++  // corners and system backdrops. QWK owns the non-client area on Windows.
++  // Keep the layered path for software rendering (UpdateLayeredWindow).
++  if (window_->surfaceType() == QSurface::Direct3DSurface) {
++    window_->setFlag(Qt::FramelessWindowHint, false);
++  }
+   if (!agent_->setup(window_)) {
+     qWarning("GXWindowAgent: QWindowKit could not set the window up");
+     return;
