@@ -1,6 +1,25 @@
 --- a/src/style/qml/gxde/GXMainWindow.qml
 +++ b/src/style/qml/gxde/GXMainWindow.qml
-@@ -267,8 +267,10 @@
+@@ -112,6 +112,9 @@
+   flags: Qt.Window | (Qt.platform.os === "osx" ? 0 : Qt.FramelessWindowHint) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+          | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+   color: "transparent"
++  // QWK hides the native title. Qt 6.9+ otherwise offsets our entire frame
++  // by its safe-area inset while the AppKit mask still uses window coordinates.
++  topPadding: visibility === Window.FullScreen ? SafeArea.margins.top : 0
+   title: Qt.application.displayName
+ 
+   onVisibleChanged: Qt.callLater(updatePlatformWindow)
+@@ -165,7 +168,7 @@
+       // A see-through frame must not show the shadow under it.
+       readonly property bool maskShadow: window.translucentBackground || window.blurActive
+       readonly property color fill: window.translucentBackground ? "transparent"
+-                                  : window.blurActive ? Qt.alpha(window.windowColor, 0.7)
++                                  : window.blurActive ? Qt.alpha(window.windowColor, 0.32)
+                                   : window.windowColor
+     },
+ 
+@@ -270,8 +273,10 @@
        height: Math.max(0, window.height - priv.marginTop - priv.marginBottom)
  
 -      // Clip the content to the rounded corners.

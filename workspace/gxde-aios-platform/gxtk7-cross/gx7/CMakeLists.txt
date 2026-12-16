@@ -99,6 +99,8 @@ if(GX7_BUILD_WINDOW)
         set(_entry_dir "gx7-window.app/Contents/MacOS")
         set_target_properties(gx7-window PROPERTIES
             MACOSX_BUNDLE_GUI_IDENTIFIER org.gxde.gx7-window
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
             INSTALL_RPATH_USE_LINK_PATH TRUE
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<0:>")
     else()

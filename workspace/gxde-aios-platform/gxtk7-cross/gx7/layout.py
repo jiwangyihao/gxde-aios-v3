@@ -39,7 +39,8 @@ def generate(prefix, target, architectures, qt, members, source_root, resource_l
                 if alias.is_symlink() and alias.resolve() == real:
                     links.append({'role': role, 'path': alias.relative_to(prefix).as_posix(),
                                   'target': os.readlink(alias)})
-    src = source_root / 'src/style/qml/gxde'
+    # CMake can spell the macOS build directory /tmp while resolve() returns /private/tmp.
+    src = source_root.resolve(strict=True) / 'src/style/qml/gxde'
     embedded = []
     for name in sorted(resource_list.read_text(encoding='utf-8').splitlines()):
         p = (src / name).resolve(strict=True)
