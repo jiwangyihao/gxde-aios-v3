@@ -154,12 +154,11 @@ bool eligibleSurface(QWindow *window, HWND hwnd)
         return false;
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     const LONG_PTR extended = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    // DWM does not round per-pixel-alpha/layered or explicitly region-shaped
-    // windows. No-redirection surfaces cannot use this HWND backdrop path.
-    RECT region{};
+    // Layered, no-redirection and explicitly masked Qt windows cannot use
+    // the native rounded frame. Check the Win32 region after restoring DWM.
     if ((style & (WS_CAPTION | WS_THICKFRAME)) != (WS_CAPTION | WS_THICKFRAME)
         || (extended & (WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP))
-        || GetWindowRgnBox(hwnd, &region) != ERROR)
+        || !window->mask().isEmpty())
         return false;
     DWORD cloaked = 0;
     return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED,
@@ -367,6 +366,7 @@ protected:
             policy_.valid = corner_.valid = dark_.valid = marginsValid_ = false;
             scheduleRefresh();
             break;
+        case WM_DWMNCRENDERINGCHANGED:
         case WM_SETTINGCHANGE:
         case WM_THEMECHANGED:
         case WM_SYSCOLORCHANGE:
@@ -533,9 +533,15 @@ private:
             && eligibleSurface(window_, hwnd_);
         const int effectiveCorner = maximizedOrFullScreen || arranged
             ? cornerSquare : requestedCorner;
+        bool waitingForRegion = false;
         if (nativeFrame) {
-            const bool applied = policy_.set(hwnd_, DWMNCRP_ENABLED)
-                && corner_.set(hwnd_, effectiveCorner);
+            // DWMNCRP_DISABLED creates a system region. Windows removes it
+            // asynchronously after NC rendering resumes. Stay opaque until
+            // the notification and never clear a region owned by the app.
+            const bool enabled = policy_.set(hwnd_, DWMNCRP_ENABLED);
+            RECT region{};
+            waitingForRegion = enabled && GetWindowRgnBox(hwnd_, &region) != ERROR;
+            const bool applied = enabled && !waitingForRegion && corner_.set(hwnd_, effectiveCorner);
             BOOL rendered = FALSE;
             frameActive_ = applied
                 && SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_NCRENDERING_ENABLED,
@@ -544,7 +550,7 @@ private:
         if (!frameActive_) {
             // QWK's default extended frame otherwise still casts a second shadow
             // around the transparent padding of the client-drawn QML fallback.
-            if (composed)
+            if (composed && !waitingForRegion)
                 policy_.set(hwnd_, DWMNCRP_DISABLED);
             if (realWindowsBuild(22000))
                 corner_.set(hwnd_, cornerSquare);
