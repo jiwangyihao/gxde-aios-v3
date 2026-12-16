@@ -10,7 +10,13 @@ int main(int argc, char **argv)
     QQuickStyle::setStyle("QtQuick.Controls.Gxde");
 
     // The superbuild puts the URI under its root; the installed SDK uses qml/.
-    const QDir prefix(QCoreApplication::applicationDirPath() + "/" GX7_TO_PREFIX);
+    QDir prefix(QCoreApplication::applicationDirPath() + "/" GX7_TO_PREFIX);
+#ifdef Q_OS_MACOS
+    // macdeployqt places qt.conf and the private import root inside the signed bundle.
+    const QDir resources(QCoreApplication::applicationDirPath() + "/../Resources");
+    if (resources.exists("qt.conf"))
+        prefix = resources;
+#endif
     const QString module = QStringLiteral("QtQuick/Controls/Gxde/qmldir");
     const QDir imports(prefix.exists("qml/" + module) ? prefix.filePath("qml") : prefix.path());
     if (!imports.exists(module)) {

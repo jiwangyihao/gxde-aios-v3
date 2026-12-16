@@ -77,6 +77,17 @@ int viewObservationContext;
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 @end
 
+#if __has_include(<AppKit/NSGlassEffectView.h>)
+API_AVAILABLE(macos(26.0))
+@interface GX7PassiveGlassView : NSGlassEffectView
+@end
+@implementation GX7PassiveGlassView
+- (NSView *)hitTest:(NSPoint)point { (void)point; return nil; }
+- (BOOL)acceptsFirstResponder { return NO; }
+- (BOOL)mouseDownCanMoveWindow { return NO; }
+@end
+#endif
+
 @interface GX7MacEffectObserver : NSObject {
     MacWindowState *_owner;
     __weak NSView *_view;
@@ -509,6 +520,41 @@ private:
         }];
     }
 
+#if __has_include(<AppKit/NSGlassEffectView.h>)
+    bool applyGlass(const QRect &area, NSAppearance *appearance) API_AVAILABLE(macos(26.0)) {
+        // NSGlassEffectView samples the actual backdrop within its own frame.
+        // Convert from Qt's top-left logical coordinates, not backing pixels.
+        const NSRect bounds = view_.bounds;
+        const CGFloat sx = NSWidth(bounds) / window_->width();
+        const CGFloat sy = NSHeight(bounds) / window_->height();
+        const CGFloat y = view_.flipped ? NSMinY(bounds) + area.y() * sy
+                                       : NSMaxY(bounds) - (area.y() + area.height()) * sy;
+        const NSRect local = NSMakeRect(NSMinX(bounds) + area.x() * sx, y,
+                                        area.width() * sx, area.height() * sy);
+        const NSRect frame = [view_ convertRect:local toView:view_.superview];
+        if (![effect_ isKindOfClass:GX7PassiveGlassView.class]) {
+            removeBlur();
+            GX7PassiveGlassView *glass = [[GX7PassiveGlassView alloc] initWithFrame:frame];
+            if (!glass)
+                return false;
+            glass.contentView = [[NSView alloc] initWithFrame:glass.bounds];
+            [glass setAccessibilityElement:NO];
+            [view_.superview addSubview:glass positioned:NSWindowBelow relativeTo:view_];
+            effect_ = glass;
+        }
+        GX7PassiveGlassView *glass = (GX7PassiveGlassView *)effect_;
+        if (!NSEqualRects(glass.frame, frame))
+            glass.frame = frame;
+        const CGFloat radius = std::min<CGFloat>(blurRadius_ * std::min(sx, sy),
+                                                std::min(NSWidth(frame), NSHeight(frame)) / 2);
+        if (glass.cornerRadius != radius)
+            glass.cornerRadius = radius;
+        if (glass.appearance != appearance)
+            glass.appearance = appearance;
+        return glass.window == native_;
+    }
+#endif
+
     bool applyBlur() {
         if (!blurWanted_ || !window_->isVisible() || !native_.visible
             || native_.miniaturized || !transparencyAllowed() || !view_.superview
@@ -525,27 +571,42 @@ private:
         }
         if (effect_ && effect_.superview != view_.superview)
             removeBlur();
+        NSAppearance *appearance = view_.effectiveAppearance;
+        const auto local = window_->property("_gx7_darkAppearance");
+        if (local.isValid() && ![NSWorkspace sharedWorkspace].accessibilityDisplayShouldIncreaseContrast)
+            appearance = [NSAppearance appearanceNamed:(local.toBool() ? NSAppearanceNameDarkAqua
+                                                                       : NSAppearanceNameAqua)];
+#if __has_include(<AppKit/NSGlassEffectView.h>)
+        // A glass view can express a single rounded rectangle, not a union
+        // or an intersection with a separate client mask. Keep those exact.
+        if (@available(macOS 26.0, *)) {
+            const QRect surface(QPoint(), window_->size());
+            if (clientRadius_ == 0 && blurAreas_.size() <= 1) {
+                const QRect area = blurAreas_.isEmpty() ? surface : blurAreas_.first();
+                if (surface.contains(area))
+                    return applyGlass(area, appearance);
+            }
+        }
+#endif
+        if (effect_ && ![effect_ isKindOfClass:GX7PassiveVisualEffectView.class])
+            removeBlur();
         if (!effect_) {
-            effect_ = [[GX7PassiveVisualEffectView alloc] initWithFrame:view_.frame];
-            if (!effect_)
+            auto *material = [[GX7PassiveVisualEffectView alloc] initWithFrame:view_.frame];
+            if (!material)
                 return false;
-            effect_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-            effect_.material = NSVisualEffectMaterialUnderWindowBackground;
-            effect_.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-            effect_.state = NSVisualEffectStateFollowsWindowActiveState;
-            [effect_ setAccessibilityElement:NO];
-            [view_.superview addSubview:effect_ positioned:NSWindowBelow relativeTo:view_];
+            material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            material.material = NSVisualEffectMaterialUnderWindowBackground;
+            material.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+            material.state = NSVisualEffectStateActive;
+            [material setAccessibilityElement:NO];
+            [view_.superview addSubview:material positioned:NSWindowBelow relativeTo:view_];
+            effect_ = material;
             maskDirty_ = true;
         }
         if (!NSEqualRects(effect_.frame, view_.frame)) {
             effect_.frame = view_.frame;
             maskDirty_ = true;
         }
-        NSAppearance *appearance = view_.effectiveAppearance;
-        const auto local = window_->property("_gx7_darkAppearance");
-        if (local.isValid() && ![NSWorkspace sharedWorkspace].accessibilityDisplayShouldIncreaseContrast)
-            appearance = [NSAppearance appearanceNamed:(local.toBool() ? NSAppearanceNameDarkAqua
-                                                                       : NSAppearanceNameAqua)];
         if (effect_.appearance != appearance)
             effect_.appearance = appearance;
         const bool needsMask = !blurAreas_.isEmpty() || blurRadius_ > 0 || clientRadius_ > 0;
@@ -555,7 +616,7 @@ private:
                 removeBlur();
                 return false;
             }
-            effect_.maskImage = mask;
+            ((NSVisualEffectView *)effect_).maskImage = mask;
         }
         if (effect_.window != native_) {
             removeBlur();
@@ -581,7 +642,11 @@ private:
             } else {
                 removeBlur();
             }
-            if (blurApplied_ || cornerMask_)
+            // GXTK7 draws the opaque fallback *inside* its rounded client frame.
+            // A native fill underneath would also paint the outer shadow margins.
+            const bool clientFrame = frameWanted_ && !frameApplied_
+                && window_->property("_gx7_qwkNativeFrame").toBool();
+            if (blurApplied_ || cornerMask_ || (clientFrame && ensureLayer()))
                 makeTransparent();
             else
                 restoreTransparency();
@@ -608,7 +673,7 @@ private:
     __weak NSWindow *native_ = nil;
     __weak CALayer *layer_ = nil;
     GX7MacEffectObserver *observer_;
-    GX7PassiveVisualEffectView *effect_ = nil;
+    NSView *effect_ = nil;
     CAShapeLayer *cornerMask_ = nil;
     NSColor *oldBackground_ = nil;
     CGColorRef oldLayerBackground_ = nullptr;
