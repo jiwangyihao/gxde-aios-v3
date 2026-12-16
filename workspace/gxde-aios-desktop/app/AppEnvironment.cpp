@@ -76,5 +76,12 @@ void AppEnvironment::updateWindowClosePolicy() {
 void AppEnvironment::quit() {
     m_quitting = true;
     updateWindowClosePolicy();
+    // QApplication::quit() leaves Quick windows open. Close the Portal while its
+    // QML owner and bindings are still alive, before tearing down the workspace.
+    if (auto *workspace = qobject_cast<QWindow *>(qml.rootObjects().value(0))) {
+        if (auto *portal = workspace->findChild<QWindow *>(QStringLiteral("portalWindow")); portal && portal->isVisible())
+            portal->close();
+        if (workspace->isVisible()) workspace->close();
+    }
     QCoreApplication::quit();
 }
