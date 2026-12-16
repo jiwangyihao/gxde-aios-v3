@@ -40,6 +40,28 @@
          // Unhook the window procedure, but only when ours is still the one installed. Anybody
          // is free to subclass the window after we did, and writing g_qtWindowProc back
          // unconditionally would silently drop them out of the chain. When that happens we
+@@ -2161,12 +2169,15 @@
+                 case WM_NCPAINT: {
+-                    // 边框阴影处于非客户区的范围，因此如果直接阻止非客户区的绘制，会导致边框阴影丢失
+-
+-                    if (!isDwmCompositionEnabled()) {
+-                        // Only block WM_NCPAINT when DWM composition is disabled. If
+-                        // it's blocked when DWM composition is enabled, the frame
+-                        // shadow won't be drawn.
++                    // Composition is system-wide, but Bernese disables NC drawing
++                    // per HWND when GXTK7 supplies the rounded frame and shadow.
++                    // Do not let DefWindowProc paint a classic frame underneath it.
++                    const auto &apis = DynamicApis::instance();
++                    constexpr DWORD ncRenderingEnabled = 1; // DWMWA_NCRENDERING_ENABLED
++                    BOOL rendered = FALSE;
++                    if (!isDwmCompositionEnabled() || !apis.pDwmGetWindowAttribute ||
++                        FAILED(apis.pDwmGetWindowAttribute(hWnd, ncRenderingEnabled,
++                                                           &rendered, sizeof(rendered))) || !rendered) {
+                         *result = FALSE;
+                         return true;
+                     } else {
+                         break;
+                     }
 --- a/src/style/window_agent/window_agent.cc
 +++ b/src/style/window_agent/window_agent.cc
 @@ -130,6 +130,12 @@
