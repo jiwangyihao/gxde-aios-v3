@@ -45,7 +45,8 @@ int exerciseWindowClose(QApplication &application, const QString &mode) {
     QQuickStyle::setStyle("Fusion");
     const bool resident = mode.startsWith("daemon-");
     const bool embedded = mode == "embedded-close";
-    const bool quitDirectly = mode == "no-tray-quit" || mode == "daemon-quit";
+    const bool portalChat = mode == "portal-chat-quit";
+    const bool quitDirectly = portalChat || mode == "no-tray-quit" || mode == "daemon-quit";
     const bool quitHidden = mode == "daemon-hidden-quit";
     auto host = createShellHost();
     if (host->trayAvailable()) return 1; // This process uses the private offscreen platform.
@@ -75,6 +76,15 @@ int exerciseWindowClose(QApplication &application, const QString &mode) {
         qCritical() << mode << "did not exit through normal close or explicit Quit";
         application.exit(1);
     });
+    bool portalClosedFirst = false;
+    if (portalChat) {
+        environment.activate("portal");
+        auto *portal = main->findChild<QQuickWindow *>("portalWindow");
+        if (!portal || !QTest::qWaitForWindowExposed(portal, 1000)) return 1;
+        QObject::connect(main, &QWindow::visibleChanged, &surfaces, [&, portal](bool visible) {
+            if (!visible) portalClosedFirst = !portal->handle();
+        });
+    }
     environment.activate("chat");
     QTimer::singleShot(0, main, [&] {
         if (!require(QTest::qWaitForWindowExposed(main, 1000), "window was not exposed")) return;
@@ -128,6 +138,10 @@ int exerciseWindowClose(QApplication &application, const QString &mode) {
         });
     });
     const int result = application.exec();
+    if (portalChat && (!portalClosedFirst || surfaces.destroyed != 1)) {
+        qCritical() << mode << "Quit did not release the Portal then the workspace before QML teardown";
+        return 1;
+    }
     return result == 0 && checked ? 0 : 1;
 }
 }
@@ -326,7 +340,7 @@ private slots:
     }
     void mainWindowCloseLifecycle_data() {
         QTest::addColumn<QString>("mode");
-        for (const char *mode : {"no-tray-close", "no-tray-quit", "daemon-close", "daemon-quit", "daemon-hidden-quit", "embedded-close"})
+        for (const char *mode : {"no-tray-close", "no-tray-quit", "portal-chat-quit", "daemon-close", "daemon-quit", "daemon-hidden-quit", "embedded-close"})
             QTest::newRow(mode) << QString::fromLatin1(mode);
     }
     void mainWindowCloseLifecycle() {
