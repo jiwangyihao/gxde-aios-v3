@@ -571,8 +571,10 @@ private:
         // Rectangle radius zero permits the HWND's existing (narrower) clip.
         const bool shapeMatches = blurRadius_ == 0
             || (blurCorner >= 0 && blurCorner == effectiveCorner);
+        // Qt can report an active window on a background desktop. Windows
+        // substitutes a solid fill for transient acrylic outside the foreground.
         const bool wantBlur = blurRequested_ && frameActive_ && window_->isActive()
-            && !maximizedOrFullScreen
+            && GetForegroundWindow() == hwnd_ && !maximizedOrFullScreen
             && (blurWholeWindow_ || blurRect_ == entire) && !entire.isEmpty()
             && shapeMatches && blurPolicyAllows() && watchPowerStatus();
         RECT client{};
