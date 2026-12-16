@@ -21,6 +21,8 @@ qt_add_resources(gx7-installed-consumer consumer-fixtures
     PREFIX /gx7/tests
     FILES Consumer.qml upstream-inventory.json
 )
+qt_add_resources(gx7-installed-consumer appearance
+    PREFIX /gx7 BASE "${CMAKE_CURRENT_SOURCE_DIR}/.." FILES ../window/AppearanceWindow.qml)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set_target_properties(gx7-installed-consumer PROPERTIES
@@ -104,6 +106,17 @@ if(BUILD_TESTING AND GX7_QML_ROOT)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_program(GX7_BASH bash REQUIRED)
         set(consumer_launcher "${GX7_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/run-private-linux.sh")
+        option(GX7_TEST_WAYLAND_BLUR "Test inside a private Wayland session with KWin blur" OFF)
+        if(GX7_TEST_WAYLAND_BLUR)
+            find_package(Qt6 REQUIRED COMPONENTS WaylandClientPrivate)
+            add_executable(gx7-wayland-blur wayland_blur.cpp)
+            target_link_libraries(gx7-wayland-blur PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::WaylandClientPrivate Qt6::Test)
+            qt_add_resources(gx7-wayland-blur appearance
+                PREFIX /gx7 BASE "${CMAKE_CURRENT_SOURCE_DIR}/.." FILES ../window/AppearanceWindow.qml)
+            add_test(NAME gx7-wayland-blur COMMAND gx7-wayland-blur)
+            set_tests_properties(gx7-wayland-blur PROPERTIES FIXTURES_REQUIRED gx7-images TIMEOUT 30
+                ENVIRONMENT "GX7_QML_ROOT=${GX7_QML_ROOT};QT_QPA_PLATFORM=wayland;QSG_RENDER_LOOP=basic")
+        endif()
     else()
         set(consumer_launcher)
     endif()

@@ -16,16 +16,43 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
    // Qt does not grow popup windows by negative insets on Wayland, which
    // would clip the shadow.  There the shadow room is padding inside the
    // window instead, and the window moves back by it.
-@@ -60,7 +66,7 @@
-     if (!opened || !window || (parent && window === parent.Window.window))
+@@ -58,12 +64,30 @@
+   function updateBlur() {
+     const window = background.Window.window
+-    if (!opened || !window || (parent && window === parent.Window.window))
++    if (!opened || !window || (parent && window === parent.Window.window)) {
++      blurBehind = false
        return
++    }
  
 -    blurBehind = WindowEffects.isBlurSupported()
-+    blurBehind = !opaqueX11Window && WindowEffects.isBlurSupported()
-     if (blurBehind)
-       WindowEffects.setBlurBehind(window, panel.mapToItem(null, 0, 0, panel.width, panel.height),
-                                   radius)
-@@ -83,6 +89,7 @@
+-    if (blurBehind)
+-      WindowEffects.setBlurBehind(window, panel.mapToItem(null, 0, 0, panel.width, panel.height),
+-                                  radius)
++    const sent = !opaqueX11Window && WindowEffects.isBlurSupported()
++                 && WindowEffects.setBlurBehind(window,
++                     panel.mapToItem(null, 0, 0, panel.width, panel.height), radius)
++    if (!sent && blurBehind) WindowEffects.clearBlurBehind(window)
++    blurBehind = sent
++  }
++
++  Connections {
++    target: WindowEffects
++    function onBlurSurfaceChanged(changed, available) {
++      if (changed !== control.background.Window.window) return
++      if (!available) control.blurBehind = false
++      else if (control.opened) Qt.callLater(control.updateBlur)
++    }
++  }
++  onAboutToHide: {
++    const popup = background.Window.window
++    if (blurBehind && popup && (!parent || popup !== parent.Window.window))
++      WindowEffects.clearBlurBehind(popup)
++    blurBehind = false
+   }
+ 
+   // Before Qt 6.11.1, a popup window that follows the menu's implicit size,
+@@ -83,6 +107,7 @@
        window.width = Math.ceil(implicitWidth + insetsWidth)
    }
  
@@ -33,7 +60,7 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
    onOpened: {
      Qt.callLater(fitWindow)
      Qt.callLater(updateBlur)
-@@ -136,7 +143,7 @@
+@@ -136,7 +161,7 @@
  
        anchors.fill: parent
        visible: false
@@ -42,7 +69,7 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
  
        RectangularShadow {
          x: panel.x
-@@ -155,7 +162,7 @@
+@@ -155,7 +180,7 @@
  
        anchors.fill: parent
        visible: false
@@ -51,7 +78,7 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
  
        Rectangle {
          x: panel.x
-@@ -168,6 +175,7 @@
+@@ -168,6 +193,7 @@
  
      // Shadow outside panel
      MultiEffect {
@@ -59,7 +86,7 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
        anchors.fill: parent
        source: shadow
        maskEnabled: true
-@@ -180,11 +188,12 @@
+@@ -180,11 +206,12 @@
  
        anchors.fill: parent
        anchors.margins: control.shadowMargin
@@ -75,3 +102,234 @@ diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
      }
    }
  
+diff --git a/src/style/window_effects/window_effects.h b/src/style/window_effects/window_effects.h
+--- a/src/style/window_effects/window_effects.h
++++ b/src/style/window_effects/window_effects.h
+@@ -22,6 +22,7 @@
+ 
+ #include <QObject>
+ #include <QRectF>
++#include <QSet>
+ #include <QWindow>
+ 
+ namespace gxde {
+@@ -129,6 +130,14 @@
+    * @param y Offset down, in logical pixels.
+    */
+   Q_INVOKABLE void setPopupOffset(QWindow* window, int x, int y);  // NOLINT
++
++ signals:
++  void blurSurfaceChanged(QWindow* window, bool available);
++
++ private:
++  void watchSurface(QWindow* window);
++  bool eventFilter(QObject* object, QEvent* event) override;
++  QSet<QWindow*> watched_;
+ };
+ 
+ }  // namespace gxde
+diff --git a/src/style/window_effects/window_effects.cc b/src/style/window_effects/window_effects.cc
+--- a/src/style/window_effects/window_effects.cc
++++ b/src/style/window_effects/window_effects.cc
+@@ -20,5 +20,6 @@
+ #include <QGuiApplication>
+ #include <QMargins>
++#include <QPlatformSurfaceEvent>
+ #include <QRect>
+ #include <QtGui/qpa/qplatformwindow_p.h>
+ #include <QPoint>
+@@ -35,6 +36,42 @@
+ 
++// A wl_surface may be replaced without replacing the QWindow or changing
++// its size. Invalidate the old result immediately and retry only on creation.
++void WindowEffects::watchSurface(QWindow* window) {
++#if QT_CONFIG(wayland)
++  using Native = QNativeInterface::Private::QWaylandWindow;
++  if (auto* native = window->nativeInterface<Native>()) {
++    connect(native, &Native::surfaceDestroyed, this,
++            [this, window] { emit blurSurfaceChanged(window, false); });
++    connect(native, &Native::surfaceCreated, this,
++            [this, window] { emit blurSurfaceChanged(window, true); });
++  }
++#else
++  Q_UNUSED(window)
++#endif
++}
++
++bool WindowEffects::eventFilter(QObject* object, QEvent* event) {
++  if (event->type() == QEvent::PlatformSurface) {
++    auto* window = static_cast<QWindow*>(object);
++    const bool created = static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType()
++                         == QPlatformSurfaceEvent::SurfaceCreated;
++    if (created)
++      watchSurface(window);
++    emit blurSurfaceChanged(window, created);
++  }
++  return false;
++}
++
+ bool WindowEffects::setBlurBehind(QWindow* window,  // NOLINT
+                                   const QRectF& area, int radius) {
++  if (window && QGuiApplication::platformName().startsWith(QLatin1String("wayland"))
++      && !watched_.contains(window)) {
++    watched_.insert(window);
++    window->installEventFilter(this);
++    connect(window, &QObject::destroyed, this, [this, window] { watched_.remove(window); });
++    if (window->handle())
++      watchSurface(window);
++  }
+   return bernese::window_effects::SetBlurBehind(
+       window, {area.toAlignedRect()}, radius);
+ }
+diff --git a/src/style/qml/gxde/GXMainWindow.qml b/src/style/qml/gxde/GXMainWindow.qml
+--- a/src/style/qml/gxde/GXMainWindow.qml
++++ b/src/style/qml/gxde/GXMainWindow.qml
+@@ -68,7 +68,7 @@
+   readonly property bool decorated: priv.decorated
+   // True when the compositor draws the frame, see above.
+   readonly property bool compositorFrame: priv.compositorFrame
+-  readonly property bool blurActive: enableBlurWindow && priv.blurSupported
++  readonly property bool blurActive: visible && enableBlurWindow && priv.blurSent
+   readonly property int frameMarginLeft: priv.marginLeft
+   readonly property int frameMarginTop: priv.marginTop
+   readonly property int frameMarginRight: priv.marginRight
+@@ -98,15 +98,11 @@
+   function updatePlatformWindow() {
+-    if (!visible)
+-      return
+-    if (WindowEffects.setNoTitleBar(window, true))
++    if (visible && WindowEffects.setNoTitleBar(window, true))
+       priv.compositorFrame = true
+-    if (blurActive) {
+-      WindowEffects.setBlurBehind(window, frameRect, priv.radius)
+-      priv.blurSent = true
+-    } else if (priv.blurSent) {
++    const sent = visible && enableBlurWindow && WindowEffects.isBlurSupported()
++                 && WindowEffects.setBlurBehind(window, frameRect, priv.radius)
++    if (!sent && priv.blurSent)
+       WindowEffects.clearBlurBehind(window)
+-      priv.blurSent = false
+-    }
++    priv.blurSent = sent
+   }
+ 
+   flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+@@ -118,20 +114,29 @@
+   onVisibilityChanged: Qt.callLater(updatePlatformWindow)
+   onWidthChanged: Qt.callLater(updatePlatformWindow)
+   onHeightChanged: Qt.callLater(updatePlatformWindow)
+-  onBlurActiveChanged: Qt.callLater(updatePlatformWindow)
++  onEnableBlurWindowChanged: Qt.callLater(updatePlatformWindow)
++  onWindowRadiusChanged: Qt.callLater(updatePlatformWindow)
+   Component.onCompleted: {
+     updateHitTest()
+     Qt.callLater(updatePlatformWindow)
+   }
+ 
+   contentData: [
++    Connections {
++      target: WindowEffects
++      function onBlurSurfaceChanged(changed, available) {
++        if (changed !== window) return
++        if (!available) priv.blurSent = false
++        else if (window.enableBlurWindow) Qt.callLater(window.updatePlatformWindow)
++      }
++    },
++
+     QtObject {
+       id: priv
+ 
+       property bool blurSent: false
+       property var hitTestItems: []
+       property bool compositorFrame: false
+-      readonly property bool blurSupported: WindowEffects.isBlurSupported()
+       readonly property bool compositing: WindowEffects.hasCompositing()
+ 
+       readonly property bool decorated: compositing && !compositorFrame
+@@ -267,8 +273,10 @@
+       height: Math.max(0, window.height - priv.marginTop - priv.marginBottom)
+ 
+-      // Clip the content to the rounded corners.
+-      layer.enabled: priv.radius > 0
++      // A software scene graph cannot render the MultiEffect mask. Keep
++      // the fill and controls visible even on a composited Wayland output.
++      clip: priv.radius > 0 && GraphicsInfo.api === GraphicsInfo.Software
++      layer.enabled: priv.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+       layer.effect: MultiEffect {
+         maskEnabled: true
+         maskSource: frameMask
+         maskThresholdMin: 0.5
+diff --git a/src/style/qml/gxde/GXAbstractDialog.qml b/src/style/qml/gxde/GXAbstractDialog.qml
+--- a/src/style/qml/gxde/GXAbstractDialog.qml
++++ b/src/style/qml/gxde/GXAbstractDialog.qml
+@@ -60,7 +60,7 @@
+   property bool movable: true
+   property bool closeOnEscape: true
+ 
+-  readonly property bool blurActive: enableBlurWindow && dialogPriv.blurSupported
++  readonly property bool blurActive: visible && enableBlurWindow && dialogPriv.blurSent
+   readonly property bool compositorFrame: dialogPriv.compositorFrame
+   // The radius of the corners of the frame, which are square without a
+   // compositor.
+@@ -86,20 +86,18 @@
+   function updatePlatformWindow() {
+-    if (!visible)
+-      return
+-    if (WindowEffects.setNoTitleBar(control, true))
+-      dialogPriv.compositorFrame = true
+-    WindowEffects.setWindowMargins(control, dialogPriv.marginLeft, dialogPriv.marginTop,
+-                                   dialogPriv.marginRight, dialogPriv.marginBottom)
+-    if (dialogPriv.compositorFrame)
+-      WindowEffects.setWindowRadius(control, control.windowRadius)
+-    if (blurActive) {
+-      WindowEffects.setBlurBehind(control, Qt.rect(frame.x, frame.y, frame.width, frame.height),
+-                                  control.windowRadius)
+-      dialogPriv.blurSent = true
+-    } else if (dialogPriv.blurSent) {
++    if (visible) {
++      if (WindowEffects.setNoTitleBar(control, true))
++        dialogPriv.compositorFrame = true
++      WindowEffects.setWindowMargins(control, dialogPriv.marginLeft, dialogPriv.marginTop,
++                                     dialogPriv.marginRight, dialogPriv.marginBottom)
++      if (dialogPriv.compositorFrame)
++        WindowEffects.setWindowRadius(control, control.windowRadius)
++    }
++    const sent = visible && enableBlurWindow && WindowEffects.isBlurSupported()
++                 && WindowEffects.setBlurBehind(control,
++                     Qt.rect(frame.x, frame.y, frame.width, frame.height), control.windowRadius)
++    if (!sent && dialogPriv.blurSent)
+       WindowEffects.clearBlurBehind(control)
+-      dialogPriv.blurSent = false
+-    }
++    dialogPriv.blurSent = sent
+   }
+ 
+   flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+@@ -121,16 +119,25 @@
+   }
+   onWidthChanged: Qt.callLater(updatePlatformWindow)
+   onHeightChanged: Qt.callLater(updatePlatformWindow)
+-  onBlurActiveChanged: Qt.callLater(updatePlatformWindow)
++  onEnableBlurWindowChanged: Qt.callLater(updatePlatformWindow)
++  onWindowRadiusChanged: Qt.callLater(updatePlatformWindow)
+ 
+   // Set out, as the children of the dialog go in the frame.
+   data: [
++    Connections {
++      target: WindowEffects
++      function onBlurSurfaceChanged(changed, available) {
++        if (changed !== control) return
++        if (!available) dialogPriv.blurSent = false
++        else if (control.enableBlurWindow) Qt.callLater(control.updatePlatformWindow)
++      }
++    },
++
+     QtObject {
+       id: dialogPriv
+ 
+       property bool compositorFrame: false
+       property bool blurSent: false
+-      readonly property bool blurSupported: WindowEffects.isBlurSupported()
+       // Without a compositor, the room for the shadow would show black.
+       readonly property bool decorated: WindowEffects.hasCompositing()
+       readonly property int radius: decorated ? control.windowRadius : 0
