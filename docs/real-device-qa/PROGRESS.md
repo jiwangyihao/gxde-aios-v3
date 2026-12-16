@@ -239,9 +239,11 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 此前在 [R28](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) 上已核对勾选、反选、清空、结果选文与全文，以及普通文件、链接原文和包装地址。清空选区或无法解码时，原剪贴板内容保持不变。
 
-**[从菜单退出时先关闭传送门，再关闭聊天窗](https://github.com/jiwangyihao/gxde-aios-v3/commit/e10c16d7fa5f2e940aa53a3a6e974bc8a4107e1e)。** 在 GXDE OS 上用 Qt 6.8.2 复验时，两次只勾选 `demo.txt` 并展开[内容工厂](images/visual-005-actions.png)，另一次完成以上五项复制。三次从同一数据目录打开聊天，转发进程都返回 0，原进程同时显示传送门和聊天窗，草稿可见。点击菜单中的“退出”后，三次主进程均自然返回 0。
+**[主线 `71b9b51f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/71b9b51f6dbee8e792268cb91080c15e7007850c) 在 GXDE OS 上复验通过。** 这一版保留原有的聊天转发逻辑，退出时[先关传送门，再关聊天窗](https://github.com/jiwangyihao/gxde-aios-v3/commit/e10c16d7fa5f2e940aa53a3a6e974bc8a4107e1e)。用 Qt 6.8.2 分两场验证：一场只勾选 `demo.txt` 并展开[内容工厂](images/visual-005-actions.png)，不复制；另一场完成上述五项复制，移走源图后仍读到相同的 92 字节 PNG。
 
-另一次完成复制后，聊天窗在点击“退出”前失去焦点，测试驱动终止了主进程（`-15`）。这次不计入菜单退出结果。实机使用 `baa694f4`，主线只合入了关窗改动，保留原有转发逻辑。
+两场都从同一数据目录打开聊天。转发进程返回 0，原进程中可见聊天草稿，传送门和聊天窗均保持显示。点击菜单中的“退出”后，两次主进程均自然返回 0。
+
+此前候选版 `baa694f4` 有三次正常退出，另一次在点击“退出”前失去焦点，测试驱动终止进程（`-15`）。候选版结果与主线两场分开记录。
 
 ## 传送门批量菜单
 
