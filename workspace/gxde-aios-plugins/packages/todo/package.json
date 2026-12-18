@@ -22,6 +22,15 @@
       "patch": "./cordis.patch.yml"
     }
   },
+  "dshGo": {
+    "v": 1,
+    "title": "待办事项",
+    "contributes": {
+      "panels": [
+        { "id": "todo-overview", "title": "待办管理", "placement": ["features", "plugin"] }
+      ]
+    }
+  },
   "dependencies": { "@gxde-aios/plugin-kit": "workspace:*", "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1" },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.x",

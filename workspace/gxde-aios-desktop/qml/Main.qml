@@ -32,6 +32,8 @@ Native.GXMainWindow {
     required property var appHost
     required property var appWindowLifetime
     property TodoWindow todo: null
+    property Window extensionPanelOwner: root
+    onActiveChanged: if (active && !root.appExtensions.panelVisible) extensionPanelOwner = root
     readonly property bool canRestartSelectedCore: appChatHosts.currentTransport === appTransport && appOwnedEngine.canRestart
     readonly property rect workArea: appPlatform.chatWorkArea
     width: 1180; height: 780
@@ -365,7 +367,7 @@ Native.GXMainWindow {
         onTodoRequested: root.activate("todo")
         KitPanel {
             host: hostPage.extensions; selectedSessionId: hostPage.engine.selectedSessionId
-            transientParent: settings.visible ? settings : root
+            transientParent: hostPage.hostIndex === 0 ? root.extensionPanelOwner : (settings.visible ? settings : root)
         }
         Connections {
             target: hostPage.notices
@@ -452,6 +454,10 @@ Native.GXMainWindow {
         selectedPage: hostViews.selectedPage
         composerSettings: hostViews.selectedPage?.composer.settingsControl ?? null
         portalGate: portal.autoPopup
+        onVisibleChanged: {
+            if (visible && !root.appExtensions.panelVisible) root.extensionPanelOwner = settings
+            else if (!visible && root.extensionPanelOwner === settings) root.extensionPanelOwner = root
+        }
     }
     WorkbenchDialog {
         id: safetyUnavailable
@@ -527,6 +533,8 @@ Native.GXMainWindow {
         }
         onOpenExternalRequested: url => { root.activate("chat"); root.confirmUrl(url) }
         onTodoRequested: root.activate("todo")
+        onActiveChanged: if (active && !root.appExtensions.panelVisible) root.extensionPanelOwner = portal
+        onVisibleChanged: if (!visible && root.extensionPanelOwner === portal) root.extensionPanelOwner = root
     }
     Component {
         id: todoComponent

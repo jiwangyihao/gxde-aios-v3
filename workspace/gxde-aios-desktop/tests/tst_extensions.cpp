@@ -939,6 +939,65 @@ private slots:
         host.openWebExtensionAddress("");
         QCOMPARE(external.count(), 1); // Invalid edits must not open an older saved address.
     }
+    void fourRemainingSlotsInvokeAndRejectInvalidStates()
+    {
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        // Inject full 6-slot catalog including settings (features+plugin dedup) and floating-panel (chat.panel).
+        QVERIFY(host.ingestContributions(catalog()));
+        host.setPluginEnabled("@owned/test", true);
+
+        // 1. Topbar (session.actions): unavailable without session, rejected on empty session, invokes with session.
+        const auto topbarEmpty = host.entriesForSlot("topbar", {});
+        QCOMPARE(topbarEmpty.size(), 1);
+        QVERIFY(!topbarEmpty.first().toMap().value("available").toBool());
+        host.activateContribution("@owned/test", "session.actions", "session", {});
+        QCOMPARE(peer.invocations.size(), 0);
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.activateContribution("@owned/test", "session.actions", "session", "session-top");
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(peer.invocations.last().value("surface").toString(), "session.actions");
+        QCOMPARE(peer.invocations.last().value("scope").toObject().value("sessionId").toString(), "session-top");
+
+        // 2. Composer (composer.actions static insert + composer.strip panel open).
+        const auto composerEntries = host.entriesForSlot("composer", "session-comp");
+        QCOMPARE(composerEntries.size(), 3);
+        host.activateContribution("@owned/test", "composer.actions", "insert", "session-comp");
+        QCOMPARE(inserts.count(), 2);
+        QCOMPARE(inserts.last()[0].toString(), "session-comp");
+        QCOMPARE(inserts.last()[1].toString(), "Draft only");
+        host.activateContribution("@owned/test", "composer.strip", "status", "session-comp");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panelVisible() && host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        QCOMPARE(host.panel().value("id").toString(), "detail");
+        host.closePanel();
+
+        // 3. Settings (features + plugin deduplicated to one entry) and Floating panel (chat.panel).
+        const auto settingsEntries = host.entriesForSlot("settings", {});
+        QCOMPARE(settingsEntries.size(), 1);
+        QVERIFY(settingsEntries.first().toMap().value("available").toBool());
+        const auto floatingEntries = host.entriesForSlot("floating-panel", {});
+        QCOMPARE(floatingEntries.size(), 1);
+        QVERIFY(floatingEntries.first().toMap().value("available").toBool());
+        host.activateContribution("@owned/test", "panels", "detail", {});
+        QTRY_VERIFY_WITH_TIMEOUT(host.panelVisible() && host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto floatingToken = host.panel().value("viewToken").toString();
+        QVERIFY(!floatingToken.isEmpty());
+
+        // Disabling plugin withdraws all 4 slots immediately and retires active panel token.
+        host.setPluginEnabled("@owned/test", false);
+        QVERIFY(!host.panelVisible());
+        for (const auto &slot : {"topbar", "composer", "settings", "floating-panel"})
+            QVERIFY(host.entriesForSlot(slot, "session-top").isEmpty());
+        const int before = peer.invocations.size();
+        host.invokePanel(floatingToken, "pick", {{"token", "chosen"}});
+        host.activateContribution("@owned/test", "session.actions", "session", "session-top");
+        QCOMPARE(peer.invocations.size(), before);
+    }
 };
 
 QTEST_GUILESS_MAIN(ExtensionsTest)
