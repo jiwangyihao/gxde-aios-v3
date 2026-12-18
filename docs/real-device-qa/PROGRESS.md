@@ -2,9 +2,9 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 182 张截图（GXDE OS 130 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · [r2 左下更多菜单](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态)。
+**当前图库收录 196 张截图（GXDE OS 129 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选)。
 
-Linux `0.1.0-r2`（`c6029449`）的更多菜单和浅色账号列表现有原尺寸实拍。前者只展示左下位置与五项动作，后者只展示两条合成账号已读取；保存、重试、搜索授权、深色和批删等缺态不因此销项，功能通过数不变。
+Linux `0.1.0-r2`（`c6029449`）的更多菜单、Code 双收/仅首卡展开和浅色账号列表现有 GXDE OS 私有 X11 原尺寸实拍。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权；账号列表只展示两条合成账号已读取。提问已选待提交、保存、重试、搜索授权、深色和批删等缺态不因此销项，功能通过数不变。
 
 ## 跨平台完整桌面（0.1.0）
 
@@ -123,11 +123,28 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 ## 本地媒体与自动化任务
 
-传送门 [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) 在 GXDE OS 实机用合成文件完成六场操作，均未发出模型请求。桌面、宿主、驱动和启动器均正常退出。
+### 旧版实机基线
 
-- **F127 · [音视频转写](images/linux-portal-transcript.png)。** WAV 和 MP4 音轨转写为同一句话。取消、运行中停止和预览都不改暂存区，点“保存到暂存区”才新增一条文本。
-- **F128 · [去除纯色背景](images/linux-portal-background.png)。** 未装处理器时隐藏入口。确认后只移除与边缘连通的纯色区域，保留前景和封闭区域，另存透明 PNG。
-- **F129 · [提取人声](images/linux-portal-vocals.png)。** 从 16 位 PCM 立体声 WAV 中提取居中信号并另存。文件大小为 8,388,652 字节时，窗口显示实际大小和 8,388,608 字节上限，处理器返回 75，暂存区不变。
+传送门 [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) 在 GXDE OS 实机用合成文件完成六场操作，均未发出模型请求。桌面、宿主、驱动和启动器均正常退出。以下保留当时的能力与结论，不当作新同包候选的实机复验：
+
+- **F127 · 音视频转写。** WAV 和 MP4 音轨转写为同一句话。取消、运行中停止和预览都不改暂存区，点“保存到暂存区”才新增一条文本。
+- **F128 · 去除纯色背景。** 未装处理器时隐藏入口。确认后只移除与边缘连通的纯色区域，保留前景和封闭区域，另存透明 PNG。
+- **F129 · 提取居中人声。** 从 16 位 PCM 立体声 WAV 中提取居中信号并另存。文件大小为 8,388,652 字节时，窗口显示实际大小和 8,388,608 字节上限，处理器返回 75，暂存区不变。
+
+### 新同包候选：Debian 13 私有 X11
+
+[`a61c5e98`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a61c5e983db0befe0ff2449136c548859eb0110f) / `0.1.0+r129.mediajoin1` 仅在 Debian 13 私有 X11 以普通用户实际安装复验，**不是公开 r2，也不是 GXDE OS 实机通过**。桌面包 SHA-256 为 `93fb07e7719ea2e3538c6c395783d4e02f545d88245ef9e99a4faf825414e675`；六场均运行安装态同一 ELF，摘要为 `6d0d3a4f497930c2fc523462a4279b6370ecbd2a0b836d6cd9729128da9c766c`。功能实机 144/144、历史视觉对照 4/4 和公开下载入口均不变。
+
+- **F128 · [离线模型去背景](images/mediajoin-background-menu.png)。** 菜单与确认已改为识别主体，不沿用旧版纯色/边缘连通结论。[逐文件确认](images/mediajoin-background-confirm.png)后[另存透明 PNG，原图和 note 仍在](images/mediajoin-background-result.png)。[缺图像模型时只隐藏入口](images/mediajoin-background-missing.png)，预览、复制等仍可见，不能把它称为缺模型报错弹窗。原输出有边缘残留和小碎片，不声称精细光学抠图。
+- **F129 · [离线 Demucs 人声分离](images/mediajoin-vocals-confirm.png)。** 确认框说明单/双声道 WAV、最长 120 秒及残留或失真风险；[另存人声 WAV 并保留原混音](images/mediajoin-vocals-result.png)。[8,388,652 字节超过 8,388,608 字节上限](images/mediajoin-vocals-byte-limit.png)时入口隐藏，处理器返回 75、暂存区不变。不把该图当作时长上限、音频属性读取完成或主观听音评分。
+- **F127 · [同包音视频转写](images/mediajoin-transcript-preview.png)。** WAV 菜单与人声入口并存，MP4 只提供转写。两种输入均逐文件确认并识别同一句合成语音，保存前预览不改暂存区，保存后新增文本且保留原件；两张预览 SHA 相同，共用一个公开 PNG。
+
+实装记录中 image、vocals、audio、video、image-missing 和 budget 六场通过；四种正向场景均完成确认后取消再处理，音频另验运行中取消。六场模型请求为 0，驱动、桌面、宿主和启动器均退出 0。私有容器监督哨兵在验收和产品退出后另行停止，退出 137，不计为产品退出失败。
+
+图库逐张目审 16 次媒体窗口取景，入库 15 张未经改像素的安全原窗；旧三图从当前展示和图片目录撤下，历史版本仍可回溯。**仅隔离安装态通过、未新增实机通过**。人声模型缺失/损坏/不兼容、去背景推理依赖不可用/未识别主体、WAV 格式错误及其他大小/时长/像素限制仍缺同态 UI 图；CLI 检查不补齐这些缺态。[完整菜单、确认、结果和逐图 SHA](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选)。
+
+### 自动化任务
+
 - **F138 · [删除任务](images/linux-schedule-delete.png)。** GXDE OS 实机在普通宿主上加载 [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) 的调度、工具和网页增量。暂停、删除或到期时，排队的三条消息均未发给模型，在途的三条请求只中止对应轮次。[普通对话和相邻任务的两条回复仍在](images/current-schedule-retained.png)，会话没有被整体取消。
 
 ## 工作区、回调与代理任务

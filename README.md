@@ -109,13 +109,13 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 
 ## 本地媒体与自动化任务
 
-传送门在 GXDE OS 实机上逐个确认文件，结果保留在本机。[查看处理上限和任务中止范围](docs/real-device-qa/PROGRESS.md#本地媒体与自动化任务)。
+以下为 `a61c5e98` 同包候选 `0.1.0+r129.mediajoin1` 在 Debian 13 独立私有 X11 安装态的原窗，不是 GXDE OS 实机或公开 r2 的新能力。
 
-| 逐文件确认去除纯色背景 | 预览音视频转写结果 |
+| 离线模型去背景：逐文件确认 | Demucs 人声分离：逐文件确认 |
 | --- | --- |
-| ![处理前确认原图](docs/real-device-qa/images/linux-portal-background.png) | ![预览转写文本](docs/real-device-qa/images/linux-portal-transcript.png) |
+| ![离线主体模型处理前确认](docs/real-device-qa/images/mediajoin-background-confirm.png) | ![Demucs 分离前确认](docs/real-device-qa/images/mediajoin-vocals-confirm.png) |
 
-从立体声录音中[提取居中人声](docs/real-device-qa/images/linux-portal-vocals.png)会另存 WAV，保留原件。
+候选通过离线模型识别主体去背景，并用 Demucs 分离单/双声道 WAV 人声；[音视频转写预览](docs/real-device-qa/images/mediajoin-transcript-preview.png)与[菜单、结果、缺模型和超限范围](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#离线媒体新同包候选)另列。公开 r2 仍是纯色背景移除与立体声居中提取，不因这组候选图扩大能力。
 
 [确认删除任务](docs/real-device-qa/images/linux-schedule-delete.png)会停止该任务的排队和在途执行，已完成的操作不会撤销。[普通消息和相邻任务的回复仍在](docs/real-device-qa/images/current-schedule-retained.png)。
 

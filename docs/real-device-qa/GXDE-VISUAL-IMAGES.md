@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **182 张**截图（GXDE OS 130 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **196 张**截图（GXDE OS 129 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -11,6 +11,11 @@
 | ACP 提问：两项未选、提交禁用 | r2 侧栏「更多」：五项动作贴左下开关上方 |
 | --- | --- |
 | [![ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png)](images/current-chat-question-unselected.png) | [![r2 侧栏「更多」：五项动作贴左下开关上方](images/current-menu-sidebar-more-left-r2.png)](images/current-menu-sidebar-more-left-r2.png) |
+
+| r2 Code：两个子任务均收起 | r2 Code：仅首卡展开，内部状态未知 |
+| --- | --- |
+| [![r2 Code：两个子任务均收起](images/current-chat-code-both-collapsed-r2.png)](images/current-chat-code-both-collapsed-r2.png) | [![r2 Code：仅首卡展开，内部状态未知](images/current-chat-code-only-first-open-r2.png)](images/current-chat-code-only-first-open-r2.png) |
+
 
 | A 的回复晚到，B 仍保留自己的草稿 | 切回 A，原草稿与回复都在 |
 | --- | --- |
@@ -26,6 +31,8 @@
 | [深色首页，未启用背景](images/current-home-dark-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `12c474a9082ff358996f4610efd0516d22578dd9e04b011493e55bfb16a78023` |
 | [普通聊天：浅色、无壁纸、思考收起](images/current-chat-collapsed.png) | `34881735` | 900×620 | `7ff9af86790820f3554b1a3d0b8a0eb6705edeac2e097738e6bd62b6b1350bcc` |
 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
+| [r2 Code：两个子任务均收起](images/current-chat-code-both-collapsed-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `0e9b731cc2f3e12c449568069edd85179cb1296ada7587d5c4e3b3a8fb84fe00` |
+| [r2 Code：仅首卡展开，内部状态未知](images/current-chat-code-only-first-open-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `d1c4be52893ffc31a219fb4b1c844af2f995b730c0ae3948d0e801dd4580a763` |
 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
 | [A 的回复晚到，B 仍保留自己的草稿](images/current-chat-reconnect-bravo.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `3811aa14fa7f96a4a257ae8cf7b32ed83acf41a61526509e288905a0d1209cec` |
 | [切回 A，原草稿与回复都在](images/current-chat-reconnect-alpha.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `cb8cf3a152b47e49c3392f46e2edb36b0a2692aa0306b02a13a46ae0bf89ebbc` |
@@ -39,11 +46,11 @@
 
 普通聊天仅放行了上表的**浅色、无壁纸、思考收起**原图。与原版相比，两图滚动位置不同，表格宽度分别为 v3 的 527 像素和原版约 588 像素。无壁纸展开、摄影壁纸展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的“更多”展开态仍待实拍。批量删除的选择、确认和结果也不由这张图佐证。
 
-Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图，批量删除的选择、确认和结果仍缺新图。
+Code 双开仍为 `81409ecf` 的历史帧；r2 新增双收与仅首卡展开原窗，两卡头均为进行中。仅首卡展开图的内部事件显示“状态未知”，不能写成子任务结算、业务完成或真实授权；合成回环不是用户操作的预授权。提问卡仍只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切；已选待提交只有 `ee6aa931` 旧图，批量删除的选择、确认和结果仍缺新图。
 
 r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项动作及窗口边界完整；首项蓝色是键盘候选高亮，未触发动作。[旧 `81409ecf` 原图](https://github.com/jiwangyihao/gxde-aios-v3/blob/c4e0d1c5f508254a8d9729a863fb26f3b99971b2/docs/real-device-qa/images/current-menu-sidebar-more-right-81409.png)的主窗右下位置已不作为当前展示。不沿用 `54534a36` 或音频弹窗的接缝结论；本帧为 RGB，不作为原始 alpha、品红衬底或深色材质的证明。原版没有同名侧栏菜单，只参考其浅色标题菜单样式，不宣称同态像素一致。
 
-本张与下方模型账号浅色列表均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)，源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。采集环境为 GXDE OS 25.5 / Qt 6.8.2 的独立私有 X11 窗口，仅含合成资料，不是日用桌面取景。更多图保留完整私有显示区及黑色窗外背景，账号图保留完整设置窗；两张均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。
+更多菜单、Code 双收/仅首卡展开及下方模型账号浅色列表均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)，源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。采集环境为 GXDE OS 25.5 / Qt 6.8.2 的独立私有 X11 窗口，仅含合成资料，不是日用桌面取景。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，账号图保留完整设置窗；四张均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
 
 ## 聊天配色与背景
 
@@ -354,11 +361,82 @@ Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 De
 
 [查看焦点、空白区松手和 Ctrl+W 退出结果](PROGRESS.md#窗口网格降级与切换)。
 
-| 逐文件确认去除纯色背景 | 预览本地转写文本 | 确认提取居中人声 |
-| --- | --- | --- |
-| [![逐文件确认去除纯色背景](images/linux-portal-background.png)](images/linux-portal-background.png) | [![预览本地转写文本](images/linux-portal-transcript.png)](images/linux-portal-transcript.png) | [![确认提取居中人声](images/linux-portal-vocals.png)](images/linux-portal-vocals.png) |
+### 离线媒体新同包候选
 
-[实机六场：缺少组件、取消、保存和文件超限](PROGRESS.md#本地媒体与自动化任务)。
+以下 **15 张原窗**来自 Debian 13 的独立私有 X11 会话，以普通用户实际安装并运行桌面包；不是 GXDE OS 实机验收、日用桌面取景或 Qt 离屏图。WAV 与 MP4 转写预览逐字节相同，16 次窗口取景共用 15 个公开 PNG。
+
+受测源码为 [`a61c5e98`][mediajoin-source]，同包候选版本 `0.1.0+r129.mediajoin1`；桌面包 SHA-256 为 `93fb07e7719ea2e3538c6c395783d4e02f545d88245ef9e99a4faf825414e675`，六场均运行同一安装态程序（ELF SHA-256 `6d0d3a4f497930c2fc523462a4279b6370ecbd2a0b836d6cd9729128da9c766c`）。**此候选不是公开 Linux `0.1.0-r2`（`c6029449`）**；r2 的纯色背景移除、居中人声提取和下载入口不随本组图库更新而改变。
+
+每张均逐张目审后直接复制窗口原件，未另行裁剪、缩放、遮盖、拼接或修图。只含自有应用和生成的熊形图片、语音、混音及合成文本；`Private control.` 是测具写入的固定夹具，不是私人文字。屏幕取景不作为原始 alpha、毛玻璃或精细抠图的证明。
+
+#### 去背景
+
+| 去背景：单选原图，菜单可用 | 去背景：逐文件确认 |
+| --- | --- |
+| [![去背景：单选原图，菜单可用](images/mediajoin-background-menu.png)](images/mediajoin-background-menu.png) | [![去背景：逐文件确认](images/mediajoin-background-confirm.png)](images/mediajoin-background-confirm.png) |
+
+| 去背景：透明 PNG 已另存 | 去背景：缺模型，入口隐藏 |
+| --- | --- |
+| [![去背景：透明 PNG 已另存](images/mediajoin-background-result.png)](images/mediajoin-background-result.png) | [![去背景：缺模型，入口隐藏](images/mediajoin-background-missing.png)](images/mediajoin-background-missing.png) |
+
+新菜单与确认框均为“去除背景”，说明使用本机离线模型识别主体，不再是旧版“仅移除边缘相连纯色”。结果窗保留原图、另增透明 PNG；原输出仍有少量彩色边缘残留和小碎片，不称为精细光学抠图。缺模型图只证明入口隐藏、预览和复制等仍在，画面中没有缺模型报错文案。
+
+#### 人声分离与字节超限
+
+| 人声分离：WAV 菜单 | 人声分离：Demucs 逐文件确认 |
+| --- | --- |
+| [![人声分离：WAV 菜单](images/mediajoin-vocals-menu.png)](images/mediajoin-vocals-menu.png) | [![人声分离：Demucs 逐文件确认](images/mediajoin-vocals-confirm.png)](images/mediajoin-vocals-confirm.png) |
+
+| 人声分离：WAV 已另存 | 人声分离：字节超限 |
+| --- | --- |
+| [![人声分离：WAV 已另存](images/mediajoin-vocals-result.png)](images/mediajoin-vocals-result.png) | [![人声分离：字节超限](images/mediajoin-vocals-byte-limit.png)](images/mediajoin-vocals-byte-limit.png) |
+
+确认框明确列出离线 Demucs、单声道或立体声 WAV、最长 120 秒及残留或失真风险；结果窗另存 `music-mix-vocals.wav` 并保留原混音。结果文件在画面中仍标为尚待服务读取验证，不据此宣称已完成音频属性读取或主观听音。超限帧只覆盖 **8,388,652 > 8,388,608 字节**：不显示“提取人声”，其他动作保留，不等于已拍到时长超限。
+
+#### 同包音视频转写
+
+| 音频：转写与人声入口并存 | 视频：仅提供本地转写 |
+| --- | --- |
+| [![音频：转写与人声入口并存](images/mediajoin-audio-menu.png)](images/mediajoin-audio-menu.png) | [![视频：仅提供本地转写](images/mediajoin-video-menu.png)](images/mediajoin-video-menu.png) |
+
+| 音频：逐文件转写确认 | 视频：逐文件转写确认 |
+| --- | --- |
+| [![音频：逐文件转写确认](images/mediajoin-audio-confirm.png)](images/mediajoin-audio-confirm.png) | [![视频：逐文件转写确认](images/mediajoin-video-confirm.png)](images/mediajoin-video-confirm.png) |
+
+| 音频：转写文本已保存 | 视频：转写文本已保存 |
+| --- | --- |
+| [![音频：转写文本已保存](images/mediajoin-audio-result.png)](images/mediajoin-audio-result.png) | [![视频：转写文本已保存](images/mediajoin-video-result.png)](images/mediajoin-video-result.png) |
+
+[![音视频：本地转写预览](images/mediajoin-transcript-preview.png)](images/mediajoin-transcript-preview.png)
+
+音频菜单同时提供转写与人声分离，视频菜单只提供转写。两种输入均先逐文件确认，再预览合成句；点击“保存到暂存区”后新增文本，原文件仍在。音视频共用上面的同像素预览原件，不重复计图。菜单帧原有的“收起操作”悬浮提示保留，未遮住被核对的媒体动作；列表中的长结果文字有省略，全文以预览窗为准。
+
+#### 原尺寸、版本与摘要
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [去背景：单选原图，菜单可用](images/mediajoin-background-menu.png) | [`a61c5e98`][mediajoin-source] | 420×570 | `bb4ffeb2cd0e1ee0c695a71190d5565a1c79fc921cf969d628e17bded8c3e218` |
+| [去背景：逐文件确认](images/mediajoin-background-confirm.png) | [`a61c5e98`][mediajoin-source] | 404×183 | `a580d94e1ace6f8eec7cd2133005a9a6d427b04321a38e52992898405bc9ae2a` |
+| [去背景：透明 PNG 已另存](images/mediajoin-background-result.png) | [`a61c5e98`][mediajoin-source] | 420×687 | `64f07867d10c214e5c5719daae8426ec8edf636594f87eb712439f68e35822ae` |
+| [去背景：缺模型，入口隐藏](images/mediajoin-background-missing.png) | [`a61c5e98`][mediajoin-source] | 420×582 | `32053d5cde4b82ac5c8695ece3d523b2f66029ad8f68ab67a4364f1257da3f21` |
+| [人声分离：WAV 菜单](images/mediajoin-vocals-menu.png) | [`a61c5e98`][mediajoin-source] | 420×508 | `4764666ca39f20c70c641b2e42367a468e0dbb1c250f3ed00d95454bfcfae59d` |
+| [人声分离：Demucs 逐文件确认](images/mediajoin-vocals-confirm.png) | [`a61c5e98`][mediajoin-source] | 404×183 | `8fefcda70128e51192e3192edd96a023bde4c60f35c1412361fed1038a8160e8` |
+| [人声分离：WAV 已另存](images/mediajoin-vocals-result.png) | [`a61c5e98`][mediajoin-source] | 420×637 | `435c6ac1965d5fd0b08f8f4ba619c472d730771a35b97fd4f110322e3fbcc1a1` |
+| [人声分离：字节超限](images/mediajoin-vocals-byte-limit.png) | [`a61c5e98`][mediajoin-source] | 420×550 | `9c761fab5bbee28fbb7ca391c06b5cca7be44963d9c90536a95317ca7c49d0b1` |
+| [音频：转写与人声入口并存](images/mediajoin-audio-menu.png) | [`a61c5e98`][mediajoin-source] | 420×508 | `2b0b6fb6fada8f7f941972de3527f9a14627964c3b8acabe2ae356aef4fee1ae` |
+| [音频：逐文件转写确认](images/mediajoin-audio-confirm.png) | [`a61c5e98`][mediajoin-source] | 404×165 | `aae9315794fa6f5147149a666df38e8594f288e1ca5df54cd8da8f3577554479` |
+| [音视频：本地转写预览](images/mediajoin-transcript-preview.png) | [`a61c5e98`][mediajoin-source] | 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
+| [音频：转写文本已保存](images/mediajoin-audio-result.png) | [`a61c5e98`][mediajoin-source] | 420×637 | `61b0eccedc6c464613ee08f23ca568bec7250d71efed8a0d654c895bfb3015cc` |
+| [视频：仅提供本地转写](images/mediajoin-video-menu.png) | [`a61c5e98`][mediajoin-source] | 420×508 | `634e8fa13bbb6e8855aa7e3396271ebc805899865a6bfeb3689ef580b10bfbdf` |
+| [视频：逐文件转写确认](images/mediajoin-video-confirm.png) | [`a61c5e98`][mediajoin-source] | 404×165 | `abdf564b75f6c35ec1e92adbaa44354a08099556b2fa984131673e85b868d0bd` |
+| [视频：转写文本已保存](images/mediajoin-video-result.png) | [`a61c5e98`][mediajoin-source] | 420×637 | `ad286eb8a6da6e332c4f0518c0dcd38f94c8a3aee3bb5f54dc32d49b76a2f3d3` |
+
+本组只覆盖上述可见状态。**尚无新同包同态 UI 图**：人声模型缺失、损坏或不兼容的错误提示；去背景推理时模型或依赖不可用、未识别主体的提示；WAV 格式错误；去背景大小/尺寸/像素和人声时长超限。消费者退出码和数值质量检查不替代这些缺图。确认取消、音频运行中取消和零自动发题依据实装记录，静态帧本身不证明动作完成。[安装态六场与旧版实机范围](PROGRESS.md#本地媒体与自动化任务)。
+
+[mediajoin-source]: https://github.com/jiwangyihao/gxde-aios-v3/commit/a61c5e983db0befe0ff2449136c548859eb0110f
+
+### 传送门其他状态
+
 
 | 键盘上移：固定的 Bravo 到首位 | 继续重排并重开：Bravo 在末位，仍保持固定 |
 | --- | --- |
@@ -392,9 +470,6 @@ Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 De
 | --- | --- | --- | --- |
 | [原生跃迁：选中接收窗口](images/current-portal-native-selection.png) | [`c67b5897`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c67b5897484d4a6d63983796bd9aa89520d2e9b6) | 1280×720 | `f329fbac2760a784bbca46c4d4ba739068af2191a447dae17f74ff3f6f9258e9` |
 | [语音输入：本地转写后尚未发送](images/current-voice-transcribed-draft.png) | [`79e1739f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/79e1739fa76f908ca48a03e510a4378ea7113ba8) | 1440×960 | `1845850255fa7b15def3118343d60d9076746fecda49f84cdb448510730689cc` |
-| [逐文件确认去除纯色背景](images/linux-portal-background.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `9917aad6d171a95874b6a16c4e34c04270952e90b062c62242ec357492512be5` |
-| [预览本地转写文本](images/linux-portal-transcript.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
-| [确认提取居中人声](images/linux-portal-vocals.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `494e68d78916c2bac7f3520e5f20b15455d2148c2a6561365a9ce11f477a98e8` |
 | [手动打开传送门：零项](images/current-portal-empty.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 420×184 | `f575f54ece57c811afb91e4dfd16b37ad514ffc2628977e91c39b1109b8a2942` |
 | [拖动中：网格列出拖源和目标](images/current-portal-kwin-grid.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 584×480 | `560e417e03aecb4d7d4e9b41f94ce002f9b65ae6d6e89318243a11ebb13babba` |
 | [按 Esc 取消：网格收起](images/current-portal-kwin-cancel.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 584×480 | `ec412246a909c1fd8165d5086be13bfc6ca4813b56fadb9b4a4f6bf3bfb2dd25` |
@@ -622,6 +697,17 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；新增的浅色账号列表不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
+
+本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 196 张。
+
+| 原文件 | 展示变更 | 新图或处置 |
+| --- | --- | --- |
+| `linux-portal-background.png` | 旧纯色背景确认退出当前展示 | [离线主体模型确认](images/mediajoin-background-confirm.png)，另列菜单、结果与缺模型；不沿用旧纯色处理结论 |
+| `linux-portal-transcript.png` | 旧实机预览退出当前展示 | [新同包音视频预览](images/mediajoin-transcript-preview.png)；像素与旧图相同，但采集来源、菜单、确认与结果单独记录 |
+| `linux-portal-vocals.png` | 旧居中人声确认退出当前展示 | [Demucs 逐文件确认](images/mediajoin-vocals-confirm.png)，另列菜单、结果与字节超限；不沿用旧立体声居中提取结论 |
+
+Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双开历史帧；本轮新增 r2 [双收](images/current-chat-code-both-collapsed-r2.png)和[仅首卡展开](images/current-chat-code-only-first-open-r2.png)，是补充不同可见状态，不把旧双开图冒充 r2 同态复验。首卡内部“状态未知”原样保留，不写成业务完成。
+
 
 <details>
 <summary>展开全部 190 个旧文件的逐张去向</summary>
