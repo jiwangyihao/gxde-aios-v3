@@ -1,6 +1,21 @@
-# 本地 Debian 包
+# Linux 桌面 Debian 包
 
-此入口复用 CMake 的 `Desktop` 安装组件，包含原生程序及 Chat、Portal、Todo 三个主要桌面入口和图标、原生 `gxde-computer-use` 和独立的计算机控制安全中心菜单入口，以及普通用户 GXDE K9 桌面任务。安装不会自动启动程序、启用保活或授予计算机控制权限。不安装宿主系统，不运行维护脚本，不下载或另造 Qt／DSH 运行时。
+项目发行包提供 Chat、Portal、Todo 三个桌面入口及图标、随包 Node/DSH 宿主、`gxde-aios-cli` 和普通用户 GXDE K9 桌面任务。计算机控制程序及安全中心由独立的 `gxde-computer-use` 包提供。安装不会自动启动程序、启用保活或授予计算机控制权限。此为项目独立发行，不是操作系统官方包。
+
+## 安装和卸载
+
+在 Debian 13 amd64 或相应 GXDE 系统上，将以下四个包及校验文件放在同一目录。GXTK7 和 Bernese 来自下文列出的固定源码，不假定系统软件源提供这些版本。其他依赖由 APT 从已配置的软件源解析。已有满足版本的依赖时可省略相应本地文件，不要降级或覆盖现有安装。
+
+```sh
+sha256sum -c SHA256SUMS
+sudo apt install --no-install-recommends \
+  ./libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb \
+  ./qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb \
+  ./gxde-computer-use_1.1.0_amd64.deb \
+  ./gxde-aios-desktop_0.1.0_amd64.deb
+```
+
+在「设置 → 引擎连接」启动 `/usr/libexec/gxde-aios/host` 下的本机引擎。应用菜单「退出」会停止本桌面启动的宿主；关闭窗口可能只隐藏到托盘。`sudo apt remove gxde-aios-desktop` 只卸载桌面及随包宿主，不会删除单独安装的控制包；`gxde-computer-use --safety` 仍可打开安全中心。确认不再需要时可另行卸载控制包。
 
 保活需要已安装的受管 DSH 运行时，以及发行版 GXDE K9 的普通用户 XDG 登录入口。在「设置 → 引擎连接」先启动本机引擎，再选择「登录后保活桌面与本机引擎」。仅管理本桌面启动的当前用户 Host，外接 Host 不受管理；停止本机引擎或退出应用会取消保活。未安装支持、登录入口被停用或使用自定义桌面数据目录时，界面说明不可用，手动启动仍可用。旧版默认允许桌面任务的设置不会自动启用新的 Host 保活，须重新明确选择。
 
@@ -8,7 +23,7 @@
 
 ## 构建
 
-在目标 Debian 系发行版的原生构建环境中，准备已有 Desktop 构建依赖、CMake、Ninja、`dpkg-dev`、`binutils`，以及该系统 Qt 的 `qtpaths6`、`qmlimportscanner`。Qt 必须为 6.10.0 或更新的 Qt 6；较旧的 stock Qt 不能满足要求。
+在目标 Debian 系发行版的原生构建环境中，准备已有 Desktop 构建依赖、CMake、Ninja、`dpkg-dev`、`binutils`，以及该系统 Qt 的 `qtpaths6`、`qmlimportscanner`。Qt 必须为 6.8.2 或更新的 Qt 6；较旧的 stock Qt 不能满足要求。
 
 使用 xcb 的 Linux 桌面构建需要 `libx11-dev` 和 `libxtst-dev`，以编译源端 XRecord 拖出回执观察器。原生运行依赖由 `dpkg-shlibdeps` 从实际 ELF 推导。
 
@@ -33,13 +48,22 @@ python3 -B packaging/linux/build_deb.py \
   --version 0.1.0+local1
 ```
 
-新构建使用 Release、`/usr` 安装前缀及最多两个编译任务，显式设置 `GXDE_BUILD_COMPUTER_USE=ON`，并把包拥有的导入根传给 `GXDE_GXTK7_QML_ROOT`、把原生 Bernese 前缀传给 `CMAKE_PREFIX_PATH`。Desktop 目标会同时构建原生控制程序，构建环境也必须具备其系统开发依赖。已有构建必须来自当前源码目录，使用相同安装布局和真实模块根，且缓存中 `GXDE_BUILD_COMPUTER_USE` 必须为 `ON`；若它已经配置受管 DSH payload，仅复用原有 CMake 安装规则。此入口不准备或下载 payload。普通 CMake 构建仍可显式关闭原生控制，但不能用于本 Linux 交付入口。
+以上默认本地验包模式使用 `GXDE_BUILD_COMPUTER_USE=ON`，内置控制程序和安全中心，不能与独立包同时安装。`--external-computer-use` 改为 `OFF` 并强制依赖 `gxde-computer-use (>= 1.1.0)`。项目发行模式自动选择独立包，要求构建机已安装它，并通过 `--dsh-runtime-dir` 指向准备好的 Linux 受管宿主目录：
 
-`--expect-system ubuntu:26.04` 可要求实际构建系统匹配该身份，不是跨发行版标签。默认维护者为明确的本地构建身份；只有获得授权才能通过 `--maintainer` 指定真实发行维护者。输出不是官方 GXDE 或发行版软件包。
+```sh
+python3 -B packaging/linux/build_deb.py --project-release \
+  --dsh-runtime-dir /path/to/prepared/host --expect-system debian:13 \
+  --build-dir /path/to/private/project-build \
+  --output /path/to/private/new-release-output --version 0.1.0
+```
+
+新构建使用 Release、`/usr` 安装前缀及全核并行编译（`os.cpu_count()`）。已有构建的源码、安装布局、系统 QML 模块根、控制程序开关和指定的宿主路径必须与本次构建一致。打包入口不下载运行时。
+
+`--expect-system` 检查实际构建系统，不是跨发行版标签。默认使用本地验包身份，`--project-release` 使用项目维护人身份；只有获得授权才能通过 `--maintainer` 指定其他维护人。
 
 ## 依赖与验包
 
-ELF 架构来自实际文件头。本包所有 ELF（包括 `gxde-computer-use`）的依赖由 `dpkg-shlibdeps` 计算；系统 QML／插件通过原生导入扫描及 `dpkg-query` 文件归属确定所属包，并保留这些包声明的依赖，包括 X11 QPA 和 SVG 插件。实际目标及解析链中的符号链接均须有包归属；缺失、私有、越界、未知或歧义依赖会点名失败，不依赖文件别名猜测所属包。
+ELF 架构来自实际文件头。桌面和内置控制程序的依赖由 `dpkg-shlibdeps` 计算；受管宿主的 ELF 另行核对架构、随包库及外部系统库归属。系统 QML／插件通过原生导入扫描及 `dpkg-query` 确定所属包，包括 X11 QPA 和 SVG 插件。GXTK7 可通过原生插件提供嵌入式 QML 资源。
 
 `QtQuick.Controls.Gxde` 必须是实际动态 QML 模块，其插件必须依赖上游 backing library，后者必须依赖实际 Bernese Qt 6 运行库。`qmldir`、类型信息、插件和 backing library 的归属及版本逐项核对，保存实际文件摘要；Bernese 是原生库，不伪造同名 QML 模块。保留上游真实使用的 Basic imports，但拒绝用本地 `GxdeKit` 冒充正版模块。
 
@@ -51,7 +75,7 @@ ELF 架构来自实际文件头。本包所有 ELF（包括 `gxde-computer-use`�
 python3 -B packaging/linux/verify.py package.deb --output /path/to/new-extraction
 ```
 
-验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。`/usr/bin/gxde-computer-use` 必须是与应用架构一致、可执行且非符号链接的 ELF；应用菜单必须包含 `gxde-computer-use-safety.desktop`，通过标准安装程序 `gxde-computer-use --safety` 打开本地安全中心，不替换三个主要入口，也不启动控制会话。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
+验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。内置模式必须包含同架构的可执行 `/usr/bin/gxde-computer-use` 和 `gxde-computer-use-safety.desktop`；独立模式必须声明足够版本的控制包依赖且不得重复安装这两个文件。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝普通用户无法遍历的目录、维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
 ## Portal 本地朗读
 
