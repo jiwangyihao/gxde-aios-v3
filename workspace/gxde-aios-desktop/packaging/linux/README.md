@@ -52,7 +52,8 @@ python3 -B packaging/linux/build_deb.py \
 
 ```sh
 python3 -B packaging/linux/build_deb.py --project-release \
-  --dsh-runtime-dir /path/to/prepared/host --expect-system debian:13 \
+  --dsh-runtime-dir /path/to/prepared/host --portal-media-dir /path/to/prepared/portal-media \
+  --expect-system debian:13 \
   --build-dir /path/to/private/project-build \
   --output /path/to/private/new-release-output --version 0.1.0
 ```
@@ -60,6 +61,46 @@ python3 -B packaging/linux/build_deb.py --project-release \
 新构建使用 Release、`/usr` 安装前缀及全核并行编译（`os.cpu_count()`）。已有构建的源码、安装布局、系统 QML 模块根、控制程序开关和指定的宿主路径必须与本次构建一致。打包入口不下载运行时。
 
 `--expect-system` 检查实际构建系统，不是跨发行版标签。默认使用本地验包身份，`--project-release` 使用项目维护人身份；只有获得授权才能通过 `--maintainer` 指定其他维护人。
+
+### Portal 本地媒体处理组件
+
+正式 Linux 包必须包含独立的 `PortalMedia` 组件；宿主的生产依赖仍由
+`plugins/scripts/package-host.mjs`（本仓路径为 `../gxde-aios-plugins/scripts/package-host.mjs`）准备，
+不把 Python 处理器或权重混入宿主文件白名单。准备已锁定的三个本地模型文件后，在 Desktop 目录执行：
+
+```sh
+python3 -B packaging/linux/portal_media.py prepare \
+  --host-dir /path/to/prepared/host \
+  --assets-dir /path/to/pinned-sensevoice-assets \
+  --output /path/to/new-portal-media
+python3 -B packaging/linux/build_deb.py --project-release \
+  --dsh-runtime-dir /path/to/prepared/host \
+  --portal-media-dir /path/to/new-portal-media --expect-system debian:13 \
+  --build-dir /path/to/private/project-build \
+  --output /path/to/private/new-release-output --version 0.1.0
+```
+
+组装入口不联网、不安装系统依赖、不替换已有输出；核对宿主 SenseVoice `0.2.2-rc.1`、
+`sherpa-onnx-node 1.13.8` 及模型锁，再复制真实处理器、模型和许可。
+模型的不可变来源 URL、字节数、SHA256 见
+`../gxde-aios-plugins/packages/portal/media/model-lock.json`。
+SenseVoiceSmall 权重适用 FunASR 模型协议 v1.1，不是代码的 MIT 许可；随包保留完整协议、作者、来源、模型名和 ONNX 转换归属。
+Silero VAD 适用 MIT。宿主保留 Node/DSH/sherpa 的原有许可。
+
+正式构建实际安装 `Desktop` 和 `PortalMedia` 两个组件；媒体目录固定为
+`/usr/libexec/gxde-aios/portal-media`，以相邻 `host/node_modules` 的 Node/worker 处理本地音轨。
+包的必需依赖包括 `python3`、`python3-pil`、`python3-numpy`、`ffmpeg`，由系统包文件归属与已安装版本推导。
+缺组件、模型摘要不符、宿主不匹配或必需依赖缺失时拒绝构建/验包，不在首次启动时下载权重。
+F127 支持最长 120 秒的音视频音轨；F128 仅移除边缘相连的近似纯色背景；
+F129 仅提取立体声 PCM WAV 中的居中人声，不承诺任意单声道声源分离。
+
+在隔离根中验证安装后的真实处理器（只使用合成数据，不需要桌面/个人配置）：
+
+```sh
+python3 -B packaging/linux/tests/portal_media_smoke.py \
+  --root /path/to/extracted-package --output /path/to/new-media-evidence
+```
+
 
 ## 依赖与验包
 

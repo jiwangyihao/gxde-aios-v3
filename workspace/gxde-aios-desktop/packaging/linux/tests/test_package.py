@@ -72,7 +72,7 @@ class BuildCacheContract(unittest.TestCase):
             args = SimpleNamespace(build_dir=root / 'build', output=root / 'out',
                                    version='0.1.0+local1', maintainer=DEFAULT_MAINTAINER,
                                    expect_system=None, dsh_runtime_dir=None, external_computer_use=False,
-                                   project_release=False)
+                                   project_release=False, portal_media_dir=None)
             with patch.object(build_deb.os, 'cpu_count', return_value=12), \
                     patch.object(build_deb, 'validate_identity'), \
                     patch.object(build_deb, 'preflight_gxtk7', return_value={'qml_root': '/usr/lib/qml', 'bernese_prefix': '/usr'}), \
@@ -157,14 +157,14 @@ class PackageContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires --dsh-runtime-dir'):
             build_deb.build_package(args)
 
-    def package(self, qt='6.10.0', depends=None):
+    def package(self, qt='6.10.0', depends=None, project_release=False):
         metadata = self.dependencies(qt)
         if depends is not None:
             metadata['depends'] = depends
         control = self.stage / 'DEBIAN'
         if control.exists():
             shutil.rmtree(control)
-        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata)
+        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata, project_release=project_release)
         package = self.root / 'fixture.deb'
         subprocess.run(['dpkg-deb', '--root-owner-group', '--build', self.stage, package],
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -203,6 +203,10 @@ class PackageContract(unittest.TestCase):
         self.assertEqual(result['package']['control']['Suggests'], 'ffmpeg')
         self.assertFalse(result['installationPerformed'])
         self.assertFalse(result['applicationStarted'])
+
+    def test_project_release_deb_cannot_omit_the_media_component(self):
+        with self.assertRaisesRegex(ValueError, 'required PortalMedia component'):
+            verify_package(self.package(project_release=True), self.root / 'missing-media')
 
     def test_external_helper_requires_independent_versioned_dependency_and_no_duplicate_files(self):
         base = self.dependencies()['depends']

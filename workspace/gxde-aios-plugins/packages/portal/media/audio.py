@@ -17,11 +17,8 @@ MODULES = HERE.parent / 'host/node_modules'
 NODE = MODULES / 'node/bin/node'
 WORKER = MODULES / '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice/lib/worker.js'
 MODELS = HERE / 'sensevoice'
-ASSETS = {
-    'model': ('model.int8.onnx', 'c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51'),
-    'tokens': ('tokens.txt', 'f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc'),
-    'vad': ('silero_vad.onnx', 'a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28'),
-}
+ASSETS = {key: (asset['name'], asset['sha256']) for key, asset in
+          json.loads((HERE / 'model-lock.json').read_text(encoding='utf-8'))['assets'].items()}
 FFMPEG = '/usr/bin/ffmpeg'
 AUDIO_LIMIT = 8 * 1024 * 1024
 RATE = 16000

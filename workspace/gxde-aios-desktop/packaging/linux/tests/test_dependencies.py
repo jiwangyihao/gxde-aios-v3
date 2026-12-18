@@ -6,10 +6,13 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 _SPEC = importlib.util.spec_from_file_location(

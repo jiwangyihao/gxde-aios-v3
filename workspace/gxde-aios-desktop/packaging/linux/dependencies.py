@@ -14,6 +14,8 @@ import shutil
 import struct
 import subprocess
 
+from portal_media import MEDIA_PATH, RUNTIME_PACKAGES
+
 
 QT_MINIMUM = "6.8.2"
 MANAGED_HOST_PREFIX = "usr/libexec/gxde-aios/host/"
@@ -439,6 +441,34 @@ def external_computer_use(expression: str) -> bool:
             or operator not in ("=", ">=") or not _version_at_least(_Commands(), version, COMPUTER_USE_MINIMUM)):
         raise DependencyError(f"Depends must require {COMPUTER_USE_PACKAGE} >= {COMPUTER_USE_MINIMUM} without alternatives")
     return True
+
+
+def require_portal_media_depends(expression: str) -> None:
+    groups = _parse_depends(expression)
+    for name in RUNTIME_PACKAGES:
+        if not any(len(group) == 1 and group[0][0] == name and group[0][1] is None
+                   and group[0][2] in (None, '>=', '=') for group in groups):
+            raise DependencyError('PortalMedia Depends must require ' + name + ' without alternatives')
+
+
+def portal_media_dependencies(stage: Path, packages, commands) -> list[tuple[str, dict]]:
+    if not (stage / MEDIA_PATH).is_dir():
+        return []
+    # Only the system interpreter is run; staged scripts and binaries are never executed.
+    query = commands.run(['/usr/bin/python3', '-I', '-B', '-c',
+        'import json,PIL.Image,numpy; print(json.dumps({"python3-pil": PIL.Image.__file__, "python3-numpy": numpy.__file__}))'])
+    paths = {name: Path(path) for name, path in json.loads(query.stdout).items()}
+    paths.update({'python3': Path('/usr/bin/python3'), 'ffmpeg': Path('/usr/bin/ffmpeg')})
+    packages.load(RUNTIME_PACKAGES)
+    packages.add(paths.values())
+    contributions = []
+    for name in RUNTIME_PACKAGES:
+        record = next(record for record in packages.records.values() if record['package'] == name)
+        evidence = packages.evidence(paths[name])
+        if name != 'python3' and packages.records[evidence['owner']]['package'] != name:
+            raise DependencyError('PortalMedia imported dependency is not owned by ' + name)
+        contributions.append((f"{name} (>= {record['version']})", {'kind': 'portal-media-runtime', **evidence}))
+    return contributions
 
 
 def _gxtk7_runtime(packages: _Packages, qml: dict, images: dict) -> dict:
@@ -986,6 +1016,7 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
                 contributions.append((f"{record['package']} (>= {record['version']})", {
                     "kind": "managed-host-system-lib", "soname": soname, **evidence,
                 }))
+    contributions.extend(portal_media_dependencies(stage, packages, commands))
     contributions.extend(packages.alias_dependencies())
     bernese = gxtk7["bernese_package"]
     contributions.append((f"{bernese['package']} (>= {bernese['version']})", {

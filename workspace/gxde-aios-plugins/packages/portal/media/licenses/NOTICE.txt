@@ -1,0 +1,19 @@
+Portal offline media processing
+
+SenseVoiceSmall: Alibaba Group / FunAudioLLM (FunASR model license v1.1, not the MIT code license).
+Original model: https://huggingface.co/FunAudioLLM/SenseVoiceSmall
+ONNX int8 conversion and tokens: csukuangfj, sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
+Immutable download URLs, byte counts and SHA-256 are in ../model-lock.json.
+Model license source: https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+Redistribution retains source, authors, model name and the complete model agreement.
+This is a custom model license, not an OSI license; see its restrictions, termination and revision terms.
+
+Silero VAD: Copyright (c) 2020-present Silero Team, MIT.
+https://github.com/snakers4/silero-vad/blob/master/LICENSE
+
+The managed Host supplies Node, the DSH SenseVoice worker and sherpa-onnx-node 1.13.8
+under the notices already included in that Host. No second Node/native library copy is made.
+Python, Pillow, NumPy and FFmpeg are supplied by Debian dependencies, not copied here.
+Their package-provided license and source notices remain authoritative.
+Background removal is edge-connected uniform-colour removal, not semantic matting.
+Vocal extraction is a stereo centre mask, not arbitrary mono source separation.
