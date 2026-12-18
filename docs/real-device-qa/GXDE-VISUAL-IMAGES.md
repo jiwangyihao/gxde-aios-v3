@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **94 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 18 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **111 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 35 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -228,7 +228,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## Windows x64 传送门
 
-在独立的非活动桌面上，窗口跃迁不可用。空态提示在 735 像素宽的面板中居中，保存后的条目左右各留 35 像素，未给网格预留空栏。客户端和 Host 输入来自 `6906e68e`，Host 的目录保护与测试修订见 [`70144b91`](https://github.com/jiwangyihao/gxde-aios-v3/commit/70144b9119547c382823f22f1844d0add4aefa76)。
+在独立的非活动 Win32 桌面上，窗口跃迁不可用且不枚举其他桌面窗口标题。以下三张来自完整便携桌面 0.1.0（[`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9)）同一解压包：空态、保存一次合成文本和冷开读回。
 
 | 保存前：暂存区占满面板 | 冷开后：仍是原来的一项 |
 | --- | --- |
@@ -240,9 +240,57 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 | 原尺寸图片与状态 | 客户端版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
-| [跃迁入口隐藏，暂存区为空](images/windows-portal-availability.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `758259c418ea866ed2db54e514332d173bbd25e4b571a0c39007fbb84280d6fb` |
-| [保存一次后，暂存区显示一项](images/windows-portal-saved.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×609 | `4bdf2981c8279de3cfb985e5380a0837fd1ea8c54fdf70bb979b4819aea957c9` |
-| [冷开读回原条目，没有再次保存](images/windows-portal-cold-restart.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `034cb042f604cdb34e1d4d0e998233716994aafc4a6efe2ebbb38a46c00d0793` |
+| [独立非活动桌面，跃迁入口隐藏、暂存区为空（0 项）](images/windows-portal-availability.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 735×322 | `3393e550337a88770096f91afdd5e3d68899ce2a18ce2c81dfbb1adbc1a1006c` |
+| [独立桌面保存一次合成文本后（1 项：Delivery note 718）](images/windows-portal-saved.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 560×245 | `f627a76913253bcaff679b1e99ec7a7263d8cc25f9d956cad94f397d9937468a` |
+| [独立桌面冷开读回原条目（1 项：Delivery note 718）](images/windows-portal-cold-restart.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 560×203 | `46d0cd737ec4adcc38128c5457d7566a2e27b862047fa320b3c96a076464342b` |
+
+## Windows x64 完整桌面（0.1.0）
+
+Windows x64 完整便携版 `0.1.0`（[`9f72eb92`]({R}/commit/{C9})，175% 缩放、168 DPI），含聊天、传送门、待办、随包 Node/DSH 宿主与 GXTK7/Bernese。前台浅色和深色主聊天窗在 12 DIP 下开启毛玻璃后，侧栏随受控底板反转跟色；关闭材质或切到后台均回退不透明。合成回环收发、冷开读回和待办保存/冷读均来自同一解压包。[下载、校验和运行](PROGRESS.md#windows-x64-完整桌面-010)。
+
+| 前台 12 DIP 浅色，开启毛玻璃（原色底板） | 前台 12 DIP 浅色，开启毛玻璃（反转底板） |
+| --- | --- |
+| [![前台 12 DIP 浅色，开启毛玻璃（原色底板）](images/windows-desktop-chat-light-glass-before.png)](images/windows-desktop-chat-light-glass-before.png) | [![前台 12 DIP 浅色，开启毛玻璃（反转底板）](images/windows-desktop-chat-light-glass-after.png)](images/windows-desktop-chat-light-glass-after.png) |
+
+| 前台 12 DIP 深色，开启毛玻璃（原色底板） | 前台 12 DIP 深色，开启毛玻璃（反转底板） |
+| --- | --- |
+| [![前台 12 DIP 深色，开启毛玻璃（原色底板）](images/windows-desktop-chat-dark-glass-before.png)](images/windows-desktop-chat-dark-glass-before.png) | [![前台 12 DIP 深色，开启毛玻璃（反转底板）](images/windows-desktop-chat-dark-glass-after.png)](images/windows-desktop-chat-dark-glass-after.png) |
+
+| 前台 12 DIP 浅色，关闭系统背景材质（原色底板） | 后台失焦 12 DIP 浅色不透明回退（原色底板） |
+| --- | --- |
+| [![前台 12 DIP 浅色，关闭系统背景材质（原色底板）](images/windows-desktop-chat-light-off-before.png)](images/windows-desktop-chat-light-off-before.png) | [![后台失焦 12 DIP 浅色不透明回退（原色底板）](images/windows-desktop-chat-light-unfocused-before.png)](images/windows-desktop-chat-light-unfocused-before.png) |
+
+| 前台合成回环发题与 SSE 助手回复（原色底板） | 冷启动重开读回原会话与回复（零回环调用） |
+| --- | --- |
+| [![前台合成回环发题与 SSE 助手回复（原色底板）](images/windows-desktop-chat-loopback-reply.png)](images/windows-desktop-chat-loopback-reply.png) | [![冷启动重开读回原会话与回复（零回环调用）](images/windows-desktop-chat-cold-readback.png)](images/windows-desktop-chat-cold-readback.png) |
+
+| 置顶待办空态（受控底板） | 前台新建共享待办并保存（Check parcel 718） |
+| --- | --- |
+| [![置顶待办空态（受控底板）](images/windows-desktop-todo-initial.png)](images/windows-desktop-todo-initial.png) | [![前台新建共享待办并保存（Check parcel 718）](images/windows-desktop-todo-saved.png)](images/windows-desktop-todo-saved.png) |
+
+| 冷启动重开读回共享待办（Check parcel 718） | 应用外观设置弹窗（受控底板） |
+| --- | --- |
+| [![冷启动重开读回共享待办（Check parcel 718）](images/windows-desktop-todo-cold-readback.png)](images/windows-desktop-todo-cold-readback.png) | [![应用外观设置弹窗（受控底板）](images/windows-desktop-chat-appearance-dialog.png)](images/windows-desktop-chat-appearance-dialog.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [前台 12 DIP 浅色，开启毛玻璃（原色底板）](images/windows-desktop-chat-light-glass-before.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `9b31a375df4f9bea63003d374b0c4989fbc3cbec1bb665e9fd82017a1707ef96` |
+| [前台 12 DIP 浅色，开启毛玻璃（反转底板）](images/windows-desktop-chat-light-glass-after.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `ce3788d34bd0d51c1d01036cac69f60f6da994e783fff69897650ea06c50bbcf` |
+| [后台失焦 12 DIP 浅色不透明回退（原色底板）](images/windows-desktop-chat-light-unfocused-before.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `d2735a40718e7ac1010da9f962765f2c0704759a28cfb7238d6f125ae0a47fbd` |
+| [后台失焦 12 DIP 浅色不透明回退（反转底板）](images/windows-desktop-chat-light-unfocused-after.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `fabe1bbb5d855645e530f650bee974312301e8cc0b174dc3a3381f5e66ffeb9b` |
+| [应用外观设置弹窗（受控底板）](images/windows-desktop-chat-appearance-dialog.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 790×825 | `1748883162229ae068f04358a383b2daa0096bdc5bd3308823cca95ecd81ac58` |
+| [前台 12 DIP 浅色，关闭系统背景材质（原色底板）](images/windows-desktop-chat-light-off-before.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `e5ff7ddc5c86089388b68213b698f19ec462e9ddf547405eecd7b3c5c265bf9d` |
+| [前台 12 DIP 浅色，关闭系统背景材质（反转底板）](images/windows-desktop-chat-light-off-after.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `6e6fb117da9227cacda9cc4fd03814b5e81c2ccb3fb8879ec5c0392ddadae1bd` |
+| [前台 12 DIP 深色，开启毛玻璃（原色底板）](images/windows-desktop-chat-dark-glass-before.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `648fc096f6bd751382c8e36b0b8bde7726473840d63b65f0a45ae64508b8bcab` |
+| [前台 12 DIP 深色，开启毛玻璃（反转底板）](images/windows-desktop-chat-dark-glass-after.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `99b3dae513a3078214bc115c87f0969707e4759f97d73b0466d1b39e58fc0067` |
+| [后台失焦 12 DIP 深色不透明回退（原色底板）](images/windows-desktop-chat-dark-unfocused-before.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `ca52d281b4cc137120c1305dff251f8aff27de5367b62ee7ff3c69e3712e81fb` |
+| [后台失焦 12 DIP 深色不透明回退（反转底板）](images/windows-desktop-chat-dark-unfocused-after.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `80ba487b23e2fc2eb67fb785dbc9fdb86f6e283f47ac72c6f1ba5a270ca906b3` |
+| [前台合成回环发题与 SSE 助手回复（原色底板）](images/windows-desktop-chat-loopback-reply.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `2d128ba7c8f833a965f8503077539fcfda113ccf05cc410de9f4397839c511ed` |
+| [前台合成回环发题与 SSE 助手回复（反转底板）](images/windows-desktop-chat-loopback-reply-alt.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `b4357b71dc88628f8a70f2e79e8be3d939815fdde71bfa49c0ab262ee2cfafa9` |
+| [冷启动重开读回原会话与回复（零回环调用）](images/windows-desktop-chat-cold-readback.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 2085×1385 | `7fa4f89b1d234650f9b18cbcd0453c1db06eaf470c999c421b79914194c149c4` |
+| [置顶待办空态（受控底板）](images/windows-desktop-todo-initial.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `ccc7431fe07a22dc53f984b496de9fa7067c9a45bf43d9cf3787449b247cc57b` |
+| [前台新建共享待办并保存（Check parcel 718）](images/windows-desktop-todo-saved.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `54566f186e430ab86342e8e6ab8e59072d374ed3252179bbd277ae453ca56a06` |
+| [冷启动重开读回共享待办（Check parcel 718）](images/windows-desktop-todo-cold-readback.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `2c6ea6bf9d91186d01f0615bc95ddcef1e3904603766f5bd1ff4b3834fa7ba3c` |
 
 ## Windows x64 外观窗口
 

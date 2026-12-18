@@ -163,6 +163,15 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 
 ![GXDE OS 实机：VS Code 中确认 Cedar-B 工作区 note.txt 的差异](docs/real-device-qa/images/linux-vscode-accepted-preview.png)
 
+## 跨平台完整桌面（0.1.0）
+
+- **Windows x64 完整桌面 0.1.0：** **[下载便携 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64-source.tar.gz)（未签名，含聊天/传送门/待办与随包 Node/DSH 宿主，[实测与校验](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) · [20 张实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010)）
+- **macOS arm64 完整桌面 0.1.0：** **[下载归档 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)** · [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS) · [匹配源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)（ad hoc 本地签名、未公证、最低 macOS 27.2，含三入口与随包 Node/DSH 宿主，[M5 实测与人工点击边界](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)）
+
+| Windows 完整桌面：12 DIP 前台毛玻璃 | 同包离线回环：本地 DSH 助手回复 |
+| --- | --- |
+| ![Windows 完整桌面浅色前台毛玻璃](docs/real-device-qa/images/windows-desktop-chat-light-glass-before.png) | ![Windows 完整桌面回环收发](docs/real-device-qa/images/windows-desktop-chat-loopback-reply.png) |
+
 ## Windows 传送门
 
 窗口跃迁不可用时，传送门会隐藏入口，把整栏留给暂存区。Windows x64 原机上，[保存一次](docs/real-device-qa/images/windows-portal-saved.png)后重开，暂存区仍只有原来的一项。[三张实机截图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-传送门)
@@ -217,8 +226,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 | N03 · 无损多模态与本地/模型能力标识 | **通过（限定范围）**：隔离 Linux/X11 原图跨窗、重开、草稿与显式发送；接收字节、类型、次序和来源已核对。 | 既定本地图文范围已通过；公网模型、其他 OS、通用 OCR/文档解析不在此结论内。 |
 | N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 Linux 用量面板中，复制按钮滚出视口后按回车不会复制；Tab 回到按钮再按回车，只复制一次。 换会话后，旧置顶按钮失效；新按钮只置顶当前会话。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
-| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。[发现本地后端](workspace/gxde-aios-platform/provider/README.md#install-and-discover)不会启动程序。显式选择后先核实后端可用性，操作仍须本机确认。停止和冷启均拒绝旧租约；断开 DSH 仍可打开本机安全中心。[独立社区仓与安装说明](https://github.com/jiwangyihao/dsh-computer-use-gxde/blob/main/README.zh.md)。 | 物理急停时延、原生 Wayland 授权及其他目标平台待验。 |
-| N07 · 独立平台层与三端一致性 | 部分实现：[GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)可单独安装。Linux 已验明暗切换和不透明回退。Mac 独立窗口已验原生毛玻璃、圆角和冲突恢复。Windows 独立窗口已验 12 DIP 和 8 DIP 前台毛玻璃、圆角切换和后台不透明回退。Windows 三窗可见，Portal 保存和待办勾选已冷读；正式 Chat 的回复与宿主历史一致。 macOS 同包自检退出 0，AppKit 已创建原生聊天窗并加载 GXTK7 和 Bernese。 三个入口均激活同一主进程，从主托盘退出后，三次转发及原进程退出码均为 0。 Mac 正式聊天窗绘出可读内容，两次标准 Cmd-Q 都正常退出。 | Mac 前台点按及三端外观对照。 |
+| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。独立社区仓 [`dsh-computer-use-gxde v1.1.0`](https://github.com/jiwangyihao/dsh-computer-use-gxde/releases/tag/v1.1.0)（MPL-2.0）已发布预编译 `.deb` 与可发布 npm `.tgz`，在 GXDE OS 实机通过 X11 组合键（`Ctrl+C`/`Ctrl+V`/`Alt+Tab` 切窗撤权）、默认 KWin 急停降级、真实 KDE Wayland 单窗授权/取消/撤销及 AT-SPI GTK 控制与 20 次拒绝；macOS 与 Windows 仅走 DSH 官方后端。 | macOS 与 Windows 官方 DSH Computer Use 实机 OS 授权未验。 |
+| N07 · 独立平台层与三端一致性 | 部分实现：已交付完整跨平台桌面 `0.1.0`（[Windows x64](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) 与 [macOS arm64](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)）及独立 [GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)。Windows 完整包实机通过三入口、随包宿主回环冷读、12 DIP 明暗前台毛玻璃与失焦回退及菜单退出；macOS 完整包在 M5 通过三入口、单实例转发、随包宿主回环冷读、WindowServer 上屏与 AppKit 原生命中及自然退出 0。 | M5 人工真实点按（TCC/Automation Mode 受限）、macOS Developer ID 签名公证及三端完整视觉对照。 |
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 
@@ -227,8 +236,8 @@ N03 公开源码核对点：[真实模型接收端的字节/来源断言](https:
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
 - 按[当前实拍与待补状态](docs/real-device-qa/GXDE-VISUAL-IMAGES.md)补拍改版后的同状态原窗；另按[缺陷与功能记录](docs/real-device-qa/PROGRESS.md)复验设置页签截断（W9-LNX-005）、传送门首图出屏（W9-LNX-006）和原生菜单。
-- 收口 N02/N04 的断线跨端、N05 生产插件、N06 物理急停/Wayland 及逐作品素材授权，按实际证据更新台账。
-- 完成三端安装、升级和卸载；验证 Windows 正式安装、升级后的持久化与卸载，补 macOS 签名、公证与前台点按。
+- 收口 N02/N04 断线跨端、N05 生产插件、N06 非 Linux 官方后端实机授权及逐作品素材授权，按实际证据更新台账。
+- 完成三端升级卸载与安装器，补 macOS Developer ID 签名、公证及设备所有人前台点击复验。
 
 ## 文件导航
 

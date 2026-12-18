@@ -2,7 +2,27 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 94 张实机图（GXDE OS 68 张、Windows 18 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 111 张实机图（GXDE OS 68 张、Windows 35 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 跨平台完整桌面（0.1.0）
+
+以下为包含聊天、传送门、待办和随包 Node/DSH 宿主的完整桌面包（基于正版 GXTK7/Bernese），与下方仅含单窗的 `gx7-window` SDK 示例分开交付。
+
+### Windows x64 完整桌面 0.1.0
+
+下载 [Windows x64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip) 与[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip.sha256)（未签名便携包，[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64-source.tar.gz)）。核对 SHA-256 后完整解压到短路径新目录，运行 `chat.cmd`、`portal.cmd` 或 `todo.cmd`。
+
+[实测版本 `9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) 在 Windows 11 x64（175% 缩放、168 DPI）原机编译并从全新解压目录脱离开发机 PATH 验通：三个入口共享主实例，自动拉起随包 Node 24.12.0 + DSH 0.2.2-rc.1 宿主；外部链接启动时不拉起第二宿主；主聊天窗在 12 DIP 下浅色/深色前台毛玻璃随底板反转跟色、关闭或失焦均回退不透明；合成回环发题与 SSE 回复、待办保存、独立 Win32 桌面传送门保存及冷启动读回均通过，从菜单退出后主进程与宿主均退出 0、残留为 0。[20 张实机截图](GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010)。Windows Computer Use 沿用 DSH 官方后端。
+
+### macOS arm64 完整桌面 0.1.0
+
+下载 [macOS arm64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)、[`SHA256SUMS`](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS)、[匹配源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)与[补充第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/THIRD-PARTY-LICENSES-ADDENDUM.txt)。此包仅作本地临时签名（ad hoc `-`，`org.gxde.gxde-aios-desktop`），未经 Developer ID 签名或 Apple 公证，最低系统声明 `macOS 27.2`。
+
+[实测版本 `194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b) 在 Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese 与随包 Node 24.12.0 + DSH 0.2.2-rc.1）脱离开发机 PATH 解包验通：120 个原生镜像均为单架构 arm64、17 个 QML 模块齐全、搬移后 `codesign --verify --deep --strict` 通过；`--chat`/`--portal`/`--todo` 独立与单实例转发三窗同显且退出 0；默认多线程 Metal 渲染，WindowServer 仅上屏列表可见且 AppKit 原生命中（含侧栏按钮）；随包宿主完成合成回环发题与冷重开零重发读回（同 `eventDigest`，17 次认证请求与 1 次 WebSocket 升级）。**边界：** M5 当前会话非人工点按与系统截屏均受限于 macOS TCC 及未开启 Automation Mode（`postAccess=0`、`captureAccess=0`、`axTrusted=0`），已备无注入人工复验脚本，不把未发生的人工点击计为通过。macOS Computer Use 沿用 DSH 官方 `@deepseek-ai/dsh-cua-bundle`。
+
+### Linux Computer Use 独立社区版 v1.1.0
+
+独立社区仓 [`dsh-computer-use-gxde v1.1.0`](https://github.com/jiwangyihao/dsh-computer-use-gxde/releases/tag/v1.1.0)（[`2aedf3c1`](https://github.com/jiwangyihao/dsh-computer-use-gxde/commit/2aedf3c1f334a6f729a8fdeacec370a2f63bec94)，MPL-2.0）已随 Release 交付校验通过的 Debian 13 / GXDE amd64 预编译包 `gxde-computer-use_1.1.0_amd64.deb` 与可发布 npm 包 `gxde-dsh-computer-use-1.1.0.tgz`（附 `.sha256`）。自研后端限定 Linux，macOS 与 Windows 仅路由至 DSH 官方后端。同一发布候选在 GXDE OS 实机完成验证：X11 逐次确认 `Ctrl+C`/`Ctrl+V`/`Alt+Tab`（切窗后旧租约立即失效）、默认 KWin 占用 `Ctrl+Alt+Escape` 时自动安全降级 `Ctrl+Alt+Shift+Escape` 并可急停、真实 KDE Wayland `ScreenCast` 单窗选择器授权/取消/托盘撤销后零取帧、AT-SPI 实机 GTK 点击/改值与 20 次预期拒绝零额外输入。
 
 ## GXTK7 外观窗口
 
@@ -1197,12 +1217,12 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 | 真实测试平台 | 构建 | 运行与视觉 |
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
-| Windows 11 · x64 · build 26340 | 正式桌面 `65247cf2`，Qt 6.10.2 x64。 | 普通用户下正式模型发现返回 200，取得 1 个模型。Chat 界面提交一次，原会话显示完整的 47 字节回复，并与 Host 两次读回一致。同一安装件的三入口均映射到原主进程，转发进程各退出 0。选择自有主托盘的 Quit GXDE AIOS 后，原进程也自然退出 0。[逐窗结果](#windows-11-x64三个原生窗口) |
-| macOS 27.2.1 · arm64 · Qt 6.10.3 | 受管启动器修复原来的退出 134。正式应用 `36d38115` 配合 SDK 修订 `05763088` 在原机运行。 | Chat 的窗口内容可读，两次标准 Cmd-Q 均自然退出 0。前台点按待验证。[Mac 首窗与观测范围](#macos-原生首窗) |
+| Windows 11 · x64 · build 26340 | 完整便携桌面 `0.1.0`（[`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9)），Qt 6.10.2 x64 + 随包 Node/DSH + GXTK7/Bernese。 | 脱离开发机 PATH 解压验通三入口、主聊天 12 DIP 明暗前台毛玻璃与关闭/失焦回退、合成回环收发、待办与独立桌面传送门冷开读回、菜单退出 `desktop=0 host=0`。[完整桌面 0.1.0](#windows-x64-完整桌面-010) · [20 张实拍](GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010) |
+| macOS 27.2.1 · arm64 · Qt 6.10.3 | 完整桌面 `0.1.0`（[`194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b)），单架构 arm64 + 随包 Node/DSH + 正版 GXTK7/Bernese（ad hoc 签名，未公证）。 | 脱离开发机 PATH 验通三入口、单实例转发、随包宿主回环与冷读、Metal 上屏与 AppKit 原生命中（含侧栏按钮）、自然退出 0。非人工点按受 M5 TCC/Automation Mode 阻塞。[完整桌面 0.1.0](#macos-arm64-完整桌面-010) |
 
-### macOS 原生首窗
+### macOS 原生首窗与完整桌面复验
 
-在 MacBook Air 上重新编译并实际加载 GXTK7/Bernese。软件渲染的圆角遮罩原来使 9,216 个测试色块像素全部不可见；修复后半径 12 和半径 0 的对照都能读出全部像素。正式 Chat 的独窗口截图和仅取目标窗口的显示器截图均可读，两次针对该应用按标准 Cmd-Q 都退出 0。WindowServer 的仅上屏列表没有该窗，三个屏幕点都未命中应用，前台交互仍待验证。[受测修订](https://github.com/jiwangyihao/gxde-aios-v3/commit/05763088bc6be782cf68b087b8e5757422109bd1)
+旧试验中 `WindowServer` 仅上屏列表缺窗与 `0/6` 未命中已由同版 A/B 对照定位为旧 `qa-launch` 沙箱上下文所致；正常入口启动同版与完整桌面 `0.1.0`（[`194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b)）在默认多线程 Metal（Apple M5，2360×1560）下均持续 `onScreen=listed=active=front=1`，AppKit 原生命中侧栏按钮及主窗坐标，自然退出 0。M5 当前会话的 `CGPreflightPostEventAccess`、`CGPreflightScreenCaptureAccess`、`AXIsProcessTrusted`、AppleEvents 与 `automationmodetool` 均无非人工授权，真实点击需设备所有人于前台执行，不将非人工阻塞或内部对照计为通过。
 
 ## 按功能点逐项实机验收展示
 

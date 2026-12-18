@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T04:47:41Z",
+"as_of_utc": "2026-12-18T10:31:34Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T04:46:43Z",
+"evidence_as_of_utc": "2026-12-18T10:31:00Z",
 "features": [
 {
 "architecture": {
@@ -22747,8 +22747,8 @@
 "name": "Computer Use 本地确认、有限租约、撤销和物理急停",
 "progress": {
 "acceptance": "Linux AT-SPI 与 X11/Wayland 在授权目标上观测；只共享一窗口，未证输入目标拒绝，按物理急停后不再派发并记录实测延迟；Mac/Windows 仅授权后接相应 provider。",
-"as_of_utc": "2026-12-15T11:29:08Z",
-"boundary": "Linux 安装态的自有 X11 窗口和隔离总线。仍待验证 Wayland 原生授权、物理急停时延和其他平台的真实后端。",
+"as_of_utc": "2026-12-18T10:31:34Z",
+"boundary": "Linux 社区仓 dsh-computer-use-gxde v1.1.0 已在 GXDE OS 实机通过 X11 组合键/KWin 急停、Wayland 单窗授权撤销及 AT-SPI；macOS/Windows 仅路由至 DSH 官方后端，非 Linux 官方实机授权待验。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22825,15 +22825,30 @@
 "recorded_at_utc": "2026-12-15T11:29:08Z",
 "summary": "发现后端不启动进程；显式选择后完成握手、查询本机窗口，再注册工具。未授权观察被拒，已确认的输入只到达目标。停止后重选不留下工具、服务、进程或独占注册。",
 "tested_at_utc": "2026-12-15T11:12:57Z"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "独立社区仓 dsh-computer-use-gxde v1.1.0（2aedf3c1）Linux 实机验证；macOS/Windows 仅验路由至 DSH 官方后端，未验非 Linux 实机 OS 授权。",
+"commit": "d59e2729006022c29cc932ec6d7575d3ffe32d11",
+"evidence_digest": "088624315c0a226d657874043236624df1ef797234ea69712c530816cc284924",
+"id": "dsh-computer-use-gxde-v110-linux-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/dsh-computer-use-gxde/releases/tag/v1.1.0",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T10:11:00Z",
+"summary": "同一 2aedf3c1 产出的 .deb 与 .tgz 在 GXDE OS 实机通过：X11 逐次确认 Ctrl+C/Ctrl+V/Alt+Tab 且切窗即失效、KWin 冲突安全降级 Ctrl+Alt+Shift+Escape 急停、KDE Wayland WINDOW 授权/取消/撤销后零取帧、AT-SPI GTK 读写与 20 次拒绝零额外输入。",
+"tested_at_utc": "2026-12-18T09:43:02Z",
+"timestamp_basis": "取最后一场 AT-SPI 终包实机清理完成时间，摘要为发布的 amd64 .deb 校验值。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T11:12:57Z",
+"evidence_as_of_utc": "2026-12-18T10:11:00Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "尚缺物理急停时延和其他平台的授权验证。",
-"device": "待实机验证。",
+"closed": "Linux 实机已闭环发布 v1.1.0；尚缺 macOS/Windows 官方 DSH Computer Use 实机 OS 授权验证。",
+"device": "GXDE OS 实机已验 X11 组合键与 KWin 急停降级、KDE Wayland 单窗授权/取消/撤销、AT-SPI GTK 读写及 20 次拒绝；非 Linux 官方后端仅验路由。",
 "isolated": "发现后端不启动进程；显式选择后完成握手、查询本机窗口，再注册工具。未授权观察被拒，已确认的输入只到达目标。停止后重选不留下工具、服务、进程或独占注册。",
 "merged": "Linux 后端发现和显式选择已合入。"
 },
@@ -22913,8 +22928,8 @@
 "name": "独立平台层与三端一致性",
 "progress": {
 "acceptance": "Linux/GXDE、macOS、Windows 分别真实构建运行：样式、无抢焦拖动、窗口选择、显示变化和降级。",
-"as_of_utc": "2026-12-18T04:47:41Z",
-"boundary": "Windows x64 独立外观窗口 0.1.1 已验前后台材质、缩放与圆角切换。此前 macOS 试验只看 on-screen 窗口时未列出目标，三点物理命中均未返回其进程；Mac 前台点按及完整三端一致性仍待验。",
+"as_of_utc": "2026-12-18T10:31:34Z",
+"boundary": "Windows x64 与 macOS arm64 完整桌面 0.1.0 均已原机解包实测（含随包宿主、三入口与 M5 WindowServer 上屏命中）。M5 非人工点按受 TCC/Automation Mode 阻塞；Mac 人工点按、公证及三端完整视觉对照仍待验。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -23588,9 +23603,39 @@
 "summary": "12→8→12 DIP 实测圆角为 21→14→21 像素，切回无外框或灰边。前台反转底板色带，明暗两种模式下窗内颜色均随之交换；关闭或失焦后不透明。七场有效采集均正常退出，另一次因遮挡保护拒拍，未计通过。",
 "tested_at_utc": "2026-12-18T04:46:43Z",
 "timestamp_basis": "最后一场有效前台记录的写入时间，摘要覆盖各帧的窗口状态和换色采样表。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "仅 Windows x64 完整桌面便携版 0.1.0（未签名），Qt 6.10.2、175% 缩放，不代表三端整项关闭。",
+"commit": "9f72eb92c1e392ca39146cbfcc9858fb29ae19a9",
+"evidence_digest": "7fedde2bc38901c75809b6035d0af8f525d296aecca5d08714b0f1cd96ac3586",
+"id": "windows-desktop-010-full-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T10:31:00Z",
+"summary": "原机编译 0.1.0 ZIP 全新目录脱离开发 PATH 解压通过：三入口共享主实例并自启随包 Node/DSH 宿主，主聊天 12 DIP 明暗前台毛玻璃跟色与关闭/失焦回退，回环发题、待办及独立桌面传送门保存与冷读均通过，菜单退出主进程与宿主均为 0。",
+"tested_at_utc": "2026-12-18T10:29:00Z",
+"timestamp_basis": "取 Windows 完整包最后一场独立桌面传送门冷开验证时间，摘要取自实测采样表 measured.tsv。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "仅 Apple M5 macOS 27.2.1 arm64 完整桌面 0.1.0（ad hoc 签名、未公证）；非人工点击与系统截屏受 M5 TCC/Automation Mode 阻塞，未计通过。",
+"commit": "194cfe3c617373cc17bd2ca25a45db56030a433b",
+"evidence_digest": "cf7d4b86efaba92f84194a6f0fe3e9357ca8d927079d22d447db1db3f72fa344",
+"id": "macos-desktop-010-arm64-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T10:31:00Z",
+"summary": "脱离开发 PATH 解包通过：120 单架构 arm64 Mach-O、17 QML 模块与搬移深验签名；--chat/--portal/--todo 独立与单实例转发三窗可见退出 0；Metal 上屏与 AppKit 原生命中含侧栏按钮；随包宿主回环聊天与冷开零重发同摘要。",
+"tested_at_utc": "2026-12-18T10:30:39Z",
+"timestamp_basis": "取 M5 最终 pack04 实机前台复验时间，摘要取自随包回环实证 e2e06-loopback.json。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T04:46:43Z",
+"evidence_as_of_utc": "2026-12-18T10:31:00Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
@@ -23776,6 +23821,20 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/d585949dd4b022102ec4255700edf515088a90ff/workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/windows_bernese.cpp",
 "path": "workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/windows_bernese.cpp"
+},
+{
+"basis": "windows-desktop-010-full-1218",
+"blob": "496cbd2dfea224cc596a08596aafd7443eb01f08",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9/workspace/gxde-aios-desktop/packaging/windows/package_desktop.py",
+"path": "workspace/gxde-aios-desktop/packaging/windows/package_desktop.py"
+},
+{
+"basis": "macos-desktop-010-arm64-1218",
+"blob": "a25ceab5f497d3327bdda5626790cef43ab752b3",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/194cfe3c617373cc17bd2ca25a45db56030a433b/workspace/gxde-aios-desktop/packaging/macos/deploy.py",
+"path": "workspace/gxde-aios-desktop/packaging/macos/deploy.py"
 }
 ],
 "state": "evidence-invalidated"
@@ -24039,7 +24098,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T04:47:41Z",
+"as_of_utc": "2026-12-18T10:31:34Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24066,7 +24125,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T04:46:43Z",
+"evidence_as_of_utc": "2026-12-18T10:31:00Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26166,8 +26225,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T04:47:41Z",
-"product_head": "d585949dd4b022102ec4255700edf515088a90ff",
+"product_committed_at_utc": "2026-12-18T10:31:34Z",
+"product_head": "d59e2729006022c29cc932ec6d7575d3ffe32d11",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,
