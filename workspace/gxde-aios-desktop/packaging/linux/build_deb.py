@@ -24,6 +24,7 @@ from verify import APP, MIN_QT, digest, inspect_payload, verify_package
 
 SOURCE = Path(__file__).resolve().parents[2]
 DEFAULT_MAINTAINER = 'Local Build <local-build@example.invalid>'
+PROJECT_MAINTAINER = 'GXDE AIOS contributors <jiwangyihao@users.noreply.github.com>'
 
 
 def one_line(value, label):
@@ -50,13 +51,13 @@ def cache_values(path):
     return values
 
 
-def validate_cache(build, toolkit):
+def validate_cache(build, toolkit, *, external_helper=False):
     cache = cache_values(build / 'CMakeCache.txt')
     if Path(cache.get('CMAKE_HOME_DIRECTORY', '')).resolve() != SOURCE:
         raise ValueError('build directory belongs to another source tree')
     for key, value in {'CMAKE_BUILD_TYPE': 'Release', 'CMAKE_INSTALL_PREFIX': '/usr',
                        'CMAKE_INSTALL_BINDIR': 'bin', 'CMAKE_INSTALL_DATADIR': 'share',
-                       'GXDE_BUILD_COMPUTER_USE': 'ON',
+                       'GXDE_BUILD_COMPUTER_USE': 'OFF' if external_helper else 'ON',
                        'CMAKE_INSTALL_LIBEXECDIR': 'libexec'}.items():
         if cache.get(key) != value:
             raise ValueError('Debian Desktop staging requires ' + key + '=' + value)
@@ -65,9 +66,15 @@ def validate_cache(build, toolkit):
     return cache
 
 
+def parallel_jobs():
+    return str(max(1, os.cpu_count() or 1))
+
+
 def environment(work):
+    jobs = parallel_jobs()
     env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
-           'CMAKE_BUILD_PARALLEL_LEVEL': '2', 'CMAKE_AUTOGEN_PARALLEL': '2',
+           'CMAKE_BUILD_PARALLEL_LEVEL': jobs, 'CMAKE_AUTOGEN_PARALLEL': jobs,
+           'DPKG_DEB_THREADS_MAX': jobs,
            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0',
            'PYTHONDONTWRITEBYTECODE': '1', 'OTEL_SDK_DISABLED': 'true', 'CI': 'true'}
     for key in ('HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME',
@@ -82,36 +89,46 @@ def environment(work):
     return env
 
 
-def write_documentation(stage, dependencies):
+def write_documentation(stage, dependencies, *, project_release=False):
     doc = stage / 'usr/share/doc' / APP
     doc.mkdir(parents=True, exist_ok=True)
     for path in (stage / 'usr/share/doc', doc):
         path.chmod(0o755)
     target = dependencies['target']
-    text = ('GXDE AIOS desktop — local Debian build\n\n'
-            'This is a local verification artifact, not an official GXDE or distribution release.\n'
-            'Build environment: ' + target['id'] + ' ' + target['version_id'] + '.\n'
-            'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
-            'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n'
-            'Only the existing CMake Desktop component is packaged: Chat, Portal and Todo entries/icons.\n'
-            'No host installer, runtime downloader, autostart action or maintainer script is added.\n'
-            'DSH must be connected/configured through its existing supported entry; an explicitly prepared\n'
-            'CMake managed payload is reused only if the supplied build already configured one.\n'
-            'An opt-in ordinary-user GXDE K9 task is included; installation does not enable it or start K9.\n'
-            'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
+    if project_release:
+        text = ('GXDE AIOS desktop — independent project release, not an official OS package.\n\n'
+                'Chat, Portal and Todo use system Qt and GXTK7. Install their dependencies with APT.\n'
+                'The managed Node/DSH host is in /usr/libexec/gxde-aios/host; start the local engine\n'
+                'from desktop settings. Installation does not start the host or enable autostart.\n'
+                'Install gxde-computer-use (>= 1.1.0) separately or in the same APT transaction.\n'
+                'That package owns the helper and safety center; installation grants no access.\n'
+                'apt remove gxde-aios-desktop removes the desktop and its host, not the independently\n'
+                'installed helper. Remove gxde-computer-use separately only when no longer needed.\n')
+    else:
+        text = ('GXDE AIOS desktop — local Debian build\n\n'
+                'This is a local verification artifact, not an official GXDE or distribution release.\n'
+                'Only the existing CMake Desktop component is packaged: Chat, Portal and Todo entries/icons.\n'
+                'No host installer, runtime downloader, autostart action or maintainer script is added.\n'
+                'DSH must be connected/configured through its existing supported entry; an explicitly prepared\n'
+                'CMake managed payload is reused only if the supplied build already configured one.\n'
+                'An opt-in ordinary-user GXDE K9 task is included; installation does not enable it or start K9.\n'
+                'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
+    text += ('Build environment: ' + target['id'] + ' ' + target['version_id'] + '.\n'
+             'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
+             'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n')
     (doc / 'README.Debian').write_text(text, encoding='utf-8')
     (doc / 'copyright').write_text(
-        'Local build provenance notice; not a new license grant.\n'
+        ('Project release' if project_release else 'Local build') + ' provenance notice; not a new license grant.\n'
         'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'
         'Copyright and licensing remain those stated in the source and third-party notices.\n'
-        'Redistribution and distribution-maintainer approval are not established by this local package.\n'
+        'No OS distribution endorsement is implied.\n'
         'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n', encoding='utf-8')
     for path in doc.iterdir():
         if path.is_file():
             path.chmod(0o644)
 
 
-def write_control(stage, version, maintainer, dependencies):
+def write_control(stage, version, maintainer, dependencies, *, project_release=False):
     control = stage / 'DEBIAN'; control.mkdir(mode=0o755); control.chmod(0o755)
     target = dependencies['target']
     depends = one_line(dependencies['depends'], 'Depends')
@@ -119,16 +136,22 @@ def write_control(stage, version, maintainer, dependencies):
     target_name = one_line(target['id'] + ':' + target['version_id'], 'target system')
     size = sum(path.stat().st_size for path in stage.rglob('*')
                if path.is_file() and not path.is_symlink() and not path.is_relative_to(control))
+    description = 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
+    if project_release:
+        description += (' Independent project release using system Qt and GXTK7.\n'
+                        ' Includes the Node/DSH host in /usr/libexec/gxde-aios/host.\n'
+                        ' The helper and safety center are provided separately by gxde-computer-use.')
+    else:
+        description += (' Local build using system Qt libraries and QML modules.\n'
+                        ' Optional local speech uses eSpeak NG, or FFplay with the Flite filter.\n'
+                        ' Not an official distribution package or a bundled DSH installer.')
     fields = [('Package', APP), ('Version', version), ('Section', 'utils'), ('Priority', 'optional'),
               ('Architecture', architecture), ('Maintainer', maintainer), ('Depends', depends),
               ('Recommends', 'espeak-ng'), ('Suggests', 'ffmpeg'),
               ('Installed-Size', str((size + 1023) // 1024)),
               ('Homepage', 'https://github.com/jiwangyihao/gxde-aios-v3'),
               ('X-GXDE-Target-System', target_name), ('X-GXDE-Minimum-Qt', MIN_QT),
-              ('Description', 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
-               ' Local build using system Qt libraries and QML modules.\n'
-               ' Optional local speech uses eSpeak NG, or FFplay with the Flite filter.\n'
-               ' Not an official distribution package or a bundled DSH installer.')]
+              ('Description', description)]
     (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
     sums = []
     for path in sorted(stage.rglob('*')):
@@ -142,7 +165,11 @@ def write_control(stage, version, maintainer, dependencies):
 def build_package(args):
     if sys.platform != 'linux':
         raise ValueError('Linux and the target Debian-family system package database are required')
-    validate_identity(args.version, args.maintainer)
+    release = args.project_release
+    if release and args.dsh_runtime_dir is None:
+        raise ValueError('--project-release requires --dsh-runtime-dir')
+    maintainer = args.maintainer if args.maintainer is not None else (PROJECT_MAINTAINER if release else DEFAULT_MAINTAINER)
+    validate_identity(args.version, maintainer)
     output = args.output.parent.resolve(strict=True) / args.output.name
     build = args.build_dir.resolve()
     if output.is_relative_to(SOURCE) or build.is_relative_to(SOURCE) or output == build:
@@ -154,59 +181,72 @@ def build_package(args):
     output.mkdir(mode=0o700)
     checks = output / 'checks'; checks.mkdir(mode=0o700)
     report = {'schema': 'gxde.linux.deb-build.v1', 'status': 'failed', 'source': str(SOURCE),
-              'build': str(build), 'version': args.version, 'maintainer': args.maintainer,
+              'build': str(build), 'version': args.version, 'maintainer': maintainer, 'projectRelease': release,
               'officialDistribution': False, 'installationPerformed': False,
               'applicationStarted': False, 'uploaded': False, 'commands': []}
     try:
         toolkit = report['gxtk7Preflight'] = preflight_gxtk7()
         with tempfile.TemporaryDirectory(prefix='.stage-', dir=output) as temporary:
             work = Path(temporary); env = environment(work)
-            def command(name, argv, extra=None):
+            def command(name, argv, extra=None, *, umask=-1):
                 argv = list(map(str, argv))
                 (checks / (name + '.command.json')).write_text(json.dumps(argv, ensure_ascii=False, indent=2) + '\n')
                 with (checks / (name + '.log')).open('wb') as stream:
-                    result = subprocess.run(argv, cwd=work, env={**env, **(extra or {})}, stdout=stream, stderr=subprocess.STDOUT)
+                    result = subprocess.run(argv, cwd=work, env={**env, **(extra or {})}, umask=umask,
+                                            stdout=stream, stderr=subprocess.STDOUT)
                 (checks / (name + '.exit')).write_text(str(result.returncode) + '\n')
                 report['commands'].append({'name': name, 'argv': argv, 'exitCode': result.returncode,
                                            'log': 'checks/' + name + '.log'})
                 if result.returncode:
                     raise ValueError(name + ' failed; inspect ' + str(checks / (name + '.log')))
+            jobs = parallel_jobs()
+            dsh_runtime = args.dsh_runtime_dir
+            external = release or args.external_computer_use
             if not (build / 'CMakeCache.txt').exists():
-                command('configure', ['cmake', '-S', SOURCE, '-B', build, '-G', 'Ninja',
-                        '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
-                        '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
-                        '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
-                        '-DGXDE_BUILD_COMPUTER_USE=ON', '-DCMAKE_AUTOGEN_PARALLEL=2',
-                        '-DGXDE_GXTK7_QML_ROOT=' + toolkit['qml_root'],
-                        '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']])
-            cache = validate_cache(build, toolkit)
+                configure = ['cmake', '-S', SOURCE, '-B', build, '-G', 'Ninja',
+                             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
+                             '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
+                             '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
+                             '-DGXDE_BUILD_COMPUTER_USE=' + ('OFF' if external else 'ON'),
+                             '-DCMAKE_AUTOGEN_PARALLEL=' + jobs,
+                             '-DGXDE_GXTK7_QML_ROOT=' + toolkit['qml_root'],
+                             '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']]
+                if dsh_runtime is not None:
+                    configure.append('-DGXDE_DSH_RUNTIME_DIR=' + str(dsh_runtime.resolve(strict=True)))
+                command('configure', configure)
+            cache = validate_cache(build, toolkit, external_helper=external)
+            if dsh_runtime is not None:
+                expected_host = dsh_runtime.resolve(strict=True)
+                configured_host = cache.get('GXDE_DSH_RUNTIME_DIR', '')
+                if not configured_host or Path(configured_host).resolve() != expected_host:
+                    raise ValueError('build GXDE_DSH_RUNTIME_DIR does not match --dsh-runtime-dir')
             report['managedRuntimeConfigured'] = bool(cache.get('GXDE_DSH_RUNTIME_DIR'))
-            command('build', ['cmake', '--build', build, '--config', 'Release', '--target', APP, '--parallel', '2'])
+            command('build', ['cmake', '--build', build, '--config', 'Release', '--target', APP, '--parallel', jobs])
             stage = work / 'payload'; stage.mkdir(mode=0o755); stage.chmod(0o755)
+            # Implicit parent directories in the installed tree must be traversable by desktop users.
             command('install-desktop', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
-                    '--component', 'Desktop'], {'DESTDIR': str(stage)})
-            staged = inspect_payload(stage)
+                    '--component', 'Desktop'], {'DESTDIR': str(stage)}, umask=0o022)
+            staged = inspect_payload(stage, external_helper=external)
+            if release and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
+                raise ValueError('project release requires the managed host and gxde-aios-cli')
             audit = output / 'dependency-audit'; audit.mkdir(mode=0o700)
-            dependencies = analyze(stage, SOURCE / 'qml', audit)
+            dependencies = analyze(stage, SOURCE / 'qml', audit, external_helper=external)
             if dependencies['architecture'] != staged['architecture']:
                 raise ValueError('system package architecture does not match the staged application')
             target = dependencies['target']['id'] + ':' + dependencies['target']['version_id']
             if args.expect_system and args.expect_system != target:
                 raise ValueError('native build system is ' + target + ', not requested ' + args.expect_system)
             report['dependencies'] = dependencies
-            write_documentation(stage, dependencies)
-            write_control(stage, args.version, args.maintainer, dependencies)
+            write_documentation(stage, dependencies, project_release=release)
+            write_control(stage, args.version, maintainer, dependencies, project_release=release)
             name = APP + '_' + args.version + '_' + dependencies['architecture'] + '.deb'
             candidate = work / name
             command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zxz',
                                  '--build', stage, candidate])
             verified = verify_package(candidate, work / 'extracted check')
-            for key in ('elf', 'nativeHelper'):
-                if verified['payload'][key]['sha256'] != staged[key]['sha256']:
-                    raise ValueError('packaged executable differs from CMake Desktop staging: ' + key)
-            for key in ('desktopEntries', 'safetyEntry'):
+            for key in ('elf', 'nativeHelper', 'desktopEntries', 'safetyEntry', 'managedHost'):
                 if verified['payload'][key] != staged[key]:
-                    raise ValueError('packaged desktop entries/icons differ from Desktop staging: ' + key)
+                    raise ValueError('packaged payload differs from CMake Desktop staging: ' + key)
             destination = output / name
             candidate.rename(destination)
             report['package'] = {**verified['package'], 'path': str(destination)}
@@ -228,8 +268,13 @@ def main():
     parser.add_argument('--build-dir', required=True, type=Path, help='new or matching private Release build directory')
     parser.add_argument('--output', required=True, type=Path, help='new directory for the deb and retained checks')
     parser.add_argument('--version', required=True, help='Debian version; use an explicitly local suffix for evaluation builds')
-    parser.add_argument('--maintainer', default=DEFAULT_MAINTAINER, help='authorized identity; default is explicitly nonofficial')
+    parser.add_argument('--maintainer', help='authorized identity; defaults to the local or project build identity')
+    parser.add_argument('--project-release', action='store_true',
+                        help='package a prepared managed host and depend on the standalone computer-use package')
     parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
+    parser.add_argument('--dsh-runtime-dir', type=Path, help='optional prepared managed DSH runtime payload directory')
+    parser.add_argument('--external-computer-use', action='store_true',
+                        help='depend on the installed gxde-computer-use package instead of shipping its files')
     args = parser.parse_args()
     try:
         report = build_package(args)

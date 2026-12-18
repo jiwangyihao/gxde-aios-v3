@@ -15,7 +15,10 @@ import struct
 import subprocess
 
 
-QT_MINIMUM = "6.10.0"
+QT_MINIMUM = "6.8.2"
+MANAGED_HOST_PREFIX = "usr/libexec/gxde-aios/host/"
+COMPUTER_USE_PACKAGE = "gxde-computer-use"
+COMPUTER_USE_MINIMUM = "1.1.0"
 _EMBEDDED = frozenset({"Gxde.Native", "Gxde.Desktop"})
 _STYLE_IMPORTS = frozenset({
     "QtQuick.Controls.Gxde", "QtQuick.Controls.Basic", "QtQuick.Controls.impl", "QtQuick.Shapes",
@@ -124,7 +127,7 @@ def _require_qt_version(version: str, context: str = "native Qt") -> None:
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise DependencyError(f"Malformed {context} version: {version!r}")
     numbers = tuple(map(int, version.split(".")))
-    if numbers[0] != 6 or numbers < (6, 10, 0):
+    if numbers[0] != 6 or numbers < (6, 8, 2):
         raise DependencyError(f"Qt >= {QT_MINIMUM} (Qt 6) is required; {context} is {version}")
 
 
@@ -344,7 +347,8 @@ class _Packages:
                 if owner == target_owner:
                     continue
                 record = self.records[owner]
-                contributions.append((f"{record['package']} (>= {record['version']})", {
+                spec = record['package'] if record['essential'] else f"{record['package']} (>= {record['version']})"
+                contributions.append((spec, {
                     "kind": "runtime-lookup-alias", "lookup": lookup, "path": alias,
                     "owner": owner, "resolved_path": chain[-1], "target_owner": target_owner,
                 }))
@@ -423,6 +427,18 @@ def require_gxtk7_depends(expression: str) -> None:
                    and group[0][1] in (None, "native") and group[0][2] in ("=", ">=")]
         if len(matches) != 1 or not _version_at_least(commands, matches[0][3], minimum):
             raise DependencyError(f"Depends must require {name} >= {minimum}, without an alternative substitute")
+
+
+def external_computer_use(expression: str) -> bool:
+    groups = [group for group in _parse_depends(expression)
+              if any(atom[0] == COMPUTER_USE_PACKAGE for atom in group)]
+    if not groups:
+        return False
+    _, arch, operator, version = groups[0][0]
+    if (len(groups) != 1 or len(groups[0]) != 1 or arch not in (None, "native")
+            or operator not in ("=", ">=") or not _version_at_least(_Commands(), version, COMPUTER_USE_MINIMUM)):
+        raise DependencyError(f"Depends must require {COMPUTER_USE_PACKAGE} >= {COMPUTER_USE_MINIMUM} without alternatives")
+    return True
 
 
 def _gxtk7_runtime(packages: _Packages, qml: dict, images: dict) -> dict:
@@ -607,6 +623,7 @@ def _qml_inventory(output: str, source: Path, import_root: Path, direct: dict) -
         declarations = []
         plugins = []
         module_names = []
+        prefers = []
         for number, line in enumerate(qmldir.read_text(encoding="utf-8").splitlines(), 1):
             try:
                 tokens = shlex.split(line, comments=True)
@@ -616,6 +633,8 @@ def _qml_inventory(output: str, source: Path, import_root: Path, direct: dict) -
                 continue
             if tokens[0] == "module":
                 module_names.append(tokens[1:])
+            if tokens[0] == "prefer" and len(tokens) == 2:
+                prefers.append(tokens[1])
             is_optional = tokens[:2] == ["optional", "import"]
             if tokens[0] in ("import", "depends") or tokens[:2] in (["optional", "import"], ["default", "import"]):
                 offset = 2 if tokens[0] in ("optional", "default") else 1
@@ -648,14 +667,24 @@ def _qml_inventory(output: str, source: Path, import_root: Path, direct: dict) -
         if not isinstance(components, list) or not all(isinstance(item, str) for item in components):
             raise DependencyError(f"Malformed QML component evidence for {name}")
         files = {str(qmldir), *(item[1] for item in plugins)}
+        embedded_components = []
+        qrc_backed = bool(plugins and prefers and all(item.startswith(":/") for item in prefers))
+        module_dir_resolved = path.resolve()
         for component in components:
             file = Path(component)
-            if not file.is_absolute() or not file.resolve().is_relative_to(import_root_resolved) or not file.is_file():
+            resolved_file = file.resolve(strict=False)
+            if not file.is_absolute() or not resolved_file.is_relative_to(import_root_resolved):
                 raise DependencyError(f"Missing/private QML component for {name}: {component}")
-            files.add(str(file))
+            if file.is_file():
+                files.add(str(file))
+            elif qrc_backed and resolved_file.is_relative_to(module_dir_resolved):
+                embedded_components.append(component)
+            else:
+                raise DependencyError(f"Missing/private QML component for {name}: {component}")
         resolved.append({
             "name": name, "path": str(path), "imports": direct.get(name, []),
             "qmldir_imports": declarations, "files": sorted(files),
+            "embedded_components": sorted(embedded_components),
             "plugins": [item[1] for item in plugins],
             "required_for_gxtk7": name in _STYLE_IMPORTS,
         })
@@ -750,7 +779,46 @@ def _resolved_libraries(output: str, inputs: dict[str, dict]) -> dict[str, list[
     return evidence
 
 
-def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
+def _host_elf_needed(path: Path, commands: _Commands) -> list[str]:
+    result = commands.run(["readelf", "--dynamic", "--wide", path])
+    needed = []
+    for line in result.stdout.splitlines():
+        if "(NEEDED)" in line:
+            match = re.search(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", line)
+            if not match or "/" in match[1] or any(char.isspace() for char in match[1]):
+                raise DependencyError(f"Malformed/private ELF dependency in {path}: {line.strip()}")
+            needed.append(match[1])
+    return sorted(set(needed))
+
+
+def _resolve_system_sonames(sonames: set[str], architecture: str, commands: _Commands) -> dict[str, Path]:
+    if not sonames:
+        return {}
+    ldconfig = shutil.which("ldconfig") or "/usr/sbin/ldconfig"
+    result = commands.run([ldconfig, "-p"])
+    candidates: dict[str, list[Path]] = {}
+    for line in result.stdout.splitlines():
+        match = re.match(r"^\s*(\S+)\s+\([^)]*\)\s+=>\s+(\S+)\s*$", line)
+        if not match or match[1] not in sonames:
+            continue
+        candidates.setdefault(match[1], []).append(Path(match[2]))
+    resolved = {}
+    for soname in sorted(sonames):
+        for candidate in candidates.get(soname, []):
+            try:
+                actual = _native_file(candidate)
+                identity = inspect_elf(actual)
+            except DependencyError:
+                continue
+            if identity["architecture"] == architecture and identity["type"] == "DYN":
+                resolved[soname] = candidate
+                break
+        if soname not in resolved:
+            raise DependencyError(f"Unresolved managed-host system library: {soname}")
+    return resolved
+
+
+def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool = False) -> dict:
     """Return native Depends and file-backed evidence for this installed snapshot.
 
     ``work`` is outside the payload and retains the dpkg inspection control file.
@@ -766,11 +834,14 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", native):
         raise DependencyError(f"Malformed native Debian architecture: {native!r}")
     elf = []
+    managed_host_elf = []
     for path in sorted(stage.rglob("*")):
         if not path.is_file():
             continue
         if not path.resolve().is_relative_to(stage):
             raise DependencyError(f"Staged file escapes the payload: {path}")
+        if path.is_symlink():
+            continue
         with path.open("rb") as stream:
             magic = stream.read(4)
         if magic != b"\x7fELF":
@@ -778,7 +849,12 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
         identity = inspect_elf(path)
         if identity["architecture"] != native or identity["type"] not in ("EXEC", "DYN"):
             raise DependencyError(f"Staged ELF {path} is {identity['architecture']}/{identity['type']}; native architecture is {native}")
-        elf.append({"path": str(path), "staged_path": str(path.relative_to(stage)), **identity})
+        staged_path = path.relative_to(stage).as_posix()
+        entry = {"path": str(path), "staged_path": staged_path, **identity}
+        if staged_path.startswith(MANAGED_HOST_PREFIX):
+            managed_host_elf.append(entry)
+        else:
+            elf.append(entry)
     executable = stage / "usr/bin/gxde-aios-desktop"
     if str(executable) not in {item["path"] for item in elf}:
         raise DependencyError(f"Missing staged Desktop ELF: {executable}")
@@ -824,9 +900,21 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
     packages = _Packages(commands, native)
 
     scan = commands.run([scanner, "-rootPath", qml_source, "-importPath", roots["QT_INSTALL_QML"]])
-    if scan.stderr.strip():
-        raise DependencyError(f"Native QML scanner reported incomplete/invalid source imports: {scan.stderr.strip()}")
     qml = _qml_inventory(scan.stdout, qml_source, roots["QT_INSTALL_QML"], _source_imports(qml_source))
+    allowed_missing = {path for module in qml["modules"] for path in module.get("embedded_components", [])}
+    unexpected_stderr = []
+    for line in scan.stderr.splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        match = re.fullmatch(r"Cannot open input file (.+):No such file or directory", text)
+        if match and match[1] in allowed_missing:
+            continue
+        unexpected_stderr.append(text)
+    if unexpected_stderr:
+        raise DependencyError(
+            "Native QML scanner reported incomplete/invalid source imports: " + "\n".join(unexpected_stderr)
+        )
     qml.update(source=str(qml_source), import_path=str(roots["QT_INSTALL_QML"]), scanner=str(scanner))
     plugins = [
         {"role": "X11 QPA backend", "path": str(roots["QT_INSTALL_PLUGINS"] / "platforms/libqxcb.so")},
@@ -878,6 +966,26 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
     contributions = [
         (" | ".join(map(_format_atom, group)), _dependency_reason(group, packages)) for group in groups
     ]
+    shlibs_packages = {atom[0] for group in groups for atom in group}
+    if managed_host_elf:
+        manifest = stage / MANAGED_HOST_PREFIX / "gxde-host-runtime.json"
+        if not manifest.is_file():
+            raise DependencyError(f"Staged managed host ELFs require {manifest}")
+        bundled_libs = {Path(item["staged_path"]).name for item in managed_host_elf if item["type"] == "DYN"}
+        host_system_needed = set()
+        for item in managed_host_elf:
+            needed = _host_elf_needed(Path(item["path"]), commands)
+            item["needed"] = needed
+            host_system_needed.update(name for name in needed if name not in bundled_libs)
+        resolved_host_libs = _resolve_system_sonames(host_system_needed, native, commands)
+        packages.add(resolved_host_libs.values())
+        for soname, lib_path in sorted(resolved_host_libs.items()):
+            evidence = packages.evidence(lib_path)
+            record = packages.records[evidence["owner"]]
+            if record["package"] not in shlibs_packages:
+                contributions.append((f"{record['package']} (>= {record['version']})", {
+                    "kind": "managed-host-system-lib", "soname": soname, **evidence,
+                }))
     contributions.extend(packages.alias_dependencies())
     bernese = gxtk7["bernese_package"]
     contributions.append((f"{bernese['package']} (>= {bernese['version']})", {
@@ -906,6 +1014,9 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
     contributions.append((f"{core_owner['package']} (>= {_version_floor(core_owner['version'], QT_MINIMUM)})", {
         "kind": "desktop-qt-minimum", "minimum": QT_MINIMUM, "file": core[0]["path"], "owner": core[0]["owner"],
     }))
+    if external_helper:
+        contributions.append((f"{COMPUTER_USE_PACKAGE} (>= {COMPUTER_USE_MINIMUM})",
+                              {"kind": "external-computer-use", "minimum": COMPUTER_USE_MINIMUM}))
     depends, reasons = _merge_depends(contributions, commands)
     system = platform.freedesktop_os_release()
     if not all(system.get(key) for key in ("ID", "VERSION_ID", "PRETTY_NAME")):
@@ -917,7 +1028,7 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
     return {
         "architecture": native, "depends": depends, "target": target,
         "qt": {"version": version, "minimum": QT_MINIMUM, "tools": tools, "core": core[0]},
-        "elf": elf, "qml": qml, "plugins": plugins,
+        "elf": elf, "managed_host_elf": managed_host_elf, "qml": qml, "plugins": plugins,
         "gxtk7": gxtk7,
         "system_plugin_elf": system_plugins,
         "packages": [packages.records[key] for key in sorted(packages.records)],

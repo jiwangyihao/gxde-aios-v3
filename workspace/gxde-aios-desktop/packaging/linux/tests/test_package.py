@@ -11,11 +11,15 @@ import struct
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_deb import DEFAULT_MAINTAINER, SOURCE, validate_cache, validate_identity, write_control, write_documentation
+import build_deb
+from build_deb import (DEFAULT_MAINTAINER, SOURCE, environment, parallel_jobs, validate_cache,
+                       validate_identity, write_control, write_documentation)
 from dependencies import DependencyError, inspect_elf
 from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
                     inspect_payload, safe_member, verify_package)
@@ -35,6 +39,52 @@ class BuildCacheContract(unittest.TestCase):
                     (build / 'CMakeCache.txt').write_text(base + native, encoding='utf-8')
                     with self.assertRaisesRegex(ValueError, 'GXDE_BUILD_COMPUTER_USE=ON'):
                         validate_cache(build, {'qml_root': values['GXDE_GXTK7_QML_ROOT']})
+
+    def test_parallel_jobs_uses_full_cpu_count_and_falls_back_to_one(self):
+        with patch.object(build_deb.os, 'cpu_count', return_value=16):
+            self.assertEqual(parallel_jobs(), '16')
+            with tempfile.TemporaryDirectory(prefix='gxde-deb-env-') as directory:
+                env = environment(Path(directory))
+            self.assertEqual(env['CMAKE_BUILD_PARALLEL_LEVEL'], '16')
+            self.assertEqual(env['CMAKE_AUTOGEN_PARALLEL'], '16')
+            self.assertEqual(env['DPKG_DEB_THREADS_MAX'], '16')
+        with patch.object(build_deb.os, 'cpu_count', return_value=None):
+            self.assertEqual(parallel_jobs(), '1')
+            with tempfile.TemporaryDirectory(prefix='gxde-deb-env-') as directory:
+                env = environment(Path(directory))
+            self.assertEqual(env['CMAKE_BUILD_PARALLEL_LEVEL'], '1')
+            self.assertEqual(env['CMAKE_AUTOGEN_PARALLEL'], '1')
+
+    def test_build_package_uses_os_cpu_count_for_configure_and_build(self):
+        recorded = []
+
+        class StopAfterBuild(RuntimeError):
+            pass
+
+        def fake_run(argv, **_kwargs):
+            recorded.append(list(argv))
+            if argv[:2] == ['cmake', '--build']:
+                raise StopAfterBuild('stop after build command check')
+            return subprocess.CompletedProcess(argv, 0)
+
+        with tempfile.TemporaryDirectory(prefix='gxde-deb-par-') as directory:
+            root = Path(directory)
+            args = SimpleNamespace(build_dir=root / 'build', output=root / 'out',
+                                   version='0.1.0+local1', maintainer=DEFAULT_MAINTAINER,
+                                   expect_system=None, dsh_runtime_dir=None, external_computer_use=False,
+                                   project_release=False)
+            with patch.object(build_deb.os, 'cpu_count', return_value=12), \
+                    patch.object(build_deb, 'validate_identity'), \
+                    patch.object(build_deb, 'preflight_gxtk7', return_value={'qml_root': '/usr/lib/qml', 'bernese_prefix': '/usr'}), \
+                    patch.object(build_deb, 'validate_cache', return_value={}), \
+                    patch.object(build_deb.subprocess, 'run', side_effect=fake_run):
+                with self.assertRaises(StopAfterBuild):
+                    build_deb.build_package(args)
+        configure = next(argv for argv in recorded if argv[:2] == ['cmake', '-S'])
+        build = next(argv for argv in recorded if argv[:2] == ['cmake', '--build'])
+        self.assertIn('-DCMAKE_AUTOGEN_PARALLEL=12', configure)
+        self.assertNotIn('-DCMAKE_AUTOGEN_PARALLEL=2', configure)
+        self.assertEqual(build[-2:], ['--parallel', '12'])
 
 
 class PackageContract(unittest.TestCase):
@@ -88,6 +138,25 @@ class PackageContract(unittest.TestCase):
         for name in names:
             self.assertEqual((notices / name).read_bytes(), (source / name).read_bytes())
 
+    def test_project_release_documents_host_and_separate_safety_package(self):
+        metadata = self.dependencies()
+        metadata['depends'] += ', gxde-computer-use (>= 1.1.0)'
+        write_documentation(self.stage, metadata, project_release=True)
+        write_control(self.stage, '0.1.0', build_deb.PROJECT_MAINTAINER, metadata, project_release=True)
+        readme = (self.stage / 'usr/share/doc' / APP / 'README.Debian').read_text()
+        control = (self.stage / 'DEBIAN/control').read_text()
+        for text in (readme, control):
+            self.assertIn('/usr/libexec/gxde-aios/host', text)
+            self.assertIn('gxde-computer-use', text)
+            self.assertNotIn('local verification artifact', text)
+        self.assertIn('apt remove gxde-aios-desktop', readme)
+        self.assertNotIn('example.invalid', control)
+
+    def test_project_release_refuses_missing_prepared_host(self):
+        args = SimpleNamespace(project_release=True, dsh_runtime_dir=None)
+        with self.assertRaisesRegex(ValueError, 'requires --dsh-runtime-dir'):
+            build_deb.build_package(args)
+
     def package(self, qt='6.10.0', depends=None):
         metadata = self.dependencies(qt)
         if depends is not None:
@@ -135,9 +204,35 @@ class PackageContract(unittest.TestCase):
         self.assertFalse(result['installationPerformed'])
         self.assertFalse(result['applicationStarted'])
 
+    def test_external_helper_requires_independent_versioned_dependency_and_no_duplicate_files(self):
+        base = self.dependencies()['depends']
+        depends = base + ', gxde-computer-use (>= 1.1.0)'
+        for relative in ('usr/bin/' + NATIVE_HELPER, 'usr/share/applications/' + SAFETY_ENTRY):
+            with self.assertRaisesRegex(ValueError, 'already owns ' + relative):
+                verify_package(self.package(depends=depends), self.root / ('duplicate-' + Path(relative).name))
+            (self.stage / relative).unlink()
+        result = verify_package(self.package(depends=depends), self.root / 'external')
+        self.assertTrue(result['payload']['externalComputerUse'])
+        self.assertIsNone(result['payload']['nativeHelper'])
+        self.assertIsNone(result['payload']['safetyEntry'])
+        with self.assertRaisesRegex(ValueError, 'missing package file: usr/bin/gxde-computer-use'):
+            verify_package(self.package(), self.root / 'missing')
+        for suffix in ('', ' (>= 1.0.9)', ' (>= 1.1.0) | substitute', ':any (>= 1.1.0)'):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(DependencyError, 'gxde-computer-use >= 1.1.0'):
+                verify_package(self.package(depends=base + ', gxde-computer-use' + suffix), self.root / 'weak')
+
+    def test_root_only_host_parent_prevents_desktop_user_access(self):
+        parent = self.stage / 'usr/libexec/gxde-aios'
+        (parent / 'host').mkdir(parents=True)
+        parent.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, 'not traversable.*usr/libexec/gxde-aios'):
+            verify_package(self.package(), self.root / 'inaccessible-host')
+
     def test_declared_old_qt_cannot_be_accepted_as_installable(self):
-        with self.assertRaisesRegex(ValueError, 'older than 6.10.0'):
-            verify_package(self.package('6.8.2'), self.root / 'old-qt-extract')
+        with self.assertRaisesRegex(ValueError, 'older than 6.8.2'):
+            verify_package(self.package('6.8.1'), self.root / 'old-qt-extract')
+        accepted = verify_package(self.package('6.8.2'), self.root / 'trixie-qt-extract')
+        self.assertEqual(accepted['status'], 'passed')
 
     def test_missing_genuine_toolkit_runtime_is_rejected_before_extraction(self):
         for missing in ('qml6-module-qtquick-controls-gxde', 'libgxde-bernese-qt6-0'):
@@ -243,6 +338,21 @@ class PackageContract(unittest.TestCase):
         entry.write_text(entry.read_text().replace('Exec=' + APP + ' --chat', 'Exec=/tmp/other --chat'))
         with self.assertRaisesRegex(ValueError, 'formal desktop entry'):
             desktop_entry(entry, 'chat')
+
+    def test_todo_desktop_action_is_accepted_and_hijacked_action_is_refused(self):
+        entry = self.stage / 'usr/share/applications/gxde-aios-todo.desktop'
+        base = entry.read_text(encoding='utf-8')
+        entry.write_text(base + 'Actions=NewTodo;\n\n[Desktop Action NewTodo]\n'
+                         'Name=New To-do\nExec=' + APP + ' --todo-add\n', encoding='utf-8')
+        self.assertEqual(desktop_entry(entry, 'todo')['mode'], 'todo')
+        entry.write_text(base + 'Actions=NewTodo;\n\n[Desktop Action NewTodo]\n'
+                         'Name=Hijack\nExec=/tmp/other --todo-add\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'formal desktop action'):
+            desktop_entry(entry, 'todo')
+        entry.write_text(base + '\n[Desktop Action Undeclared]\n'
+                         'Name=Extra\nExec=' + APP + ' --todo-add\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'unexpected desktop section'):
+            desktop_entry(entry, 'todo')
 
     def test_valid_external_svg_does_not_escape_package_root(self):
         outside = self.root / 'outside.svg'
