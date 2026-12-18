@@ -104,7 +104,7 @@ private slots:
         config.insert("failOnStartupError", true);
         entry["config"] = config;
         QCOMPARE(mounted, entry);
-        overlay.legacyCopy.reset();
+        overlay.launchCopy.reset();
         QVERIFY(!QFileInfo::exists(copy));
         QCOMPARE(bytes(patch()), legacy);
     }
@@ -171,15 +171,19 @@ private slots:
         QVERIFY(local.owner.statusText().contains(QStringLiteral("MCP stdio")));
         QCOMPARE(bytes(patch()), yaml);
     }
-    void staleEnabledExecutableBlocksLaunch_data() {
+    void staleEnabledExecutableIsIsolated_data() {
         QTest::addColumn<bool>("removeExecutable");
-        QTest::newRow("missing") << true;
+        QTest::addColumn<bool>("healthyPeer");
+        QTest::newRow("missing-only") << true << false;
+        QTest::newRow("missing-pair") << true << true;
 #ifdef Q_OS_UNIX
-        QTest::newRow("non-executable") << false;
+        QTest::newRow("non-executable-only") << false << false;
+        QTest::newRow("non-executable-pair") << false << true;
 #endif
     }
-    void staleEnabledExecutableBlocksLaunch() {
+    void staleEnabledExecutableIsIsolated() {
         QFETCH(bool, removeExecutable);
+        QFETCH(bool, healthyPeer);
         const auto home = qEnvironmentVariable("DSH_HOME");
         const auto command = QDir(home).filePath(QStringLiteral("stdio-sample.exe"));
         QVERIFY(put(command, "synthetic executable"));
@@ -187,29 +191,49 @@ private slots:
         QVERIFY(QFile::setPermissions(command, readWrite | QFile::ExeOwner));
         Local first;
         QVERIFY(first.page.readLocal());
+        QVERIFY(!first.page.saveDisabled(input("missing", command + ".absent")));
         QVERIFY(first.page.saveDisabled(input("garden", command)));
+        QVERIFY(!first.page.setEnabled("garden", true, false));
         QVERIFY(first.page.setEnabled("garden", true, true));
+        if (healthyPeer) {
+            QVERIFY(first.page.saveDisabled(input("healthy")));
+            QVERIFY(first.page.setEnabled("healthy", true, true));
+        }
         const auto original = bytes(patch());
+        const auto saved = QJsonDocument::fromJson(original).array();
         if (removeExecutable) QVERIFY(QFile::remove(command));
         else QVERIFY(QFile::setPermissions(command, readWrite));
 
-        Local cold;
-        QVERIFY(cold.page.readLocal());
-        QCOMPARE(cold.page.entries(), (QVariantList{QVariantMap{{"name", "garden"}, {"enabled", true}}}));
-        cold.owner.start();
-        QVERIFY(!cold.owner.hasProcess());
-        QCOMPARE(cold.owner.statusText(), OwnedEngine::tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
+        McpStdioSettings::LaunchOverlay overlay;
+        QCOMPARE(McpStdioSettings::launchOverlay(home, overlay), McpStdioSettings::LaunchOverlayStatus::Ready);
+        QVERIFY(overlay.path != patch());
+        QVERIFY(!(QFileInfo(overlay.path).permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)));
+        const auto mounted = QJsonDocument::fromJson(bytes(overlay.path)).array();
+        auto isolated = saved.first().toObject()["insert"].toArray().first().toObject();
+        isolated["disabled"] = true;
+        QCOMPARE(mounted.first().toObject()["insert"].toArray().first().toObject(), isolated);
+        if (healthyPeer) QCOMPARE(mounted.at(1), saved.at(1));
+        QCOMPARE(overlay.enabled.size(), healthyPeer ? 1 : 0);
+        QCOMPARE(overlay.unavailable.size(), 1);
+        QCOMPARE(overlay.failed, overlay.unavailable);
+        QJsonArray inventory;
+        if (healthyPeer) inventory.append(QJsonObject{{"entryId", overlay.enabled.keys().first()},
+            {"moduleName", "@deepseek-ai/dsh-mcp-client"}, {"enabled", true}, {"fiberPhase", "active"}});
+        overlay.readInventory(QJsonObject{{"entries", inventory}});
+        QCOMPARE(overlay.failed, overlay.unavailable);
+        QVERIFY(!overlay.unconfirmed);
         QCOMPARE(bytes(patch()), original);
 
-        if (!removeExecutable) {
-            QVERIFY(cold.page.setEnabled("garden", false, false));
-            McpStdioSettings::LaunchOverlay overlay;
-            QCOMPARE(McpStdioSettings::launchOverlay(home, overlay), McpStdioSettings::LaunchOverlayStatus::Ready);
-            QCOMPARE(overlay.path, patch());
-            QVERIFY(overlay.enabled.isEmpty());
-        }
-        QVERIFY(cold.page.remove("garden", true));
-        QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray());
+        // Recovery of the same path retries the saved enable without a settings write.
+        if (removeExecutable) QVERIFY(put(command, "synthetic executable"));
+        QVERIFY(QFile::setPermissions(command, readWrite | QFile::ExeOwner));
+        McpStdioSettings::LaunchOverlay recovered;
+        QCOMPARE(McpStdioSettings::launchOverlay(home, recovered), McpStdioSettings::LaunchOverlayStatus::Ready);
+        QCOMPARE(recovered.path, patch());
+        QCOMPARE(recovered.enabled.size(), healthyPeer ? 2 : 1);
+        QVERIFY(recovered.failed.isEmpty());
+        QVERIFY(recovered.unavailable.isEmpty());
+        QCOMPARE(bytes(patch()), original);
     }
 };
 QTEST_GUILESS_MAIN(McpStdioTest)

@@ -2112,6 +2112,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>McpStdioPage</name>
         <message>
+            <source>MCP stdio 启动失败：程序不存在、不可执行或不再允许直接运行。本次已隔离；修复程序后重启本机引擎可重试，已保存的启用状态未改变。</source>
+            <translation>MCP stdio failed to start: the program is missing, not executable, or no longer allowed to run directly. It is isolated for this launch. Repair the program and restart the local engine to retry; its saved enabled state is unchanged.</translation>
+        </message>
+        <message>
             <source>MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。</source>
             <translation>MCP stdio failed to start. Check the program, arguments and environment, then save, enable and restart the local engine.</translation>
         </message>
