@@ -21,7 +21,8 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 from dependencies import (COMPUTER_USE_PACKAGE, external_computer_use, inspect_elf,
                           require_gxtk7_depends, require_portal_media_depends)
-from portal_media import inspect_stage
+from host_profile import check_host
+from portal_media import HOST_PATH, inspect_stage
 
 APP = 'gxde-aios-desktop'
 ENTRIES = {'chat': ('gxde-aios-desktop.desktop', 'gxde-aios-desktop'),
@@ -101,7 +102,7 @@ def safety_entry(path):
             'tryExec': entry['TryExec'], 'sha256': digest(path)}
 
 
-def inspect_payload(root, architecture=None, *, external_helper=False):
+def inspect_payload(root, architecture=None, *, external_helper=False, slim=False):
     root = Path(root).resolve(strict=True)
     app = local_file(root, 'usr/bin/' + APP)
     if app.is_symlink() or not app.stat().st_mode & 0o111:
@@ -112,7 +113,7 @@ def inspect_payload(root, architecture=None, *, external_helper=False):
     helper_path = 'usr/bin/' + NATIVE_HELPER
     safety_path = 'usr/share/applications/' + SAFETY_ENTRY
     native_helper = safety = None
-    if external_helper:
+    if external_helper or slim:
         for relative in (helper_path, safety_path):
             if os.path.lexists(root / relative):
                 raise ValueError('external gxde-computer-use already owns ' + relative)
@@ -139,6 +140,8 @@ def inspect_payload(root, architecture=None, *, external_helper=False):
     files = []
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
+        if (external_helper or slim) and path.name in (NATIVE_HELPER, SAFETY_ENTRY):
+            raise ValueError('duplicate computer-use payload: ' + relative)
         if relative == 'DEBIAN' or relative.startswith('DEBIAN/'):
             continue
         if relative.split('/')[0] != 'usr':
@@ -161,12 +164,13 @@ def inspect_payload(root, architecture=None, *, external_helper=False):
             raise ValueError('unsupported package member: ' + relative)
         if path.is_file() and not path.is_symlink():
             files.append({'path': relative, 'bytes': path.stat().st_size, 'sha256': digest(path)})
-    host_manifest = root / 'usr/libexec/gxde-aios/host/gxde-host-runtime.json'
+    host_manifest = root / HOST_PATH / 'gxde-host-runtime.json'
     managed_host = None
     if host_manifest.is_file():
         managed_host = {'manifest': json.loads(host_manifest.read_text(encoding='utf-8')),
                         'manifestSha256': digest(host_manifest),
-                        'cliPresent': (root / 'usr/bin/gxde-aios-cli').is_file()}
+                        'cliPresent': (root / 'usr/bin/gxde-aios-cli').is_file() and
+                                      bool((root / 'usr/bin/gxde-aios-cli').stat().st_mode & 0o001)}
     return {'architecture': elf['architecture'], 'elf': {**elf, 'path': 'usr/bin/' + APP,
             'sha256': digest(app), 'bytes': app.stat().st_size},
             'nativeHelper': native_helper, 'externalComputerUse': external_helper,
@@ -261,19 +265,36 @@ def read_control(package):
     return control
 
 
-def verify_package(package, destination):
+def verify_package(package, destination, *, build_node=None):
+    if build_node is not None:
+        build_node = Path(build_node).resolve(strict=True)
     package = Path(package).resolve(strict=True)
     destination = Path(destination)
     if destination.exists() or destination.is_symlink():
         raise ValueError('extraction destination must be new; nothing was replaced')
     control = read_control(package)
     external = external_computer_use(control['Depends'])
+    profile = control.get('X-GXDE-Host-Profile')
+    if profile not in (None, 'full', 'slim') or (profile == 'slim' and external):
+        raise ValueError('invalid Debian Host profile or conflicting helper dependency')
     counts = {'control': audit_archive(package, True), 'payload': audit_archive(package)}
     destination.mkdir(parents=True, mode=0o700)
     subprocess.run(['dpkg-deb', '--extract', str(package), str(destination)], check=True)
-    payload = inspect_payload(destination, control['Architecture'], external_helper=external)
-    if control.get('X-GXDE-Portal-Media') == '1' and not payload['portalMedia']:
+    payload = inspect_payload(destination, control['Architecture'], external_helper=external, slim=profile == 'slim')
+    if (profile == 'full' or control.get('X-GXDE-Portal-Media') == '1') and not payload['portalMedia']:
         raise ValueError('release package omitted the required PortalMedia component')
+    if control.get('X-GXDE-Portal-Media') == '1' and profile != 'full':
+        raise ValueError('project release requires the full Host profile')
+    if profile:
+        if not payload['managedHost'] or not payload['managedHost']['cliPresent']:
+            raise ValueError('managed package requires the Host and gxde-aios-cli')
+        binding = check_host(destination / HOST_PATH, profile, payload['architecture'], build_node=build_node)
+        if binding is not None:
+            external_computer_use(control['Depends'], bound_version=binding['helperVersion'])
+            if control.get('X-GXDE-Computer-Use-SHA256') != binding['helperSha256']:
+                raise ValueError('Host helper SHA256 does not match Debian control')
+            if any(f['sha256'] == binding['helperSha256'] for f in payload['files']):
+                raise ValueError('desktop package must not duplicate the independent helper')
     if payload['portalMedia']:
         require_portal_media_depends(control['Depends'])
     return {'status': 'passed', 'package': {'path': str(package), 'sha256': digest(package),
@@ -286,9 +307,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=Path)
     parser.add_argument('--output', required=True, type=Path, help='new private extraction directory')
+    parser.add_argument('--build-node', type=Path, help='trusted Node 24 for static Host checks (default: /usr/bin/node)')
     args = parser.parse_args()
     try:
-        result = verify_package(args.package, args.output)
+        result = verify_package(args.package, args.output, build_node=args.build_node)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, configparser.Error, ET.ParseError) as error:
         print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False))
         return 1

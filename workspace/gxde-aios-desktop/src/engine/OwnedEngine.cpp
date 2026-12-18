@@ -54,6 +54,12 @@ bool scriptFile(const QFileInfo &file)
         && (suffix == "js" || suffix == "mjs" || suffix == "cjs");
 }
 
+// Both the read-only capability check and the Host must use this installation.
+void sanitizeManagedEnvironment(QProcessEnvironment &environment)
+{
+    for (const auto *name : {"GXDE_DSH_NODE", "GXDE_DSH_CLI", "NODE_PATH", "NODE_OPTIONS"})
+        environment.remove(QString::fromLatin1(name));
+}
 
 // The shipped web profile prints exactly this root URL. Requiring the explicit
 // numeric bind address avoids DNS, proxy roots, URL normalization and ambiguity.
@@ -89,6 +95,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
     : QObject(parent), m_transport(transport), m_engine(engine)
 {
     Q_ASSERT(transport && engine);
+    readInstallation();
 #ifdef Q_OS_UNIX
     m_status = tr("本机引擎尚未启动。你可以在这里启动引擎，也可以粘贴已有引擎的启动链接。");
 #else
@@ -143,6 +150,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
 
 OwnedEngine::~OwnedEngine()
 {
+    cancelProbe();
     m_startup.stop();
     m_shutdown.stop();
     if (m_transport) disconnect(m_transport, nullptr, this, nullptr);
@@ -242,15 +250,104 @@ bool OwnedEngine::chooseWorkspaceDirectory(QQuickItem *opener, const QString &st
     return true;
 }
 
-bool OwnedEngine::browserUseSupported() const
+QString OwnedEngine::readInstallation()
 {
-    return GXDE_DSH_MANAGED_RUNTIME;
+    m_browserUseSupported = false;
+    m_computerUseIdentity = {};
+#if GXDE_DSH_MANAGED_RUNTIME
+    const auto rootPath = ManagedHostFiles::root();
+    if (rootPath.isEmpty()) return tr("本安装的受管运行时缺失；请修复桌面安装。");
+#ifdef Q_OS_MACOS
+    if (!ManagedHostFiles::insideBundle(rootPath))
+        return tr("本安装的受管运行时路径越出应用包；请修复桌面安装。");
+#endif
+    const QDir root(rootPath);
+    const auto manifestPath = ManagedHostFiles::file(root, QStringLiteral("gxde-host-runtime.json"));
+    QFile manifest(manifestPath);
+    if (manifestPath.isEmpty() || !manifest.open(QIODevice::ReadOnly))
+        return tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装。");
+    const auto metadata = QJsonDocument::fromJson(manifest.readAll()).object();
+    if (!ManagedHostFiles::matches(metadata))
+        return tr("本安装的受管运行时清单无效或不适用于此桌面；请修复桌面安装。");
+    m_node = ManagedHostFiles::executable(root, metadata.value("node"));
+    m_cli = ManagedHostFiles::file(root, metadata.value("entry"));
+    if (m_node.isEmpty() || !scriptFile(QFileInfo(m_cli)))
+        return tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。");
+
+    m_browserUseSupported = !ManagedHostFiles::executable(root, metadata.value("browserExecutable")).isEmpty();
+    const auto computer = metadata.value("computerUse").toObject();
+    if (computer.value("schemaVersion").toDouble() == 2 && !computer.value("package").toString().isEmpty()
+        && !computer.value("provider").toString().isEmpty()) {
+        m_computerUseIdentity = {{"schemaVersion", 2}, {"platform", metadata.value("platform")},
+            {"arch", metadata.value("arch")}, {"package", computer.value("package")},
+            {"provider", computer.value("provider")}};
+    }
+#endif
+    return {};
+}
+
+void OwnedEngine::refreshCapabilities()
+{
+    if (!canStart() || m_probe) return;
+    readInstallation();
+    m_browserUseEnabled &= m_browserUseSupported;
+    if (m_computerUseIdentity.isEmpty())
+        m_computerUseSupported = m_computerUseEnabled = false;
+    else
+        checkComputerUse();
+    emit changed();
+}
+
+void OwnedEngine::cancelProbe()
+{
+    if (!m_probe) return;
+    auto *probe = std::exchange(m_probe, nullptr);
+    probe->disconnect(this);
+    probe->kill();
+    probe->deleteLater();
+}
+
+void OwnedEngine::checkComputerUse()
+{
+    // The installed Host owns the native package, helper and version checks.
+    // This probe neither starts a web profile nor requests local authorization.
+    auto *probe = new QProcess(this);
+    m_probe = probe;
+    auto environment = m_phase == Phase::Checking ? m_environment : QProcessEnvironment::systemEnvironment();
+    sanitizeManagedEnvironment(environment);
+    probe->setProcessEnvironment(environment);
+    probe->setStandardInputFile(QProcess::nullDevice());
+    probe->setStandardErrorFile(QProcess::nullDevice());
+    const auto complete = [this, probe](bool ok) {
+        probe->deleteLater();
+        m_probe = nullptr;
+        m_computerUseSupported = ok;
+        m_computerUseEnabled &= ok;
+        if (m_phase == Phase::Checking) startProcess();
+        else emit changed();
+    };
+    connect(probe, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) complete(false);
+    });
+    connect(probe, &QProcess::finished, this, [this, probe, complete](int code, QProcess::ExitStatus status) {
+        complete(status == QProcess::NormalExit && code == 0 && probe->bytesAvailable() <= 4096
+                 && QJsonDocument::fromJson(probe->readAllStandardOutput()).object() == m_computerUseIdentity);
+    });
+    QTimer::singleShot(5000, probe, &QProcess::kill);
+    probe->start(m_node, {m_cli, QStringLiteral("--check-computer-use")}, QIODevice::ReadOnly);
 }
 
 void OwnedEngine::setBrowserUseEnabled(bool enabled)
 {
-    if (!canStart() || !browserUseSupported() || m_browserUseEnabled == enabled) return;
+    if (!canStart() || (enabled && !browserUseSupported()) || m_browserUseEnabled == enabled) return;
     m_browserUseEnabled = enabled;
+    emit changed();
+}
+
+void OwnedEngine::setComputerUseEnabled(bool enabled)
+{
+    if (!canStart() || checkingComputerUse() || (enabled && !computerUseSupported()) || m_computerUseEnabled == enabled) return;
+    m_computerUseEnabled = enabled;
     emit changed();
 }
 
@@ -293,7 +390,6 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     if (!restarting) {
         m_environment = QProcessEnvironment::systemEnvironment();
         m_workingDirectory = QDir::currentPath();
-        m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
     }
     const auto localHome = McpStdioSettings::localHome(m_environment.value(QStringLiteral("DSH_HOME")));
     McpStdioSettings::LaunchOverlay overlay;
@@ -305,53 +401,17 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         return false;
     }
 #if GXDE_DSH_MANAGED_RUNTIME
-    const auto rootPath = ManagedHostFiles::root();
-    if (rootPath.isEmpty()) {
-        setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。"));
+    cancelProbe();
+    const auto error = readInstallation();
+    if (!error.isEmpty()) {
+        setStatus(error);
         return false;
     }
-#ifdef Q_OS_MACOS
-    if (!ManagedHostFiles::insideBundle(rootPath)) {
-        setStatus(tr("本安装的受管运行时路径越出应用包；请修复桌面安装。"));
-        return false;
-    }
-#endif
-    const QDir root(rootPath);
-    const auto manifestPath = ManagedHostFiles::file(root, QStringLiteral("gxde-host-runtime.json"));
-    QFile manifest(manifestPath);
-    if (manifestPath.isEmpty() || !manifest.open(QIODevice::ReadOnly)) {
-        setStatus(tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装。"));
-        return false;
-    }
-    const auto document = QJsonDocument::fromJson(manifest.readAll());
-    const auto metadata = document.object();
-    if (!ManagedHostFiles::matches(metadata)) {
-        setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；请修复桌面安装。"));
-        return false;
-    }
-    const auto node = ManagedHostFiles::file(root, metadata.value("node"));
-    const auto cli = ManagedHostFiles::file(root, metadata.value("entry"));
-    if (node.isEmpty() || !QFileInfo(node).isExecutable() || !scriptFile(QFileInfo(cli))) {
-        setStatus(tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。"));
-        return false;
-    }
-    const auto browserValue = metadata.value("browserExecutable");
-    if (!browserValue.isNull()) {
-        const auto browser = ManagedHostFiles::file(root, browserValue);
-        if (browser.isEmpty() || !QFileInfo(browser).isExecutable()) {
-            setStatus(tr("本安装的受管运行时浏览器文件缺失、不可执行或路径越界；请修复桌面安装。"));
-            return false;
-        }
-    } else if (m_launchBrowserUse) {
-        setStatus(tr("本安装未包含隔离浏览器运行时，无法启用浏览器工具。请安装完整运行时，或取消本次浏览器选择后启动。"));
-        return false;
-    }
-    m_node = node;
-    m_cli = cli;
-    // Legacy deployment overrides and Node module injection must not redirect
-    // a managed installation to a different host or source dependency tree.
-    for (const auto *name : {"GXDE_DSH_NODE", "GXDE_DSH_CLI", "NODE_PATH", "NODE_OPTIONS"})
-        m_environment.remove(QString::fromLatin1(name));
+    // A missing optional component revokes that choice, never the ordinary
+    // engine. Reinstalling it must not silently restore a previous opt-in.
+    m_browserUseEnabled &= m_browserUseSupported;
+    if (m_computerUseIdentity.isEmpty()) m_computerUseSupported = m_computerUseEnabled = false;
+    sanitizeManagedEnvironment(m_environment);
 #else
     if (restarting) {
         m_mcpOverlay = std::move(overlay);
@@ -404,6 +464,18 @@ void OwnedEngine::start()
 
 void OwnedEngine::launch()
 {
+    if (m_computerUseEnabled) {
+        m_phase = Phase::Checking;
+        m_restartPending = false;
+        checkComputerUse();
+        setStatus(tr("正在启动本机引擎…"));
+        return;
+    }
+    startProcess();
+}
+
+void OwnedEngine::startProcess()
+{
     auto *process = new QProcess(this);
     m_process = process;
     const auto generation = ++m_generation;
@@ -433,7 +505,8 @@ void OwnedEngine::launch()
                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
                           QStringLiteral("--port"), QStringLiteral("0")};
     if (!m_mcpOverlay.path.isEmpty()) arguments.append({QStringLiteral("--patch"), m_mcpOverlay.path});
-    if (m_launchBrowserUse) arguments.append(QStringLiteral("--browser-use"));
+    if (m_browserUseEnabled) arguments.append(QStringLiteral("--browser-use"));
+    if (m_computerUseEnabled) arguments.append(QStringLiteral("--computer-use"));
 #if defined(Q_OS_WIN) && GXDE_DSH_MANAGED_RUNTIME
     // EOF on this private pipe also notifies the Host if its parent disappears.
     arguments.insert(1, QStringLiteral("--windows-desktop-stdin"));
@@ -590,6 +663,10 @@ void OwnedEngine::revokeConnection()
     m_connectionOwned = false;
     m_restartPending = false;
     m_restoreSession.clear();
+    if (m_phase == Phase::Checking) {
+        cancelProbe();
+        m_phase = Phase::Idle;
+    }
     if (m_phase == Phase::Connecting) {
         m_startup.stop();
         m_phase = Phase::Running;
@@ -687,9 +764,8 @@ void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProce
     process->deleteLater();
     m_phase = Phase::Idle;
     if (wantedRestart && m_restartPending && m_allowConnect && clean && m_transport && m_engine) {
-        // Recheck this installation's files after shutdown, but keep the chosen
-        // flags/environment. Never turn missing managed dependencies into a
-        // different host, a cached URL, or a replayed prompt/tool operation.
+        // Keep the environment and only the choices still supported after shutdown.
+        // Never switch hosts, replay a cached URL or repeat a tool operation.
         if (prepareLaunch(true)) {
             launch();
         } else {

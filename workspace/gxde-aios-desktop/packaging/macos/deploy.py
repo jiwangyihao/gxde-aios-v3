@@ -3,6 +3,11 @@
 
 Fresh build (explicit native SDK/dependency prefixes; PREFIX must not exist):
   python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD
+Prepare PAYLOAD on the same Mac with the release plugins checkout:
+  node scripts/browser-cache.mjs prepare --browser-cache CACHE
+  node scripts/package-host.mjs --output PAYLOAD --browser-cache CACHE --computer-use
+For a slim build omit both optional inputs to package-host and pass --slim to deploy.py.
+Pass --addon-inputs DIR for the pinned macOS 14 require-builtin rebuild (see require_builtin.py).
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
   python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD \
       --existing-app INPUT.app --executable-sha256 HEX --qml-source MATCHING_CHECKOUT/qml
@@ -366,11 +371,36 @@ def sign_copy(bundle, images, run):
     run(['/usr/bin/codesign', '--verify', '--deep', '--strict', bundle])
 
 
+def verify_upstream(apps, run):
+    if apps:
+        # Chrome for Testing is linker-signed, not an independently sealed .app. Its full
+        # byte/link tree is verified against the source pins before and after deployment.
+        run(['/usr/bin/codesign', '--verify', '--deep', '--strict', apps['computerUse']])
+
+
+def verify_chromium_images(contents, browser, images, run):
+    # On an executable inside .app, codesign validates the whole bundle instead of
+    # the linker's signature. A temporary hard link on the staging volume checks
+    # the exact image without copying it or changing upstream code or resources.
+    checked = 0
+    with tempfile.TemporaryDirectory(dir=contents.parent.parent) as temp:
+        standalone = Path(temp) / 'image'
+        for name in images:
+            path = contents / name
+            if path.is_relative_to(browser):
+                os.link(path, standalone)
+                run(['/usr/bin/codesign', '--verify', '--strict', standalone])
+                standalone.unlink()
+                checked += 1
+    return checked
+
+
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ('prefix', 'qt', 'gxtk7-prefix', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
     parser.add_argument('--notices', type=Path, help='additional redistribution notices (UTF-8 files)')
+    parser.add_argument('--slim', action='store_true', help='require a Host without Chromium or Computer Use')
     parser.add_argument('--addon-inputs', type=Path, help='pinned macOS require-builtin sources (see require_builtin.py)')
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
@@ -397,7 +427,7 @@ def deploy(args):
     required_file(qt / 'plugins/platforms', 'libqcocoa.dylib')
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
-    runtime = inspect_runtime(args.host_runtime, 'arm64')
+    runtime = inspect_runtime(args.host_runtime, 'arm64', complete=not args.slim)
     third_party = args.notices.resolve(strict=True) if args.notices else None
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
@@ -409,6 +439,7 @@ def deploy(args):
         raise ValueError('CMake not found; use --cmake /absolute/path/to/cmake')
     prefix.mkdir(mode=0o700)  # Refuse an existing prefix, even if empty; never overwrite a previous package.
     result = {'status': 'failed', 'appLaunched': False, 'notarized': False, 'signing': 'not yet signed',
+              'profile': 'slim' if args.slim else 'complete',
               'source': 'existing managed developer bundle' if existing else 'native CMake Desktop install',
               'hostInputManifestSha256': sha(runtime['manifest']), 'hostVersions': runtime['metadata']['versions']}
     try:
@@ -428,6 +459,7 @@ def deploy(args):
             qt_version = subprocess.check_output([qtpaths, '--query', 'QT_VERSION'], cwd=work, env=env, text=True).strip()
             require_qt_version(qt_version, toolkit)
             result['qtVersion'] = qt_version
+            verify_upstream(runtime['apps'], run)
             selected_host = select_host(runtime['root'], work)
             bundle_images(selected_host)  # Reject invalid native code/links before CMake copies the payload.
             result['gxtk7InputFingerprint'] = toolkit['fingerprint']
@@ -456,7 +488,6 @@ def deploy(args):
             qml_inventory.parent.mkdir(parents=True, exist_ok=True)
             qml_inventory.write_text(json.dumps(result['qmlInputs'], sort_keys=True) + '\n', encoding='utf-8')
             stage_toolkit_native(toolkit, contents)
-            toolkit_edges(contents, toolkit, run)
             if existing:
                 host = contents / HOST_ROOT
                 if host.is_symlink():
@@ -472,9 +503,13 @@ def deploy(args):
                     shutil.copy2(SOURCE.parent / 'gxde-aios-plugins/packages/workspace' / name, notices / name)
             if third_party:
                 stage_notices(third_party, contents)
-            staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
+            staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64', complete=not args.slim)
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
+            # Keep both original upstream signatures out of Qt deployment, rewriting and lipo.
+            for role, path in staged_runtime['apps'].items():
+                path.rename(work / role)
+            toolkit_edges(contents, toolkit, run)
             if args.addon_inputs:
                 result['requireBuiltin'] = stage_require_builtin(contents, args.addon_inputs, run)
             # macdeployqt only includes the SVG image handler when it sees a link to QtSvg.
@@ -514,11 +549,22 @@ def deploy(args):
                         run(['/usr/bin/lipo', path, '-thin', 'arm64', '-output', target])
                         shutil.copymode(path, target); os.replace(target, path)
             images = bundle_paths(contents, qt, run)
+            # Sign only the images we deployed. Restore the sealed applications as resources
+            # before signing the parent so its resource envelope covers every original byte.
+            for role, path in staged_runtime['apps'].items():
+                (work / role).rename(path)
             sign_copy(app, images, run)
             result['signing'] = 'ad hoc (-), verified locally; no Developer ID or notarization'
             # Relocate under a different parent before checking. Publish the whole bundle only after the audit.
             relocated = work/'relocated package'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); app.rename(relocated)
-            result['audit'] = verify(relocated)
+            result['audit'] = verify(relocated, complete=not args.slim)
+            apps = result['audit']['managedHost']['applications']
+            verify_upstream({role: relocated / 'Contents' / path for role, path in apps.items()}, run)
+            if apps:
+                result['computerUseSignatureVerified'] = True
+                result['chromiumImageSignaturesVerified'] = verify_chromium_images(
+                    relocated / 'Contents', relocated / 'Contents' / apps['chromium'],
+                    result['audit']['machO']['images'], run)
             run(['/usr/bin/codesign', '--verify', '--deep', '--strict', relocated])
             result['signatureVerifiedAfterRelocation'] = True
             if args.addon_inputs:

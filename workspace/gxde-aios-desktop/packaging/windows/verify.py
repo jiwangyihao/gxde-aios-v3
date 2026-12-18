@@ -30,14 +30,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("directory", type=Path)
     parser.add_argument('--arch', choices=('x64', 'arm64'), required=True)
-    parser.add_argument('--complete', action='store_true', help='check the extracted x64 release including its managed Host and notices')
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument('--complete', action='store_true', help='check the x64 desktop, managed Host, Windows consent, Chromium and notices')
+    edition.add_argument('--slim', action='store_true', help='check the x64 desktop and Host without optional capabilities')
     args = parser.parse_args()
     try:
-        if args.complete:
+        if args.complete or args.slim:
             if args.arch != 'x64':
                 parser.error('the managed Windows release requires x64')
             from package_desktop import verify_release
-            result = verify_release(args.directory)
+            result = verify_release(args.directory, slim=args.slim)
         else:
             result = verify(args.directory, args.arch)
         print(json.dumps(result, ensure_ascii=False, indent=2))

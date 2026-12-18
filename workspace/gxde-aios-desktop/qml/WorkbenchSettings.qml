@@ -435,6 +435,9 @@ GX.GXSettingsDialog {
             id: engineSection
             readonly property var hosts: dialog.shell.appChatHosts
             readonly property var transport: hosts.currentTransport
+            readonly property var owned: dialog.shell.appOwnedEngine
+            readonly property bool choosingTools: editing && owned.canStart
+            onChoosingToolsChanged: if (choosingTools) Qt.callLater(owned.refreshCapabilities)
             onTransportChanged: launchUrl.clear()
             onEditingChanged: if (!editing) launchUrl.clear()
             Connections {
@@ -526,25 +529,51 @@ GX.GXSettingsDialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: engineSection.dialog.shell.appOwnedEngine.statusText
+                text: engineSection.owned.statusText
             }
-            GX.CheckBox {
-                objectName: "browserUseEnabled"
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: qsTr("本次启用隔离浏览器工具")
-                checked: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled
-                enabled: engineSection.dialog.shell.appOwnedEngine.browserUseSupported && engineSection.dialog.shell.appOwnedEngine.canStart
-                onToggled: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled = checked
-                Accessible.description: browserUseHint.text
-            }
-            GX.Label {
-                id: browserUseHint
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: engineSection.dialog.shell.appOwnedEngine.browserUseSupported
-                    ? qsTr("启动引擎前可开启隔离浏览器。开启后，浏览器操作不会逐次询问。")
-                    : qsTr("此版本不提供隔离浏览器。")
+                spacing: Metrics.spaceXS
+                GX.CheckBox {
+                    objectName: "browserUseEnabled"
+                    Layout.fillWidth: true
+                    text: qsTr("本次启用隔离浏览器工具")
+                    checked: engineSection.owned.browserUseEnabled
+                    enabled: engineSection.choosingTools && engineSection.owned.browserUseSupported
+                    onToggled: engineSection.owned.browserUseEnabled = checked
+                    Accessible.name: text
+                    Accessible.description: browserUseHint.text
+                }
+                GX.Label {
+                    id: browserUseHint
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    text: engineSection.owned.browserUseSupported
+                        ? qsTr("启动引擎前可开启隔离浏览器。开启后，浏览器操作不会逐次询问。")
+                        : qsTr("未安装可用的隔离浏览器，不会改用你的浏览器。")
+                }
+                GX.CheckBox {
+                    objectName: "computerUseEnabled"
+                    Layout.topMargin: Metrics.spaceS
+                    Layout.fillWidth: true
+                    text: qsTr("本次启用电脑控制工具")
+                    checked: engineSection.owned.computerUseEnabled
+                    enabled: engineSection.choosingTools && engineSection.owned.computerUseSupported
+                        && !engineSection.owned.checkingComputerUse
+                    onToggled: engineSection.owned.computerUseEnabled = checked
+                    Accessible.name: text
+                    Accessible.description: computerUseHint.text
+                }
+                GX.Label {
+                    id: computerUseHint
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    text: engineSection.owned.checkingComputerUse ? qsTr("正在检查本机电脑控制组件…")
+                        : engineSection.owned.computerUseSupported ? qsTr("开启工具不代表授权。控制电脑前，仍需在本机确认。")
+                        : engineSection.owned.canStart ? qsTr("未安装可用的本机电脑控制组件。") : qsTr("本次未启用电脑控制。")
+                }
             }
             Flow {
                 Layout.fillWidth: true
@@ -552,19 +581,19 @@ GX.GXSettingsDialog {
                 SettingsActionButton {
                     objectName: "ownedEngineStart"
                     text: qsTr("启动本机引擎")
-                    enabled: engineSection.dialog.shell.appOwnedEngine.canStart
-                    onClicked: engineSection.dialog.shell.appOwnedEngine.start()
+                    enabled: engineSection.owned.canStart
+                    onClicked: engineSection.owned.start()
                 }
                 SettingsActionButton {
                     objectName: "ownedEngineRestart"
                     text: qsTr("重启本机引擎")
-                    enabled: engineSection.dialog.shell.appOwnedEngine.canRestart
-                    onClicked: engineSection.dialog.shell.appOwnedEngine.restart()
+                    enabled: engineSection.owned.canRestart
+                    onClicked: engineSection.owned.restart()
                 }
                 SettingsActionButton {
                     objectName: "ownedEngineStop"
                     text: qsTr("停止本机引擎")
-                    enabled: engineSection.dialog.shell.appOwnedEngine.canStop
+                    enabled: engineSection.owned.canStop
                     onClicked: {
                         const shell = engineSection.dialog.shell
                         if (shell.appKeepalivePreferences.enabled && !shell.appKeepalivePreferences.setEnabled(false))

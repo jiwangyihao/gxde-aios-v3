@@ -337,6 +337,14 @@ private slots:
         QTRY_VERIFY((dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")))
                     && dialog != win && dialog->isVisible() && dialog->isExposed());
 
+        auto *computer = windowItem(dialog, QStringLiteral("computerUseEnabled"));
+        QVERIFY(computer && !computer->property("checked").toBool());
+        auto *accessible = QAccessible::queryAccessibleInterface(computer);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), chinese ? QStringLiteral("本次启用电脑控制工具")
+                                                          : QStringLiteral("Enable Computer Use for this run"));
+        QVERIFY(!accessible->text(QAccessible::Description).isEmpty());
+
         // An authenticated external engine is usable, but the local Stop and Restart controls cannot act on it.
         app.transport.login(peer.launch());
         QTRY_VERIFY(app.chat.connected());

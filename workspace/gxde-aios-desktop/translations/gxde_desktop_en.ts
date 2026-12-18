@@ -2139,10 +2139,6 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>No executable Node and dsh JavaScript entry point were found. Install a trusted dsh/Node runtime or set absolute paths in GXDE_DSH_NODE and GXDE_DSH_CLI. Shell wrappers are not run.</translation>
         </message>
         <message>
-            <source>本安装未包含隔离浏览器运行时，无法启用浏览器工具。请安装完整运行时，或取消本次浏览器选择后启动。</source>
-            <translation>This installation has no isolated browser runtime. Install the full runtime or turn off the browser option before starting.</translation>
-        </message>
-        <message>
             <source>本机引擎启动输出行超过大小限制，已取消连接。</source>
             <translation>A line of local engine startup output exceeded the size limit. The connection was cancelled.</translation>
         </message>
@@ -2237,10 +2233,6 @@ Text and images remain local. Check the conversation list, then explicitly resto
         <message>
             <source>本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。</source>
             <translation>The bundled runtime is missing the Node executable or JavaScript entry point, or one of their paths points outside the application package. Repair the desktop installation.</translation>
-        </message>
-        <message>
-            <source>本安装的受管运行时浏览器文件缺失、不可执行或路径越界；请修复桌面安装。</source>
-            <translation>The bundled browser is missing, cannot be run, or has a path outside the application package. Repair the desktop installation.</translation>
         </message>
         <message>
             <source>无法启动本机引擎；请检查受信任的 Node/CLI 安装。</source>
@@ -4576,8 +4568,28 @@ Fingerprint: %3</translation>
             <translation>Turn this on before starting the engine to use the isolated browser. It won’t ask before each action.</translation>
         </message>
         <message>
-            <source>此版本不提供隔离浏览器。</source>
-            <translation>The isolated browser isn’t available in this build.</translation>
+            <source>未安装可用的隔离浏览器，不会改用你的浏览器。</source>
+            <translation>No usable isolated browser is installed. Your own browser won’t be used instead.</translation>
+        </message>
+        <message>
+            <source>本次启用电脑控制工具</source>
+            <translation>Enable Computer Use for this run</translation>
+        </message>
+        <message>
+            <source>正在检查本机电脑控制组件…</source>
+            <translation>Checking local Computer Use components…</translation>
+        </message>
+        <message>
+            <source>开启工具不代表授权。控制电脑前，仍需在本机确认。</source>
+            <translation>Enabling this tool does not grant access. You must still approve control on this computer.</translation>
+        </message>
+        <message>
+            <source>未安装可用的本机电脑控制组件。</source>
+            <translation>No usable local Computer Use components are installed.</translation>
+        </message>
+        <message>
+            <source>本次未启用电脑控制。</source>
+            <translation>Computer Use is off for this run.</translation>
         </message>
         <message>
             <source>启动本机引擎</source>

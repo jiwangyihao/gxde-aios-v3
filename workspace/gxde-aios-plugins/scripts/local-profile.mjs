@@ -5,6 +5,7 @@ import { dirname, isAbsolute, relative, sep } from 'node:path';
 import { isJsExpr } from '@deepseek-ai/cordis-plugin-loader';
 import { composeEntries, loadOverlayPatches, loadProfileDirectory, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot';
 import { installedRuntime, managedBrowserConfig, requireInstalledComputerUse, runtimeFile, runtimeModule } from './runtime-manifest.mjs';
+import { computerUsePackage, computerUseProviderName, macAdapter, macBundle, macUI, windowsAdapter, windowsConsent } from './computer-use-runtime.mjs';
 
 const localPath = (pkg, runtime) => {
   const path = pkg.startsWith('file:') ? fileURLToPath(pkg) : isAbsolute(pkg) ? pkg : null;
@@ -123,12 +124,33 @@ export function prepareModelScopeProfile(profile, installAnchor, overlays = []) 
   return profile;
 }
 
+// Neither the native Windows SDK nor the macOS helper may be selected or reconfigured by a profile.
+const nativePackages = new Set([windowsConsent, windowsAdapter, macAdapter, macBundle, macUI,
+  'dsh-computer-use-windows', 'dsh-codex-computer-use']);
+function nativeComputerUsePatches(runtime, binding, selected) {
+  if (selected.providers.length || selected.registries.length) {
+    throw new Error('Native Computer Use requires a single installation-owned registry and provider.');
+  }
+  const guarded = runtimeFile(runtime, 'scripts/computer-use-runtime.mjs', 'local computer-use entry');
+  if (process.platform === 'win32') return [{ insert: [
+    entry('computer-use', '@deepseek-ai/dsh-computer-use', {}, runtime),
+    { id: 'gxde-windows-local-consent', name: guarded },
+  ] }];
+  // The stock bundle's only conditional is its Darwin check. Materialize it here, before JSON serialization.
+  const rows = composeEntries([bundleLayer(macBundle, runtime, binding.patchPath)]);
+  const required = ['@deepseek-ai/dsh-computer-use', macAdapter, macUI];
+  if (rows.length !== required.length || rows.some((row, i) => row.name !== runtimeModule(runtime, required[i]))) {
+    throw new Error('Invalid official macOS Computer Use permission bundle');
+  }
+  return [{ insert: rows.map(({ id, name }, i) => ({ id, name: i === 1 ? guarded : name })) }];
+}
+
 /** Prepare local rows without persisting enables or helper paths; the root launch record governs activation. */
-export function prepareComputerUseProfile(profile, runtime, { computerUse = false, overlays = [] } = {}) {
+export function prepareComputerUseProfile(profile, runtime, { computerUse = false, overlays = [],
+  binding = computerUse ? requireInstalledComputerUse(runtime) : null } = {}) {
   const originalProfile = profile;
-  const providerPackage = 'gxde-dsh-computer-use', registryPackage = '@deepseek-ai/dsh-computer-use';
-  const binding = computerUse ? requireInstalledComputerUse(runtime) : null;
-  const providerName = binding?.providerName ?? 'gxde-computer-use-linux';
+  const providerPackage = computerUsePackage, registryPackage = '@deepseek-ai/dsh-computer-use';
+  const providerName = computerUseProviderName;
   const packages = new Map();
   const packageOf = name => {
     if (typeof name !== 'string') return undefined;
@@ -149,6 +171,9 @@ export function prepareComputerUseProfile(profile, runtime, { computerUse = fals
         const inactive = disabled || row.disabled === true;
         const uncertain = conditional || (row.disabled !== undefined && typeof row.disabled !== 'boolean');
         const pkg = packageOf(row.name);
+        if (!inactive && nativePackages.has(pkg)) {
+          throw new Error('Native Computer Use must use the trusted local --computer-use selection, not a profile or adapter override.');
+        }
         const target = pkg === providerPackage || row.id === providerName ? providers
           : pkg === registryPackage || row.id === 'computer-use' ? registries : null;
         const record = { row, pkg, disabled: inactive };
@@ -167,12 +192,16 @@ export function prepareComputerUseProfile(profile, runtime, { computerUse = fals
   };
   const compose = (selected, patches = []) => composeEntries([...selected.layers.map(layer => layer.patches), selected.patches, overlays, patches]);
   let selected = inspect(compose(profile));
+  if (profile.skippedBundles.some(bundle => nativePackages.has(bundle.packageName))) {
+    throw new Error('Unavailable native Computer Use bundle; use the trusted local --computer-use selection.');
+  }
   if (!computerUse) {
     if (selected.providers.some(row => !row.disabled) || profile.skippedBundles.some(bundle => bundle.packageName === providerPackage)) {
       throw new Error('GXDE Computer Use requires the trusted local --computer-use option and a validated installed Linux helper.');
     }
     return { profile, patches: [] };
   }
+  if (process.platform !== 'linux') return { profile, patches: nativeComputerUsePatches(runtime, binding, selected) };
 
   // Resolve launch-owned inserts through all saved and CLI settings first. Keep the
   // result in invocation overlays, not transient bundle layers that native HMR drops.
@@ -218,15 +247,52 @@ export function prepareComputerUseProfile(profile, runtime, { computerUse = fals
   return { profile: originalProfile, patches };
 }
 
+// Check the effective rows, not just the generated inserts: native --patch
+// overlays run last and could otherwise switch to an unverified browser or CDP.
+function requireBrowserSelection(profile, home, patches, overlays, selected) {
+  const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches, home, patches, overlays]);
+  const expected = new Map(selected.map(row => [row.id, row]));
+  function visit(entries, conditional = false) {
+    for (const row of entries) {
+      if (row.disabled === true) continue;
+      const uncertain = conditional || (row.disabled !== undefined && row.disabled !== false);
+      const name = typeof row.name === 'string' && row.name.startsWith('file:') ? fileURLToPath(row.name) : row.name;
+      if (row.id === 'browser-use' || row.id === 'experimental-browser-use-playwright-mcp'
+        || (typeof name === 'string' && /(?:^|[\\/])@deepseek-ai[\\/]dsh-(?:browser-use|experimental-browser-use-playwright-mcp)(?:[\\/]|$)/.test(name))) {
+        const binding = expected.get(row.id);
+        if (!binding || uncertain || name !== binding.name || (binding.config && (row.config?.mode !== 'launch'
+          || row.config.headless !== true || row.config.executablePath !== binding.config.executablePath))) {
+          throw new Error('Browser Use requires --browser-use and the verified managed Chromium; profile or --patch overrides are not allowed.');
+        }
+        expected.delete(row.id);
+      }
+      if ((row.group || row.name === 'cordis:group' || row.name === '@deepseek-ai/cordis-plugin-group') && Array.isArray(row.config)) {
+        visit(row.config, uncertain);
+      }
+    }
+  }
+  visit(rows);
+  if (expected.size) throw new Error('A profile or --patch disabled the managed --browser-use provider or registry.');
+}
+
 /** Desktop overlay; native DSH owns models, credentials, sessions and authorization. */
-export function localProfile({ browserUse = false, remoteCompanion = true } = {}) {
+export function localProfile({ browserUse = false, remoteCompanion = true, browserProfile, browserHome = [], browserOverlays = [] } = {}) {
+  if (typeof browserUse !== 'boolean') throw new TypeError('browserUse must be an explicit local boolean selection');
   const runtime = installedRuntime();
-  const browserConfig = browserUse && runtime ? managedBrowserConfig(runtime) : { mode: 'launch', headless: true };
+  const browserConfig = browserUse && runtime ? managedBrowserConfig(runtime) : undefined;
+  const browser = browserUse ? [
+    entry('browser-use', '@deepseek-ai/dsh-browser-use', {}, runtime),
+    entry('experimental-browser-use-playwright-mcp', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
+      { config: browserConfig ?? { mode: 'launch', headless: true } }, runtime),
+  ] : [];
+  if (browserUse && !runtime && !JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).packageManager) {
+    throw new Error('Cannot enable --browser-use without the managed Host manifest. Reinstall the complete Host.');
+  }
   const remote = remoteCompanion ? bundleLayer('gxde-plugin-remote-companion', runtime) : [];
   if (remoteCompanion === 'reuse') {
     for (const patch of remote) if (patch.insert) patch.insert = patch.insert.filter(row => row.id !== 'ds-harness-remote');
   }
-  return [
+  const patches = [
     ...bundleLayer('gxde-plugin-workspace', runtime),
     ...bundleLayer('gxde-plugin-portal', runtime),
     ...bundleLayer('gxde-plugin-todo', runtime),
@@ -235,13 +301,11 @@ export function localProfile({ browserUse = false, remoteCompanion = true } = {}
     { insert: [
       entry('dsh-go-bridge', 'dsh-go-bridge', {}, runtime),
       entry('gxde-plugin-session-deletion', 'gxde-plugin-session-deletion', {}, runtime),
-      ...(browserUse ? [
-        entry('browser-use', '@deepseek-ai/dsh-browser-use', {}, runtime),
-        entry('experimental-browser-use-playwright-mcp', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
-          { config: browserConfig }, runtime),
-      ] : []),
+      ...browser,
     ] },
   ];
+  if (runtime && browserProfile) requireBrowserSelection(browserProfile, browserHome, patches, browserOverlays, browser);
+  return patches;
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
   process.stdout.write(JSON.stringify(localProfile(),null,2)+'\n');

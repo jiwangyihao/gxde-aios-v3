@@ -7,10 +7,14 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { installedRuntime, managedBrowserConfig, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
+import { installedRuntime, requireComputerUsePayload, requireInstalledPackages, requireInstalledNativeModules,
+  runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
+import { browserTarget, inspectBrowserCache } from './browser-runtime.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 import { requireWindowsPE } from './windows-runtime.mjs';
-import { computerUseHelper as computerUseHelperFile, computerUsePackage, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
+import { computerUseFiles, computerUseHelper as computerUseHelperFile, computerUseHelperVersion, computerUsePackage,
+  computerUseTargets, consentFiles, macAdapter, macBundle, macUI, readComputerUsePackage, requireComputerUseHelper,
+  windowsAdapter, windowsConsent } from './computer-use-runtime.mjs';
 import { fileSha256 } from './host-preparation.mjs';
 import { copyInstalledDependencies, inspectInstalledInput } from './installed-host-input.mjs';
 import { prepareTerminal, terminalPackage } from './terminal-release.mjs';
@@ -22,7 +26,8 @@ const nativeChildEnv = () => process.platform === 'win32'
   ? Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]])) : {};
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'gxde-plugin-modelscope', 'gxde-plugin-session-deletion']);
-const hostScripts = ['start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
+const hostScripts = ['start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
+  'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs', 'browser-runtime.mjs', 'browser-cache.mjs', 'browser-pins.json'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);
@@ -145,37 +150,28 @@ async function selectLinuxGlibcBinaries(staging) {
   for (const path of discarded) await rm(path, { recursive: true, force: true });
 }
 
-async function copyBrowser(staging, cache, versions, node) {
-  const ownedCache = await realpath(resolve(cache));
-  const require = createRequire(join(staging, 'package.json'));
-  const core = dirname(require.resolve('playwright-core/package.json'));
-  const descriptor = (await json(join(core, 'browsers.json'))).browsers.find(browser => browser.name === 'chromium');
-  if (!descriptor?.revision || !descriptor.browserVersion) throw new Error('Pinned Playwright does not describe its Chromium runtime');
-  // Let the installed, pinned official API select its native browser path; never discover a user browser.
-  const { stdout } = await run(node, ['--input-type=module', '--eval',
-    'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath());'], {
-    cwd: staging, env: { ...nativeChildEnv(), PLAYWRIGHT_BROWSERS_PATH: ownedCache },
-  });
-  const executable = stdout.trim();
-  const browserDirectory = join(ownedCache, `chromium-${descriptor.revision}`);
-  const actualBrowserDirectory = await realpath(browserDirectory);
-  if (!inside(ownedCache, actualBrowserDirectory) || !inside(actualBrowserDirectory, await realpath(executable))) {
-    throw new Error('--browser-cache must contain the pinned official Chromium inside its own cache directory');
+async function browserInput(cache, destination) {
+  if (cache === undefined) return null;
+  if (typeof cache !== 'string' || !cache.trim()) throw new Error('--browser-cache requires a Playwright cache root');
+  try {
+    const root = await realpath(resolve(cache));
+    if (inside(root, await canonicalOutput(destination))) throw new Error('--output must be outside the browser cache');
+    const target = browserTarget();
+    const binding = inspectBrowserCache(root, target);
+    return { source: join(root, target.browserDirectory, target.folder), target, binding };
+  } catch (cause) {
+    throw new Error(`Invalid --browser-cache: ${cause.message}`, { cause });
   }
-  await walkLinks(browserDirectory, async path => {
-    if (!inside(actualBrowserDirectory, await realpath(path))) throw new Error(`Browser cache has an external link: ${path}`);
-  });
-  await access(executable, constants.X_OK);
-  if (process.platform === 'darwin') requireMachO(executable, process.arch, true);
-  if (process.platform === 'win32') requireWindowsPE(executable, process.arch, true);
-  const { stdout: browserVersion } = await run(executable, ['--version'], { env: nativeChildEnv() });
-  if (!browserVersion.trim().endsWith(' ' + descriptor.browserVersion)) {
-    throw new Error(`Browser cache does not contain pinned Chromium ${descriptor.browserVersion}`);
-  }
-  const destination = join(staging, 'browsers', `chromium-${descriptor.revision}`);
-  await cp(browserDirectory, destination, { recursive: true, dereference: true, force: false, errorOnExist: true });
-  versions.chromium = descriptor.browserVersion;
-  return relative(staging, join(destination, relative(browserDirectory, executable))).split(sep).join('/');
+}
+
+async function copyBrowser(staging, input, versions) {
+  if (!input) return { browserExecutable: null };
+  const { source, target, binding } = input;
+  const destination = join(staging, 'browsers', target.browserDirectory, target.folder);
+  // Copy only the admitted distribution, preserving relative .framework links and signatures.
+  await cp(source, destination, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true });
+  versions.chromium = target.chromiumVersion;
+  return binding;
 }
 
 /** Windows npm Node capsules omit notices; bind the full official ZIP notice to the packaged binary. */
@@ -244,12 +240,18 @@ async function canonicalOutput(path) {
   }
 }
 
-async function computerUseInput(provider, helper, output) {
-  if (provider === undefined && helper === undefined) return null;
-  if (provider === undefined || helper === undefined) {
-    throw new Error('--computer-use-provider and --computer-use-helper must be supplied together');
+async function computerUseInput(selected, provider, helper, version, output) {
+  if (typeof selected !== 'boolean') throw new TypeError('--computer-use requires an explicit boolean selection');
+  const supplied = [provider, helper, version].some(value => value !== undefined);
+  if (!selected && !supplied) return null;
+  if (process.platform !== 'linux') {
+    if (supplied) throw new Error('The standalone computer-use provider and helper require native Linux');
+    return {};
   }
-  if (process.platform !== 'linux') throw new Error('Computer-use packaging requires native Linux');
+  if (!selected || provider === undefined || helper === undefined || version === undefined) {
+    throw new Error('--computer-use, --computer-use-provider, --computer-use-helper and --computer-use-version must be supplied together');
+  }
+  if (version !== computerUseHelperVersion) throw new Error('Expected gxde-computer-use (= ' + computerUseHelperVersion + ')');
   if (typeof provider !== 'string' || !provider || typeof helper !== 'string' || !isAbsolute(helper)) {
     throw new Error('--computer-use-provider must be a package directory and --computer-use-helper must be an absolute file');
   }
@@ -262,31 +264,59 @@ async function computerUseInput(provider, helper, output) {
       }
     }
   }
-  return { ...input, helperPath, helperSha256: requireComputerUseHelper(helperPath) };
+  if (helperPath !== helper || !helperPath.endsWith(computerUseHelperFile)) {
+    throw new Error('--computer-use-helper must be an original, non-linked usr/bin/gxde-computer-use file');
+  }
+  const helperSha256 = requireComputerUseHelper(helperPath);
+  if (process.arch === 'x64' && helperSha256 !== '6236b823a228abd90a3cb6b28672022b81b2f5c7bcb6704dcf181447dbffb8ae') {
+    throw new Error('Unexpected gxde-computer-use 1.1.0 amd64 helper SHA-256 digest');
+  }
+  return { ...input, helperSha256 };
 }
 
-async function copyComputerUse(staging, input, versions) {
-  const destination = join(staging, 'node_modules', computerUsePackage);
-  await mkdir(destination);
-  // Copy the real installed pack verbatim, including materialized declarations, never its
-  // node_modules, source/tests, or lifecycle scripts. The producer patch is not rewritten.
-  for (const [name, source] of input.files) {
-    const target = join(destination, name);
-    await mkdir(dirname(target), { recursive: true });
-    await copyFile(source, target, constants.COPYFILE_EXCL);
+async function prepareComputerUse(staging, input, versions) {
+  const modules = join(staging, 'node_modules');
+  const platform = input && process.platform;
+  // The two official distribution roots have no npm OS constraint. Never ship a second backend.
+  if (platform !== 'win32') {
+    for (const name of [windowsAdapter, '@trycua', '@ubjs']) await rm(join(modules, name), { recursive: true, force: true });
   }
-  const helper = join(staging, computerUseHelperFile);
-  await mkdir(dirname(helper), { recursive: true });
-  await copyFile(input.helperPath, helper, constants.COPYFILE_EXCL);
-  await chmod(helper, 0o755);
-  const helperSha256 = requireComputerUseHelper(helper);
-  if (helperSha256 !== input.helperSha256) throw new Error('Computer-use helper changed while copying; nothing was published');
-  versions[computerUsePackage] = input.manifest.version;
-  return { package: computerUsePackage, provider: computerUseProviderName, helper: computerUseHelperFile, helperSha256 };
+  if (platform !== 'darwin') {
+    for (const name of [macAdapter, macBundle, macUI]) await rm(join(modules, name), { recursive: true, force: true });
+  }
+  if (!input) return null;
+  const target = computerUseTargets[platform];
+  const capability = { schemaVersion: 2, package: target.package, provider: target.provider };
+  if (platform === 'linux') {
+    // Only the JS provider belongs to Host. The separate deb owns the helper and safety center.
+    const directory = join(modules, computerUsePackage);
+    await mkdir(directory);
+    for (const [name, source] of input.files) {
+      const destination = join(directory, name);
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(source, destination, constants.COPYFILE_EXCL);
+    }
+    Object.assign(capability, { helper: computerUseHelperFile, helperVersion: computerUseHelperVersion, helperSha256: input.helperSha256 });
+  } else if (platform === 'win32') {
+    const source = await realpath(join(root, '../gxde-aios-platform/windows-consent'));
+    const directory = join(modules, windowsConsent);
+    await mkdir(directory);
+    for (const name of consentFiles) {
+      await copyFile(runtimeFile({ root: source }, name, 'Windows consent layer'), join(directory, name), constants.COPYFILE_EXCL);
+    }
+    versions['@deepseek-ai/dsh-tools'] = versions['@deepseek-ai/dsh-computer-use'];
+  } else {
+    const other = process.arch === 'arm64' ? 'x64' : 'arm64';
+    await rm(join(modules, macAdapter, 'native/bin/darwin-' + other), { recursive: true, force: true });
+  }
+  Object.assign(versions, target.versions);
+  capability.files = computerUseFiles(staging, platform);
+  return capability;
 }
 
 /** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
-export async function packageHost({ output, browserCache, computerUseProvider, computerUseHelper,
+export async function packageHost({ output, browserCache, computerUse: selectedComputerUse = false,
+  computerUseProvider, computerUseHelper, computerUseVersion,
   installedSource, installReceipt, installReceiptSha256, nodeDistribution, restrictedCommands = false } = {}) {
   if (typeof restrictedCommands !== 'boolean') throw new TypeError('restrictedCommands must be an explicit boolean selection');
   if (restrictedCommands && (process.platform !== 'linux' || process.arch !== 'x64')) {
@@ -299,12 +329,13 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
   if (recovery.some(value => value !== undefined) && recovery.some(value => typeof value !== 'string' || !value)) {
     throw new Error('--installed-source, --install-receipt and --install-receipt-sha256 must be supplied together');
   }
-  const computerUseSource = await computerUseInput(computerUseProvider, computerUseHelper, destination);
+  const computerUseSource = await computerUseInput(selectedComputerUse, computerUseProvider, computerUseHelper, computerUseVersion, destination);
   if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))
     && !(process.platform === 'win32' && process.arch === 'x64')) {
     throw new Error(`Host runtime packaging does not support ${process.platform}/${process.arch}; use native Linux, macOS x64/arm64 or Windows x64, without cross-target overrides`);
   }
   requireNativeEnvironment();
+  const browserSource = await browserInput(browserCache, destination);
   const source = await json(join(root, 'package.json'));
   const expectedBun = source.packageManager.replace(/^bun@/, '');
   const installed = installedSource ? await inspectInstalledInput({ candidateRoot: root, installedSource,
@@ -388,19 +419,19 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     }
     await writeFile(companionPatch, JSON.stringify(companionLayer, null, 2) + '\n');
     const versions = { bun: bunVersion };
-    const computerUse = computerUseSource ? await copyComputerUse(staging, computerUseSource, versions) : null;
     for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
       const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
       versions[name] = manifest.version;
       const expected = source.dependencies[name];
       if (expected && /^\d/.test(expected) && manifest.version !== expected) throw new Error(`Installed ${name} ${manifest.version}, expected ${expected}`);
     }
+    const computerUse = await prepareComputerUse(staging, computerUseSource, versions);
     const { nodeRelative, node, nodePackage, nodeLicense } = await preparePackagedNode(staging, versions, { nodeDistribution });
     // node's trusted installer fetches its native archive. Keep its binary and license,
     // not a duplicate executable, development headers or the installer's nested npm lock.
     await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
     if (process.platform === 'win32') await rm(join(nodePackage, 'bin/node'), { force: true });
-    const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
+    const browser = await copyBrowser(staging, browserSource, versions);
     // Remove links while their targets still exist, including any unselected workspace bins.
     await finishLinks(staging, discarded);
     if (process.platform === 'linux' && ['x64', 'arm64'].includes(process.arch) && process.report.getReport().header.glibcVersionRuntime) {
@@ -422,7 +453,7 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     }, null, 2) + '\n');
     await writeFile(join(staging, runtimeManifestName), JSON.stringify({
       schemaVersion: 1, platform: process.platform, arch: process.arch,
-      node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+      node: nodeRelative, entry: 'scripts/start-host.mjs', ...browser, versions,
       terminal,
       ...(restrictedBinding ? { restrictedCommands: restrictedBinding } : {}),
       ...(nodeLicense ? { nodeLicense } : {}),
@@ -433,13 +464,19 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     await finishLinks(staging, [], true);
     const runtime = installedRuntime(staging);
     requireInstalledPackages(runtime);
+    if (computerUse) requireComputerUsePayload(runtime);
     if (process.platform === 'win32') {
       // Use the installed Node, not the packager's Node/Bun ABI, to load selected native addons.
       await run(node, ['--input-type=module', '--eval',
         'import { installedRuntime, requireInstalledHost } from "./scripts/runtime-manifest.mjs"; requireInstalledHost(installedRuntime());'],
       { cwd: staging, env: nativeChildEnv(), timeout: 15000 });
     } else requireInstalledNativeModules(runtime);
-    if (browserExecutable) managedBrowserConfig(runtime);
+    if (browserSource) {
+      // Re-read the staged bytes with the bundled Node. Windows GUI Chrome has no stdout --version contract.
+      await run(node, ['scripts/browser-cache.mjs', 'verify', '--host', staging, '--launch'], {
+        cwd: staging, env: nativeChildEnv(), timeout: 45000,
+      });
+    }
     await requireEmptyOutput(destination);
     // rename replaces only a new/empty directory; it never recursively deletes the user's output.
     await rename(staging, destination);
@@ -454,15 +491,18 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const { values } = parseArgs({ options: {
       output: { type: 'string' }, 'browser-cache': { type: 'string' }, help: { type: 'boolean', short: 'h' },
       'computer-use-provider': { type: 'string' }, 'computer-use-helper': { type: 'string' },
+      'computer-use': { type: 'boolean', default: false }, 'computer-use-version': { type: 'string' },
       'installed-source': { type: 'string' }, 'install-receipt': { type: 'string' },
       'install-receipt-sha256': { type: 'string' }, 'node-distribution': { type: 'string' },
       'restricted-commands': { type: 'boolean', default: false },
     } });
-    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use-provider <installed-package-directory> --computer-use-helper <absolute-native-helper>] [--restricted-commands]\n'
+    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use] [--restricted-commands]\n'
+      + 'Linux --computer-use requires --computer-use-provider <unpacked-provider> --computer-use-helper <absolute-staging-root>/usr/bin/gxde-computer-use --computer-use-version 1.1.0. Windows and macOS use their native locked packages.\n'
       + 'Build the selected runtime packages first. Uses the frozen production lock, or read-only --installed-source with --install-receipt and --install-receipt-sha256. Windows requires the exact official --node-distribution (defaults beside the packager Node) for complete notices. Restricted commands are opt-in, native Linux x64 only, and require a local GNU C compiler and GNU ld; the default package never builds or exports a worker.\n');
     else process.stdout.write(`Prepared host runtime: ${await packageHost({
       output: values.output, browserCache: values['browser-cache'],
       computerUseProvider: values['computer-use-provider'], computerUseHelper: values['computer-use-helper'],
+      computerUse: values['computer-use'], computerUseVersion: values['computer-use-version'],
       installedSource: values['installed-source'], installReceipt: values['install-receipt'],
       installReceiptSha256: values['install-receipt-sha256'], nodeDistribution: values['node-distribution'],
       restrictedCommands: values['restricted-commands'],

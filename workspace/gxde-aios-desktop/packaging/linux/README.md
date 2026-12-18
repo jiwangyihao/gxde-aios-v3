@@ -19,6 +19,12 @@ sudo apt install --no-install-recommends \
 
 在「设置 → 引擎连接」启动 `/usr/libexec/gxde-aios/host` 下的本机引擎。应用菜单「退出」会停止本桌面启动的宿主；关闭窗口可能只隐藏到托盘。`sudo apt remove gxde-aios-desktop` 只卸载桌面及随包宿主，不会删除单独安装的控制包；`gxde-computer-use --safety` 仍可打开安全中心。确认不再需要时可另行卸载控制包。
 
+### 受管能力（新构建，不追溯到 r3）
+
+正式版 `X-GXDE-Host-Profile: full` 自带与 Playwright 锁匹配的 Chromium，只用本安装的 `host/browsers`，不搜索系统浏览器、不在首次启动下载。`gxde-computer-use` 必须与 `Depends` 的精确版本和 Host 清单中的 SHA256 一致。桌面包只带 Linux provider，独立包唯一拥有 `/usr/bin/gxde-computer-use` 和安全中心。升级控制包时须同时提供重新绑定的桌面包。
+
+普通启动默认不启用两项能力。在本机引擎设置中分别选择；缺失或不匹配时该项不可用，可继续普通启动。直接向 Host 显式传 `web --browser-use` 或 `web --computer-use` 则在对应能力不可用时拒绝，不偷换为系统组件。启用、预检成功都不代表获得桌面操作权限；仍需逐次本地同意。`slim` 精简包两项都不提供，单独安装浏览器或控制包也不会开启。
+
 保活需要已安装的受管 DSH 运行时，以及发行版 GXDE K9 的普通用户 XDG 登录入口。在「设置 → 引擎连接」先启动本机引擎，再选择「登录后保活桌面与本机引擎」。仅管理本桌面启动的当前用户 Host，外接 Host 不受管理；停止本机引擎或退出应用会取消保活。未安装支持、登录入口被停用或使用自定义桌面数据目录时，界面说明不可用，手动启动仍可用。旧版默认允许桌面任务的设置不会自动启用新的 Host 保活，须重新明确选择。
 
 任务使用 [GXDE K9 2.0.0 的普通用户入口](https://github.com/GXDE-OS/gxde-k9/tree/d2cb5e2bd3ac50de83b0ec2f886fd02e19bb84f3/src)，不是新增系统服务。界面保存的是用户请求，不把偏好或任务文件当作调度器正在运行的证明。本包不启动 K9，不修改其系统任务权限。
@@ -50,10 +56,26 @@ python3 -B packaging/linux/build_deb.py \
   --version 0.1.0+local1
 ```
 
-以上默认本地验包模式使用 `GXDE_BUILD_COMPUTER_USE=ON`，内置控制程序和安全中心，不能与独立包同时安装。`--external-computer-use` 改为 `OFF` 并强制依赖 `gxde-computer-use (>= 1.1.0)`。项目发行模式自动选择独立包，要求构建机已安装它，并通过 `--dsh-runtime-dir` 指向准备好的 Linux 受管宿主目录：
+以上默认本地验包模式使用 `GXDE_BUILD_COMPUTER_USE=ON`，内置控制程序和安全中心，声明与独立包冲突。仅本地 `--external-computer-use` 可用最低版本依赖。正式模式自动关闭内置程序，要求原生构建机已装待发行的独立包，使用同一次 `package-host.mjs` 制备两项能力，不向旧 Host 补拷文件。
+
+按插件工作区的冻结依赖构建步骤准备 JS 包，在 `../gxde-aios-plugins` 下执行（`work` 为独立绝对路径，`helper_deb` 为已核摘要的独立包绝对路径）：
+
+```sh
+node scripts/browser-cache.mjs prepare --browser-cache "$work/browsers"
+dpkg-deb -x "$helper_deb" "$work/helper"
+(cd ../gxde-aios-platform/provider && npm pack --offline --pack-destination "$work")
+tar -xzf "$work"/gxde-dsh-computer-use-*.tgz -C "$work"
+node scripts/package-host.mjs --output "$work/host" --browser-cache "$work/browsers" \
+  --computer-use --computer-use-provider "$work/package" \
+  --computer-use-helper "$work/helper/usr/bin/gxde-computer-use" \
+  --computer-use-version "$(dpkg-deb -f "$helper_deb" Version)"
+```
+
+已有官方缓存可用 `verify --browser-cache` 代替 `prepare`。验包使用同版源码中的浏览器锁和控制包静态检查器，不运行输入包内的代码。构建与独立验包都使用受信任的 Node 24.12.0；Debian 13 默认的 Node 20 不支持 Host 脚本所需的 `registerHooks`，请传 `--build-node /path/to/trusted/node`，不得指向待检 Host。返回 Desktop 目录，指定上述 Host 和下文媒体组件：
 
 ```sh
 python3 -B packaging/linux/build_deb.py --project-release \
+  --build-node /path/to/trusted/node \
   --dsh-runtime-dir /path/to/prepared/host --portal-media-dir /path/to/prepared/portal-media \
   --expect-system debian:13 \
   --build-dir /path/to/private/project-build \
@@ -61,6 +83,8 @@ python3 -B packaging/linux/build_deb.py --project-release \
 ```
 
 新构建使用 Release、`/usr` 安装前缀及全核并行编译（`os.cpu_count()`）。已有构建的源码、安装布局、系统 QML 模块根、控制程序开关和指定的宿主路径必须与本次构建一致。打包入口不下载运行时。
+
+精简版用 `node scripts/package-host.mjs --output "$work/slim-host"`，不传 `--browser-cache`、`--computer-use` 或绑定参数。再在 Desktop 目录用 `python3 -B packaging/linux/build_deb.py --slim --dsh-runtime-dir "$work/slim-host" --build-dir "$work/slim-build" --output "$work/slim-out" --version 0.1.0+slim1`。它不安装也不依赖控制包，禁止与 `--project-release`、`--external-computer-use` 混用。两种模式不得共用构建目录。
 
 `--expect-system` 检查实际构建系统，不是跨发行版标签。默认使用本地验包身份，`--project-release` 使用项目维护人身份；只有获得授权才能通过 `--maintainer` 指定其他维护人。
 
@@ -147,10 +171,19 @@ ELF 架构来自实际文件头。桌面和内置控制程序的依赖由 `dpkg-
 可在一个不存在的临时目录中独立验包并解包，不执行应用：
 
 ```sh
-python3 -B packaging/linux/verify.py package.deb --output /path/to/new-extraction
+python3 -B packaging/linux/verify.py package.deb --build-node /path/to/trusted/node --output /path/to/new-extraction
 ```
 
 验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。内置模式必须包含同架构的可执行 `/usr/bin/gxde-computer-use` 和 `gxde-computer-use-safety.desktop`；独立模式必须声明足够版本的控制包依赖且不得重复安装这两个文件。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝普通用户无法遍历的目录、维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
+
+在独立 Debian 13 安装根内，以普通用户、新 HOME、私有显示和会话总线运行。前两条分别做正式版浏览器实际启动和控制包绑定预检；普通启动应在两种版本都可用。精简版的前两条和显式启用命令应拒绝。不要公开 Host 启动链接。
+
+```sh
+cd /usr/libexec/gxde-aios/host
+node_modules/node/bin/node scripts/browser-cache.mjs verify --host "$PWD" --launch
+node_modules/node/bin/node scripts/start-host.mjs --check-computer-use
+node_modules/node/bin/node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
+```
 
 ## Portal 本地朗读
 

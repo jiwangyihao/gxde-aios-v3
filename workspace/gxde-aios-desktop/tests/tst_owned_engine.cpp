@@ -134,9 +134,20 @@ void stopChild(int) { childStopped = 1; }
 
 int runLifecycleChild(QCoreApplication &application)
 {
-    // Wrong feature flags fail startup rather than merely echoing arguments.
-    if (application.arguments().contains(QStringLiteral("--browser-use"))
-        != (qEnvironmentVariable("GXDE_TEST_EXPECT_BROWSER") == QStringLiteral("1"))) return 65;
+    const auto arguments = application.arguments();
+    if (arguments.sliced(2) == QStringList{QStringLiteral("--check-computer-use")}) {
+        if (qEnvironmentVariableIsSet("NODE_OPTIONS") || qEnvironmentVariableIsSet("NODE_PATH")) return 62;
+        QFile result(QFileInfo(arguments.at(1)).dir().filePath(QStringLiteral("probe.json")));
+        if (!result.open(QIODevice::ReadOnly)) return 63;
+        const auto bytes = result.readAll();
+        return std::fwrite(bytes.constData(), 1, bytes.size(), stdout) == size_t(bytes.size()) ? 0 : 64;
+    }
+    // Check each generation independently, including after a component disappears.
+    QFile expected(qEnvironmentVariable("GXDE_TEST_OWNED_ROOT") + "/expected-flags");
+    if (!expected.open(QIODevice::ReadOnly)) return 65;
+    const auto flags = expected.readAll();
+    if (arguments.count(QStringLiteral("--browser-use")) != int(flags.contains("browser"))
+        || arguments.count(QStringLiteral("--computer-use")) != int(flags.contains("computer"))) return 65;
     if (std::signal(SIGTERM, stopChild) == SIG_ERR) return 66;
     const auto token = (QUuid::createUuid().toRfc4122() + QUuid::createUuid().toRfc4122())
                            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
@@ -163,10 +174,10 @@ class OwnedEngineTest final : public QObject
     {
         return save(runtime + "/gxde-host-runtime.json", QJsonDocument(metadata).toJson());
     }
-    void selectPeer(const LifecyclePeer &peer, bool browser)
+    void selectPeer(const LifecyclePeer &peer, bool browser, bool computer = false)
     {
         qputenv("GXDE_TEST_OWNED_PORT", QByteArray::number(peer.listener.serverPort()));
-        qputenv("GXDE_TEST_EXPECT_BROWSER", browser ? "1" : "0");
+        QVERIFY(save(sandbox + "/expected-flags", QByteArray(browser ? "browser" : "") + (computer ? "computer" : "")));
     }
 
 private slots:
@@ -231,6 +242,11 @@ private slots:
         DshTransport transport;
         ChatEngine chat(&transport);
         OwnedEngine owned(&transport, &chat);
+        QVERIFY(!owned.browserUseSupported());
+        QVERIFY(!owned.computerUseSupported());
+        owned.setBrowserUseEnabled(true);
+        owned.setComputerUseEnabled(true);
+        QVERIFY(!owned.computerUseEnabled());
         QVERIFY(!owned.browserUseEnabled());
         owned.start();
         QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
@@ -257,8 +273,8 @@ private slots:
         QCOMPARE(owned.browserUseEnabled(), selected);
         QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
         const auto firstPid = owned.findChild<QProcess *>()->processId();
-        // A restart must use the launch snapshot, not a changed ambient flag.
-        selectPeer(peer, !selected);
+        // The ambient environment no longer points at our peer. Restart must keep the snapshot.
+        qunsetenv("GXDE_TEST_OWNED_PORT");
         owned.restart();
         QVERIFY(owned.hasProcess() && !owned.canStart());
         owned.setBrowserUseEnabled(!selected);
@@ -382,13 +398,110 @@ private slots:
     }
 
 #if GXDE_DSH_MANAGED_RUNTIME
+    void staleBrowserChoice_data()
+    {
+        QTest::addColumn<QString>("fault");
+        for (const auto *fault : {"omitted", "null", "missing", "nonexecutable", "directory", "absolute", "parent", "symlink"})
+            QTest::newRow(fault) << QString::fromLatin1(fault);
+    }
+    void staleBrowserChoice()
+    {
+        QFETCH(QString, fault);
+        LifecyclePeer peer;
+        QVERIFY(peer.start());
+        selectPeer(peer, false);
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        OwnedEngine owned(&transport, &chat);
+        QVERIFY(owned.browserUseSupported());
+        owned.setBrowserUseEnabled(true);
+        QVERIFY(owned.browserUseEnabled());
+        const auto browser = runtime + "/bin/browser";
+        if (fault == "omitted") metadata.remove("browserExecutable");
+        else if (fault == "null") metadata.insert("browserExecutable", QJsonValue::Null);
+        else if (fault == "nonexecutable") QVERIFY(QFile::setPermissions(browser, QFile::ReadOwner));
+        else if (fault == "directory") metadata.insert("browserExecutable", "bin");
+        else if (fault == "absolute") metadata.insert("browserExecutable", ambient + "/node");
+        else if (fault == "parent") metadata.insert("browserExecutable", "bin/../bin/browser");
+        else {
+            QVERIFY(QFile::remove(browser));
+            if (fault == "symlink") QVERIFY(QFile::link(ambient + "/node", browser));
+        }
+        QVERIFY(saveManifest());
+        owned.start();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        QVERIFY(!owned.browserUseSupported() && !owned.browserUseEnabled());
+        owned.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        QVERIFY(transport.authenticated() && chat.connected());
+        owned.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canStart(), 3000);
+        owned.setBrowserUseEnabled(true);
+        QVERIFY(!owned.browserUseEnabled());
+    }
+
+    void computerUseSelection_data()
+    {
+        QTest::addColumn<QString>("loss");
+        for (const auto *loss : {"none", "browser", "computer", "wrong-provider", "before-start"})
+            QTest::newRow(loss) << QString::fromLatin1(loss);
+    }
+    void computerUseSelection()
+    {
+        QFETCH(QString, loss);
+        QJsonObject identity{{"schemaVersion", 2}, {"package", "test-package"}, {"provider", "test-provider"}};
+        metadata.insert("computerUse", identity);
+        QVERIFY(saveManifest());
+        identity.insert("platform", metadata.value("platform"));
+        identity.insert("arch", metadata.value("arch"));
+        const auto result = runtime + "/scripts/probe.json";
+        QVERIFY(save(result, QJsonDocument(identity).toJson()));
+        qputenv("NODE_OPTIONS", "test-untrusted");
+        qputenv("NODE_PATH", QFile::encodeName(ambient));
+        LifecyclePeer peer;
+        QVERIFY(peer.start());
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        OwnedEngine owned(&transport, &chat);
+        owned.refreshCapabilities();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.computerUseSupported(), 3000);
+        QVERIFY(!owned.computerUseEnabled());
+        owned.setComputerUseEnabled(true);
+        owned.setBrowserUseEnabled(true);
+        QVERIFY(owned.computerUseEnabled() && owned.browserUseEnabled());
+        if (loss == "before-start") QVERIFY(QFile::remove(result));
+        selectPeer(peer, true, loss != "before-start");
+        owned.start();
+        owned.setComputerUseEnabled(false);
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        QCOMPARE(owned.computerUseEnabled(), loss != "before-start");
+        owned.setComputerUseEnabled(false);
+        const bool computer = loss == "none" || loss == "browser";
+        if (loss == "browser") QVERIFY(QFile::remove(runtime + "/bin/browser"));
+        if (loss == "computer") QVERIFY(QFile::remove(result));
+        if (loss == "wrong-provider") {
+            identity.insert("provider", "another-provider");
+            QVERIFY(save(result, QJsonDocument(identity).toJson()));
+        }
+        selectPeer(peer, loss != "browser", computer);
+        owned.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        QVERIFY(transport.authenticated() && chat.connected());
+        QCOMPARE(owned.browserUseEnabled(), loss != "browser");
+        QCOMPARE(owned.computerUseEnabled(), computer);
+        QCOMPARE(owned.computerUseSupported(), computer);
+        owned.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canStart(), 3000);
+        OwnedEngine next(&transport, &chat);
+        QVERIFY(!next.computerUseEnabled());
+    }
+
     void managedDependencyRefusal_data()
     {
         QTest::addColumn<QString>("fault");
         for (const auto *fault : {"missing-runtime", "missing-manifest", "malformed-manifest", "schema", "platform", "arch",
                                  "missing-node", "nonexecutable-node", "missing-entry", "absolute-node", "parent-node",
-                                 "node-symlink", "entry-symlink", "manifest-symlink", "missing-browser", "outside-browser",
-                                 "browser-not-packaged"})
+                                 "node-symlink", "entry-symlink", "manifest-symlink"})
             QTest::newRow(fault) << QString::fromLatin1(fault);
 #ifdef Q_OS_MACOS
         QTest::newRow("runtime-symlink") << QStringLiteral("runtime-symlink");
@@ -404,8 +517,6 @@ private slots:
         else if (fault == "arch") metadata.insert("arch", "different-architecture");
         else if (fault == "absolute-node") metadata.insert("node", ambient + "/node");
         else if (fault == "parent-node") metadata.insert("node", QDir(runtime).relativeFilePath(ambient + "/node"));
-        else if (fault == "outside-browser") metadata.insert("browserExecutable", ambient + "/node");
-        else if (fault == "browser-not-packaged") metadata.insert("browserExecutable", QJsonValue::Null);
         QVERIFY(saveManifest());
         if (fault == "missing-runtime") QVERIFY(QDir(runtime).removeRecursively());
 #ifdef Q_OS_MACOS
@@ -430,15 +541,15 @@ private slots:
             QVERIFY(QFile::copy(runtime + "/gxde-host-runtime.json", outside));
             QVERIFY(QFile::remove(runtime + "/gxde-host-runtime.json"));
             QVERIFY(QFile::link(outside, runtime + "/gxde-host-runtime.json"));
-        } else if (fault == "missing-browser") QVERIFY(QFile::remove(runtime + "/bin/browser"));
+        }
         LifecyclePeer peer;
         QVERIFY(peer.start());
-        selectPeer(peer, fault == "browser-not-packaged");
+        selectPeer(peer, false);
         DshTransport transport;
         ChatEngine chat(&transport);
         OwnedEngine owned(&transport, &chat);
         QSignalSpy connections(&transport, &DshTransport::connectionRequested);
-        owned.setBrowserUseEnabled(fault == "browser-not-packaged");
+        QVERIFY(!owned.browserUseSupported() && !owned.computerUseSupported());
         owned.start();
         QVERIFY(!owned.hasProcess() && owned.canStart() && !owned.canRestart());
         QVERIFY(!transport.authenticated() && connections.isEmpty());
@@ -454,7 +565,7 @@ private slots:
     {
         QTest::addColumn<QString>("missing");
         QTest::newRow("entry-removed") << QStringLiteral("scripts/fixture.mjs");
-        QTest::newRow("browser-removed") << QStringLiteral("bin/browser");
+        QTest::newRow("node-removed") << QStringLiteral("bin/node");
     }
     void restartRefusesRemovedManagedDependency()
     {

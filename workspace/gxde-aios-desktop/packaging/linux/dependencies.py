@@ -390,7 +390,7 @@ def _package_member(packages: _Packages, record: dict, suffix: str) -> Path:
     return paths[0]
 
 
-def _gxtk7_file_evidence(packages: _Packages, path: Path) -> dict:
+def _file_evidence(packages: _Packages, path: Path) -> dict:
     value = hashlib.sha256()
     size = 0
     with path.open("rb") as stream:
@@ -432,16 +432,35 @@ def require_gxtk7_depends(expression: str) -> None:
             raise DependencyError(f"Depends must require {name} >= {minimum}, without an alternative substitute")
 
 
-def external_computer_use(expression: str) -> bool:
+def external_computer_use(expression: str, *, bound_version: str | None = None) -> bool:
     groups = [group for group in _parse_depends(expression)
               if any(atom[0] == COMPUTER_USE_PACKAGE for atom in group)]
     if not groups:
+        if bound_version is not None:
+            raise DependencyError('Missing independent gxde-computer-use dependency')
         return False
     _, arch, operator, version = groups[0][0]
     if (len(groups) != 1 or len(groups[0]) != 1 or arch not in (None, "native")
             or operator not in ("=", ">=") or not _version_at_least(_Commands(), version, COMPUTER_USE_MINIMUM)):
         raise DependencyError(f"Depends must require {COMPUTER_USE_PACKAGE} >= {COMPUTER_USE_MINIMUM} without alternatives")
+    if bound_version is not None and (operator != '=' or version != bound_version):
+        raise DependencyError(f'Depends must pin {COMPUTER_USE_PACKAGE} (= {bound_version}) to the Host binding')
     return True
+
+
+def _helper_dependency(packages: _Packages, binding: dict) -> tuple[str, dict]:
+    record = packages.named(COMPUTER_USE_PACKAGE)
+    version = record['version']
+    expression = f'{COMPUTER_USE_PACKAGE} (= {version})'
+    external_computer_use(expression, bound_version=binding['helperVersion'])
+    path = _package_member(packages, record, '/usr/bin/' + COMPUTER_USE_PACKAGE)
+    if (str(path) != binding['helper'] or path.resolve() != path or not path.stat().st_mode & 0o001
+            or inspect_elf(path)['architecture'] != packages.architecture):
+        raise DependencyError('Invalid installed native gxde-computer-use executable')
+    evidence = _file_evidence(packages, path)
+    if evidence['sha256'] != binding['helperSha256']:
+        raise DependencyError('Installed gxde-computer-use SHA256 differs from the Host binding')
+    return expression, {'kind': 'external-computer-use', **evidence}
 
 
 def require_portal_media_depends(expression: str) -> None:
@@ -527,7 +546,7 @@ def _gxtk7_runtime(packages: _Packages, qml: dict, images: dict) -> dict:
     for path in (str(typeinfo), str(backing)):
         if path not in module["files"]:
             module["files"].append(path)
-    evidence = {path: _gxtk7_file_evidence(packages, path) for path in [*members, bernese]}
+    evidence = {path: _file_evidence(packages, path) for path in [*members, bernese]}
     return {"module": module["name"], "resource_prefix": ":/qt-project.org/imports/QtQuick/Controls/Gxde/",
             "files": [evidence[path] for path in members],
             "backing": {**evidence[backing], "elf": backing_elf},
@@ -879,7 +898,8 @@ def _resolve_system_sonames(sonames: set[str], architecture: str, commands: _Com
     return resolved
 
 
-def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool = False) -> dict:
+def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool = False,
+            helper_binding: dict | None = None) -> dict:
     """Return native Depends and file-backed evidence for this installed snapshot.
 
     ``work`` is outside the payload and retains the dpkg inspection control file.
@@ -1105,7 +1125,9 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
     contributions.append((f"{core_owner['package']} (>= {_version_floor(core_owner['version'], QT_MINIMUM)})", {
         "kind": "desktop-qt-minimum", "minimum": QT_MINIMUM, "file": core[0]["path"], "owner": core[0]["owner"],
     }))
-    if external_helper:
+    if helper_binding is not None:
+        contributions.append(_helper_dependency(packages, helper_binding))
+    elif external_helper:
         contributions.append((f"{COMPUTER_USE_PACKAGE} (>= {COMPUTER_USE_MINIMUM})",
                               {"kind": "external-computer-use", "minimum": COMPUTER_USE_MINIMUM}))
     depends, reasons = _merge_depends(contributions, commands)
@@ -1118,6 +1140,7 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
         raise DependencyError(f"Current installed snapshot does not satisfy derived Depends: {check.stderr.strip()}")
     return {
         "architecture": native, "depends": depends, "target": target,
+        "helper_binding": helper_binding,
         "qt": {"version": version, "minimum": QT_MINIMUM, "tools": tools, "core": core[0]},
         "elf": elf, "managed_host_elf": managed_host_elf, "portal_demucs_elf": demucs_elf, "qml": qml, "plugins": plugins,
         "gxtk7": gxtk7,

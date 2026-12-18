@@ -4,7 +4,8 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } fro
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { copyNativeNodeLicense, packageHost } from '../scripts/package-host.mjs';
-import { installedRuntime, requireInstalledHost, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from '../scripts/runtime-manifest.mjs';
+import { installedRuntime, managedBrowserConfig, requireComputerUsePayload, requireInstalledHost, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from '../scripts/runtime-manifest.mjs';
+import { computerUseTargets } from '../scripts/computer-use-runtime.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from '../scripts/native-runtime.mjs';
 import { checkComputerUsePackage } from './computer-use-package-checks.mjs';
 import { checkWindowsRuntime } from './windows-runtime-checks.mjs';
@@ -422,10 +423,27 @@ try {
     browserExecutable: null, versions: { node: process.versions.node } };
   await put(join(launcherRoot, runtimeManifestName), JSON.stringify(launchManifest));
   assert.throws(() => requireInstalledHost(installedRuntime(launcherRoot)), /Launch with the bundled Node/);
+  assert.throws(() => managedBrowserConfig(installedRuntime(launcherRoot)), /no managed Chromium.*--browser-cache/);
   await writeFile(join(launcherRoot, runtimeManifestName), JSON.stringify({ ...launchManifest, arch: 'x64;arm64' }));
   assert.throws(() => installedRuntime(launcherRoot), /unsupported schema, platform or architecture/);
   await writeFile(join(launcherRoot, runtimeManifestName), JSON.stringify({ ...launchManifest, browserExecutable: '../binary fixture' }));
-  assert.throws(() => installedRuntime(launcherRoot), /relative file inside/);
+  const damaged = installedRuntime(launcherRoot);
+  assert.throws(() => managedBrowserConfig(damaged), /--browser-use.*relative file inside/);
+  await writeFile(join(launcherRoot, runtimeManifestName), JSON.stringify({ ...launchManifest, browserExecutable: 'node',
+    versions: { ...launchManifest.versions, chromium: null, '@deepseek-ai/dsh-computer-use': null,
+      [computerUseTargets[process.platform].package]: null } }));
+  const wrongVersion = installedRuntime(launcherRoot);
+  assert.throws(() => managedBrowserConfig(wrongVersion), /--browser-use.*Expected Chromium/);
+  assert.throws(() => requireComputerUsePayload(wrongVersion), /no packaged computer-use capability/);
+  await writeFile(join(launcherRoot, runtimeManifestName), JSON.stringify({ ...launchManifest,
+    versions: { ...wrongVersion.manifest.versions, '@deepseek-ai/dsh-base': null } }));
+  assert.throws(() => installedRuntime(launcherRoot), /missing its package versions/);
+  const browserOutput = join(directory, 'browser-output');
+  await assert.rejects(packageHost({ output: browserOutput, browserCache: '' }), /--browser-cache/);
+  const cache = join(directory, 'browser-cache');
+  await mkdir(cache);
+  await symlink(launcherRoot, join(cache, 'chromium-1243'));
+  await assert.rejects(packageHost({ output: browserOutput, browserCache: cache }), /--browser-cache.*not a link/);
   console.log('GXDE_RUNTIME_PACKAGE_GUARDS_VERIFIED');
 } finally {
   await rm(directory, { recursive: true, force: true });

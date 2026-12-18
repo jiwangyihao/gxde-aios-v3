@@ -19,7 +19,8 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
-from dependencies import analyze, preflight_gxtk7
+from dependencies import analyze, external_computer_use, preflight_gxtk7
+from host_profile import check_host
 from verify import APP, MIN_QT, digest, inspect_payload, verify_package
 from portal_media import inspect_media
 
@@ -90,7 +91,7 @@ def environment(work):
     return env
 
 
-def write_documentation(stage, dependencies, *, project_release=False):
+def write_documentation(stage, dependencies, *, project_release=False, slim=False):
     doc = stage / 'usr/share/doc' / APP
     doc.mkdir(parents=True, exist_ok=True)
     for path in (stage / 'usr/share/doc', doc):
@@ -101,10 +102,14 @@ def write_documentation(stage, dependencies, *, project_release=False):
                 'Chat, Portal and Todo use system Qt and GXTK7. Install their dependencies with APT.\n'
                 'The managed Node/DSH host is in /usr/libexec/gxde-aios/host; start the local engine\n'
                 'from desktop settings. Installation does not start the host or enable autostart.\n'
-                'Install gxde-computer-use (>= 1.1.0) separately or in the same APT transaction.\n'
+                'Browser Use uses only the matching packaged Chromium. Computer Use requires the exact\n'
+                'gxde-computer-use version in Depends. Install both packages in the same APT transaction.\n'
                 'That package owns the helper and safety center; installation grants no access.\n'
                 'apt remove gxde-aios-desktop removes the desktop and its host, not the independently\n'
                 'installed helper. Remove gxde-computer-use separately only when no longer needed.\n')
+    elif slim:
+        text = ('GXDE AIOS desktop — slim managed Host, without Browser Use or Computer Use.\n'
+                'Installing a system browser or separate helper does not enable these capabilities.\n')
     else:
         text = ('GXDE AIOS desktop — local Debian build\n\n'
                 'This is a local verification artifact, not an official GXDE or distribution release.\n'
@@ -114,6 +119,9 @@ def write_documentation(stage, dependencies, *, project_release=False):
                 'CMake managed payload is reused only if the supplied build already configured one.\n'
                 'An opt-in ordinary-user GXDE K9 task is included; installation does not enable it or start K9.\n'
                 'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
+    if project_release or slim:
+        text += ('Both capabilities are opt-in. Normal startup needs neither. Explicit Host requests\n'
+                 'for missing or inconsistent components fail; reinstall the matching packages.\n')
     text += ('Build environment: ' + target['id'] + ' ' + target['version_id'] + '.\n'
              'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
              'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n')
@@ -129,7 +137,7 @@ def write_documentation(stage, dependencies, *, project_release=False):
             path.chmod(0o644)
 
 
-def write_control(stage, version, maintainer, dependencies, *, project_release=False):
+def write_control(stage, version, maintainer, dependencies, *, project_release=False, slim=False):
     control = stage / 'DEBIAN'; control.mkdir(mode=0o755); control.chmod(0o755)
     target = dependencies['target']
     depends = one_line(dependencies['depends'], 'Depends')
@@ -140,8 +148,10 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
     description = 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
     if project_release:
         description += (' Independent project release using system Qt and GXTK7.\n'
-                        ' Includes the Node/DSH host in /usr/libexec/gxde-aios/host.\n'
+                        ' Includes the Node/DSH host in /usr/libexec/gxde-aios/host and managed Chromium.\n'
                         ' The helper and safety center are provided separately by gxde-computer-use.')
+    elif slim:
+        description += ' Slim managed Host without Browser Use or Computer Use.'
     else:
         description += (' Local build using system Qt libraries and QML modules.\n'
                         ' Optional local speech uses eSpeak NG, or FFplay with the Flite filter.\n'
@@ -155,6 +165,12 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
               ('Description', description)]
     if project_release:
         fields.append(('X-GXDE-Portal-Media', '1'))
+        fields.append(('X-GXDE-Host-Profile', 'full'))
+        fields.append(('X-GXDE-Computer-Use-SHA256', dependencies['helper_binding']['helperSha256']))
+    elif slim:
+        fields.append(('X-GXDE-Host-Profile', 'slim'))
+    elif not external_computer_use(depends):
+        fields.append(('Conflicts', 'gxde-computer-use'))
     (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
     sums = []
     for path in sorted(stage.rglob('*')):
@@ -169,10 +185,15 @@ def build_package(args):
     if sys.platform != 'linux':
         raise ValueError('Linux and the target Debian-family system package database are required')
     release = args.project_release
-    if release and args.dsh_runtime_dir is None:
-        raise ValueError('--project-release requires --dsh-runtime-dir')
+    slim = args.slim
+    profile = 'full' if release else 'slim' if slim else None
+    if slim and (release or args.external_computer_use):
+        raise ValueError('--slim cannot be combined with --project-release or --external-computer-use')
+    if profile and args.dsh_runtime_dir is None:
+        raise ValueError(('--project-release' if release else '--slim') + ' requires --dsh-runtime-dir')
     if release and args.portal_media_dir is None:
         raise ValueError('--project-release requires --portal-media-dir')
+    binding = check_host(args.dsh_runtime_dir, profile, build_node=args.build_node) if profile else None
     if args.portal_media_dir is not None:
         if args.dsh_runtime_dir is None:
             raise ValueError('--portal-media-dir requires --dsh-runtime-dir')
@@ -191,6 +212,7 @@ def build_package(args):
     checks = output / 'checks'; checks.mkdir(mode=0o700)
     report = {'schema': 'gxde.linux.deb-build.v1', 'status': 'failed', 'source': str(SOURCE),
               'build': str(build), 'version': args.version, 'maintainer': maintainer, 'projectRelease': release,
+              'hostProfile': profile,
               'officialDistribution': False, 'installationPerformed': False,
               'applicationStarted': False, 'uploaded': False, 'commands': []}
     try:
@@ -211,12 +233,13 @@ def build_package(args):
             jobs = parallel_jobs()
             dsh_runtime = args.dsh_runtime_dir
             external = release or args.external_computer_use
+            omit_helper = external or slim
             if not (build / 'CMakeCache.txt').exists():
                 configure = ['cmake', '-S', SOURCE, '-B', build, '-G', 'Ninja',
                              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
                              '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
                              '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
-                             '-DGXDE_BUILD_COMPUTER_USE=' + ('OFF' if external else 'ON'),
+                             '-DGXDE_BUILD_COMPUTER_USE=' + ('OFF' if omit_helper else 'ON'),
                              '-DCMAKE_AUTOGEN_PARALLEL=' + jobs,
                              '-DGXDE_GXTK7_QML_ROOT=' + toolkit['qml_root'],
                              '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']]
@@ -224,8 +247,12 @@ def build_package(args):
                     configure.append('-DGXDE_DSH_RUNTIME_DIR=' + str(dsh_runtime.resolve(strict=True)))
                 if args.portal_media_dir is not None:
                     configure.append('-DGXDE_PORTAL_MEDIA_RUNTIME_DIR=' + str(args.portal_media_dir.resolve(strict=True)))
+                if args.build_node is not None:
+                    configure.append('-DGXDE_BUILD_NODE=' + str(args.build_node.resolve(strict=True)))
                 command('configure', configure)
-            cache = validate_cache(build, toolkit, external_helper=external)
+            cache = validate_cache(build, toolkit, external_helper=omit_helper)
+            if args.build_node is not None and cache.get('GXDE_BUILD_NODE') != str(args.build_node.resolve(strict=True)):
+                raise ValueError('build GXDE_BUILD_NODE does not match --build-node')
             if dsh_runtime is not None:
                 expected_host = dsh_runtime.resolve(strict=True)
                 configured_host = cache.get('GXDE_DSH_RUNTIME_DIR', '')
@@ -244,26 +271,26 @@ def build_package(args):
             if configured_media:
                 command('install-portal-media', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
                         '--component', 'PortalMedia'], {'DESTDIR': str(stage)}, umask=0o022)
-            staged = inspect_payload(stage, external_helper=external)
+            staged = inspect_payload(stage, external_helper=external, slim=slim)
             if release and not staged['portalMedia']:
                 raise ValueError('project release requires the prepared PortalMedia component')
-            if release and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
-                raise ValueError('project release requires the managed host and gxde-aios-cli')
+            if profile and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
+                raise ValueError('managed package requires the Host and gxde-aios-cli')
             audit = output / 'dependency-audit'; audit.mkdir(mode=0o700)
-            dependencies = analyze(stage, SOURCE / 'qml', audit, external_helper=external)
+            dependencies = analyze(stage, SOURCE / 'qml', audit, external_helper=external, helper_binding=binding)
             if dependencies['architecture'] != staged['architecture']:
                 raise ValueError('system package architecture does not match the staged application')
             target = dependencies['target']['id'] + ':' + dependencies['target']['version_id']
             if args.expect_system and args.expect_system != target:
                 raise ValueError('native build system is ' + target + ', not requested ' + args.expect_system)
             report['dependencies'] = dependencies
-            write_documentation(stage, dependencies, project_release=release)
-            write_control(stage, args.version, maintainer, dependencies, project_release=release)
+            write_documentation(stage, dependencies, project_release=release, slim=slim)
+            write_control(stage, args.version, maintainer, dependencies, project_release=release, slim=slim)
             name = APP + '_' + args.version + '_' + dependencies['architecture'] + '.deb'
             candidate = work / name
             command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd',
                                  '--build', stage, candidate])
-            verified = verify_package(candidate, work / 'extracted check')
+            verified = verify_package(candidate, work / 'extracted check', build_node=args.build_node)
             for key in ('elf', 'nativeHelper', 'desktopEntries', 'safetyEntry', 'managedHost', 'portalMedia'):
                 if verified['payload'][key] != staged[key]:
                     raise ValueError('packaged payload differs from CMake Desktop staging: ' + key)
@@ -289,10 +316,14 @@ def main():
     parser.add_argument('--output', required=True, type=Path, help='new directory for the deb and retained checks')
     parser.add_argument('--version', required=True, help='Debian version; use an explicitly local suffix for evaluation builds')
     parser.add_argument('--maintainer', help='authorized identity; defaults to the local or project build identity')
-    parser.add_argument('--project-release', action='store_true',
-                        help='package a prepared managed host and depend on the standalone computer-use package')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--project-release', action='store_true',
+                       help='require managed Chromium and the exact independently packaged computer-use helper')
+    modes.add_argument('--slim', action='store_true',
+                       help='require a managed Host prepared without Browser Use and Computer Use; omit the helper')
     parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
     parser.add_argument('--dsh-runtime-dir', type=Path, help='optional prepared managed DSH runtime payload directory')
+    parser.add_argument('--build-node', type=Path, help='trusted build Node 24 for CMake and offline Host checks')
     parser.add_argument('--portal-media-dir', type=Path, help='prepared PortalMedia capsule; required for project releases')
     parser.add_argument('--external-computer-use', action='store_true',
                         help='depend on the installed gxde-computer-use package instead of shipping its files')

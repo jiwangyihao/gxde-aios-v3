@@ -1,0 +1,43 @@
+{
+  "chromiumVersion": "153.0.8010.12",
+  "browserRevision": "1243",
+  "browserVersions": {
+    "@deepseek-ai/dsh-browser-use": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "0.2.2-rc.1",
+    "@playwright/mcp": "0.0.80",
+    "playwright": "1.63.0-alpha-2026-08-31",
+    "playwright-core": "1.63.0-alpha-2026-08-31"
+  },
+  "targets": {
+    "linux-x64": {
+      "target": "linux64",
+      "archiveSha256": "8aac35011c18f6e2d10696154af89a5728ac2ddd6dc6fad24ffdf243c3fcfd5a",
+      "treeSha256": "237f338c550d2a16d649ac90b06bfeeea3dbe1a5db2813a9b2cfb470b95ef455",
+      "executableSha256": "8c599d43aec53f2460a31ae2f4af6bd863f8258b34ff519564bc5d4726bfaa1e"
+    },
+    "win32-x64": {
+      "target": "win64",
+      "archiveSha256": "415968b02065d4a9e2c10b85f0ae9f489b8fba500e94d9d0a7b7c4852a7234c1",
+      "treeSha256": "ec6d07068802184691155783c75ba222c86d15fea16ca0b43912aaecd3f94138",
+      "executableSha256": "9b07943f834485b43c9d54caea2951c78715f9f07070a80ab6658465ebd3e711"
+    },
+    "darwin-arm64": {
+      "target": "mac-arm64",
+      "archiveSha256": "930e2a2c15addbaca1fe9b07bfa520667bced556d7988707186819cb4279ef3b",
+      "treeSha256": "420a30cd4ca20f2f4b1a0fb774e3a0879db51358b37121838e7962c5b2a4869f",
+      "executableSha256": "8319963f6625accf51c0dd4f55091ceaf9f09ed39e7a52fed4fae12b2a6b668a"
+    },
+    "darwin-x64": {
+      "target": "mac-x64",
+      "archiveSha256": "4e12e2b8a297a2eb79c16258e46961c73f8aa2fa6be6b1d3cdbb553fb5d4ef1c",
+      "treeSha256": "79ef06c14584a584aa0a7eb580d87aba2815d474ef4fe306f409ba1f6a684fdb",
+      "executableSha256": "b5626938028f718a6cdb0c8eff9d0346b186d68b4e04b43df4f9f579c81ecf28"
+    },
+    "linux-arm64": {
+      "target": "linux-arm64",
+      "archiveSha256": "7d8a4b4ff289efe44a06501a519df142c4c18fff7aaf1c1401a3fbb12b3bd069",
+      "treeSha256": "0e43b98373b1f4f1ad98ba39dbf577ffb97ac08f5c62e5901f983a0822351fd9",
+      "executableSha256": "839efe5fd8b6a773dd81b2e10afdc15f3c0a17316fb82b5908c0533306c4ed9e"
+    }
+  }
+}

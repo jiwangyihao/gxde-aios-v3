@@ -20,7 +20,8 @@ const installed = createRequire(join(root, 'package.json'));
 const providerFile = installed.resolve('gxde-dsh-computer-use');
 const registryFile = installed.resolve('@deepseek-ai/dsh-computer-use');
 const providerModule = await import(pathToFileURL(providerFile).href);
-const helper = await realpath(join(root, manifest.computerUse.helper));
+const helper = await realpath(manifest.computerUse.helper);
+assert.equal(helper, '/usr/bin/gxde-computer-use');
 const { startHost } = await import(pathToFileURL(join(root, manifest.entry)).href);
 const base = [
   { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },

@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 sys.dont_write_bytecode = True
 from deploy import ENTRY, stage_release
 from gxtk7 import file_info, local_file, read_json
+from managed_capabilities import check_capabilities
 from pe import read_imports
 from qt_layout import _Stage
 from verify import verify
@@ -21,6 +22,14 @@ HERE = Path(__file__).resolve().parent
 PLUGINS = HERE.parents[2] / 'gxde-aios-plugins'
 INTENTS = ('chat', 'portal', 'todo')
 NOTICES = ('GCC.txt', 'MinGW.txt', 'LGPL-3.txt', 'QtBase.txt', 'QtDeclarative.txt', 'QtSvg.txt')
+HOST_SCRIPTS = ('start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
+                'windows-runtime.mjs', 'native-runtime.mjs', 'computer-use-runtime.mjs', 'restricted-control.mjs',
+                'browser-runtime.mjs', 'browser-cache.mjs', 'browser-pins.json')
+STARTUP_BINARIES = ('node-pty/prebuilds/win32-x64/conpty.node', 'node-pty/prebuilds/win32-x64/conpty_console_list.node',
+                    'node-pty/prebuilds/win32-x64/conpty/conpty.dll', 'node-pty/prebuilds/win32-x64/conpty/OpenConsole.exe',
+                    '@img/sharp-win32-x64/lib/sharp-win32-x64-0.35.5.node', '@img/sharp-win32-x64/lib/libvips-42.dll',
+                    '@img/sharp-win32-x64/lib/libvips-cpp-8.18.7.dll', '@koromix/koffi-win32-x64/win32_x64/koffi.node',
+                    '@vscode/ripgrep-win32-x64/bin/rg.exe')
 
 
 def launcher(intent):
@@ -35,21 +44,22 @@ def selected(name):
     return not (name.startswith(pty + 'third_party/conpty/') and name.endswith(('.dll', '.exe', '.lib')))
 
 
-def host_files(root, *, installed=False):
+def host_files(root, *, installed=False, slim=False):
     inventory = _Stage(root)
     manifest = read_json(inventory.require('gxde-host-runtime.json', 'managed desktop'))
     pin = read_json(PLUGINS / 'scripts/windows-node-release.json')
-    if (manifest.get('schemaVersion') != 1 or manifest.get('platform') != 'win32'
+    if (not isinstance(manifest, dict) or not isinstance(manifest.get('versions'), dict)
+            or manifest.get('schemaVersion') != 1 or manifest.get('platform') != 'win32'
             or manifest.get('arch') != 'x64' or manifest.get('entry') != 'scripts/start-host.mjs'
             or manifest.get('node') != 'node_modules/node/bin/node.exe'):
         raise ValueError('expected the native win32/x64 managed Host')
     for name, field in ((manifest['node'], 'executableSha256'), ('node_modules/node/LICENSE', 'licenseSha256')):
         if file_info(inventory.require(name, 'official Node'))['sha256'] != pin[field]:
             raise ValueError(f'{name}: not the pinned official Node release')
-    for name in ('start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'windows-runtime.mjs'):
+    for name in HOST_SCRIPTS:
         if inventory.require('scripts/' + name, 'Host').read_bytes() != (PLUGINS / 'scripts' / name).read_bytes():
             raise ValueError(f'Host script does not match this source: {name}')
-    versions = manifest.get('versions', {})
+    versions = manifest['versions']
     for name, version in read_json(PLUGINS / 'package.json')['dependencies'].items():
         meta = read_json(inventory.require(f'node_modules/{name}/package.json', 'Host dependency'))
         if (meta.get('name') != name or not meta.get('version') or versions.get(name) != meta['version']
@@ -58,6 +68,9 @@ def host_files(root, *, installed=False):
     for name in ('@deepseek-ai/dsh', '@deepseek-ai/dsh-computer-use'):
         inventory.require(f'node_modules/{name}/LICENSE', 'DSH notices')
     inventory.require(f"notices/dsh-tui-{versions.get('@deepseek-harness-tui/dsh-tui')}.THIRD_PARTY_LICENSES", 'TUI notices')
+    for name in STARTUP_BINARIES:
+        inventory.require('node_modules/' + name, 'Windows Host startup')
+    check_capabilities(inventory, manifest, read_json(PLUGINS / 'scripts/browser-pins.json'), slim=slim)
     for name in inventory.files:
         if not selected(name):
             if installed:
@@ -78,14 +91,29 @@ def notices(root):
     return inventory.files
 
 
-def verify_release(root):
+def verify_release(root, *, slim=False):
     result = verify(root / 'bin', 'x64')
     for intent in INTENTS:
         if local_file(root, intent + '.cmd').read_bytes() != launcher(intent):
             raise ValueError(f'invalid {intent} entry')
-    count = sum(1 for _ in host_files(root / 'host', installed=True))
+    count = sum(1 for _ in host_files(root / 'host', installed=True, slim=slim))
     return {'status': result['status'], 'platform': result['platform'], 'appLaunched': False,
+            'edition': 'slim' if slim else 'complete',
             'hostFiles': count, 'notices': len(notices(root / 'licenses')), 'desktopFiles': len(result['provenance']['files'])}
+
+
+def _write_archive(archive, desktop, host, notice_root, *, slim):
+    members = sorted(host_files(host, slim=slim))
+    # Reproducible upstream notices can be dated at the Unix epoch, before DOS time.
+    with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as z:
+        for intent in INTENTS:
+            z.writestr(intent + '.cmd', launcher(intent))
+        for prefix, root, names in (('bin', desktop, sorted(_Stage(desktop).files)),
+                                    ('host', host, members), ('licenses', notice_root, sorted(notices(notice_root)))):
+            for name in names:
+                z.write(root / name, prefix + '/' + name)
+        for path in sorted((HERE.parents[1] / 'cmake/gxtk7/licenses').glob('*.txt')):
+            z.write(path, 'licenses/gxtk7/' + path.name)
 
 
 def package(args):
@@ -97,7 +125,9 @@ def package(args):
     if (not values.get('GXDE_DSH_RUNTIME_DIR') or values.get('CMAKE_CROSSCOMPILING') == 'TRUE'
             or values.get('CMAKE_INSTALL_BINDIR') != 'bin'):
         raise ValueError('configure a native managed desktop with GXDE_DSH_RUNTIME_DIR and bin/')
-    host = Path(values['GXDE_DSH_RUNTIME_DIR']).resolve(strict=True)
+    host = Path(values['GXDE_DSH_RUNTIME_DIR'])
+    if not host.is_absolute():
+        raise ValueError('GXDE_DSH_RUNTIME_DIR must be an absolute managed Host directory')
     output = args.out.absolute()
     if output.exists() or output.suffix.lower() != '.zip':
         raise ValueError('select a new .zip output')
@@ -109,19 +139,9 @@ def package(args):
         stage_release(build, args.qt, desktop, args.runtime_dir, None, args.gxtk7_prefix,
                       'x64', HERE.parents[1], executable=exe)
         archive = Path(scratch) / output.name
-        # Reproducible upstream notices can be dated at the Unix epoch, before DOS time.
-        with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as z:
-            for intent in INTENTS:
-                z.writestr(intent + '.cmd', launcher(intent))
-            for prefix, root, names in (('bin', desktop, _Stage(desktop).files),
-                                        ('host', host, host_files(host)),
-                                        ('licenses', args.notices, notices(args.notices))):
-                for name in sorted(names):
-                    z.write(root / name, prefix + '/' + name)
-            for path in sorted((HERE.parents[1] / 'cmake/gxtk7/licenses').glob('*.txt')):
-                z.write(path, 'licenses/gxtk7/' + path.name)
+        _write_archive(archive, desktop, host, args.notices, slim=args.slim)
         archive.rename(output)
-    return {'archive': output.name, **file_info(output)}
+    return {'archive': output.name, 'edition': 'slim' if args.slim else 'complete', **file_info(output)}
 
 
 def main():
@@ -129,6 +149,7 @@ def main():
     for name in ('build', 'qt', 'gxtk7-prefix', 'notices', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
+    parser.add_argument('--slim', action='store_true', help='require a Host prepared without Computer Use or Chromium')
     args = parser.parse_args()
     try:
         print(json.dumps(package(args)))

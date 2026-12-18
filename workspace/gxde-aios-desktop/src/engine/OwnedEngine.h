@@ -1,6 +1,7 @@
 #pragma once
 
 #include "preferences/McpStdioSettings.h"
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -20,8 +21,11 @@ class OwnedEngine final : public QObject
     Q_PROPERTY(bool canStart READ canStart NOTIFY changed)
     Q_PROPERTY(bool canRestart READ canRestart NOTIFY changed)
     Q_PROPERTY(bool canStop READ canStop NOTIFY changed)
-    Q_PROPERTY(bool browserUseSupported READ browserUseSupported CONSTANT)
+    Q_PROPERTY(bool browserUseSupported READ browserUseSupported NOTIFY changed)
     Q_PROPERTY(bool browserUseEnabled READ browserUseEnabled WRITE setBrowserUseEnabled NOTIFY changed)
+    Q_PROPERTY(bool computerUseSupported READ computerUseSupported NOTIFY changed)
+    Q_PROPERTY(bool computerUseEnabled READ computerUseEnabled WRITE setComputerUseEnabled NOTIFY changed)
+    Q_PROPERTY(bool checkingComputerUse READ checkingComputerUse NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
 public:
     explicit OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *parent = nullptr);
@@ -33,9 +37,14 @@ public:
     bool canRestart() const;
     bool canStop() const;
     QString localMcpHome() const;
-    bool browserUseSupported() const;
+    bool browserUseSupported() const { return m_browserUseSupported; }
     bool browserUseEnabled() const { return m_browserUseEnabled; }
     void setBrowserUseEnabled(bool enabled);
+    bool computerUseSupported() const { return m_computerUseSupported; }
+    bool computerUseEnabled() const { return m_computerUseEnabled; }
+    bool checkingComputerUse() const { return m_probe != nullptr; }
+    void setComputerUseEnabled(bool enabled);
+    Q_INVOKABLE void refreshCapabilities();
     QString statusText() const;
     QString mcpStartupFailure(const QByteArray &fingerprint) const;
 
@@ -49,9 +58,13 @@ signals:
     void changed();
 
 private:
-    enum class Phase { Idle, Starting, Connecting, Running, Stopping, StopFailed };
+    enum class Phase { Idle, Checking, Starting, Connecting, Running, Stopping, StopFailed };
+    QString readInstallation();
+    void checkComputerUse();
+    void cancelProbe();
     bool prepareLaunch(bool restarting = false);
     void launch();
+    void startProcess();
     void revokeConnection();
     void disconnectOwned();
     void readOutput(QProcess *process, quint64 generation);
@@ -82,5 +95,8 @@ private:
     bool m_expectedConnectionRequest = false, m_connectionCallActive = false;
     bool m_restartPending = false, m_terminateSent = false, m_forcedStop = false;
     bool m_drainScheduled = false;
-    bool m_browserUseEnabled = false, m_launchBrowserUse = false;
+    bool m_browserUseSupported = false, m_browserUseEnabled = false;
+    bool m_computerUseSupported = false, m_computerUseEnabled = false;
+    QJsonObject m_computerUseIdentity;
+    QProcess *m_probe = nullptr;
 };

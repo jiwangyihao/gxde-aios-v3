@@ -1,0 +1,26 @@
+{
+  "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": {
+    "version": "0.2.2-rc.1",
+    "runtimeSha256": "fd114cf90d522f6fa14dd5bdfa826069fa611310ae22f53f4a2628576d4173b3"
+  },
+  "@trycua/cua-driver": {
+    "version": "0.28.0",
+    "runtimeSha256": "fccfb3608600dc97db7d4271f0e9878d2d35322eecf92b4ae6343d8365d12344"
+  },
+  "@trycua/cua-driver-win32-x64-msvc": {
+    "version": "0.28.0",
+    "runtimeSha256": "d895c85f1e4bd4e5762cc54f8bcd99c7c0d5bc98848decb9e937330bb643646a"
+  },
+  "@ubjs/node": {
+    "version": "0.31.0-3",
+    "runtimeSha256": "e3c3da7493e8a6fce65fbd8763d8174810f98c3fe48d61c2f355512ef7a40eec"
+  },
+  "@ubjs/core": {
+    "version": "0.31.0-3",
+    "runtimeSha256": "2c65a88d8add94f40a77e95262cc95c4b6692c98fb6212e6b8191b3e5f508a19"
+  },
+  "@ubjs/node-win32-x64-msvc": {
+    "version": "0.31.0-3",
+    "runtimeSha256": "376346000afd0bfd8b9ef16fad301ab0d1ba6c1f759b19fcb46ed7a2977e0363"
+  }
+}
