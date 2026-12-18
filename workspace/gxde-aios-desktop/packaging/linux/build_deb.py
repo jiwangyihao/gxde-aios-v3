@@ -21,6 +21,7 @@ import time
 sys.dont_write_bytecode = True
 from dependencies import analyze, preflight_gxtk7
 from verify import APP, MIN_QT, digest, inspect_payload, verify_package
+from portal_media import inspect_media
 
 SOURCE = Path(__file__).resolve().parents[2]
 DEFAULT_MAINTAINER = 'Local Build <local-build@example.invalid>'
@@ -152,6 +153,8 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
               ('Homepage', 'https://github.com/jiwangyihao/gxde-aios-v3'),
               ('X-GXDE-Target-System', target_name), ('X-GXDE-Minimum-Qt', MIN_QT),
               ('Description', description)]
+    if project_release:
+        fields.append(('X-GXDE-Portal-Media', '1'))
     (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
     sums = []
     for path in sorted(stage.rglob('*')):
@@ -168,6 +171,12 @@ def build_package(args):
     release = args.project_release
     if release and args.dsh_runtime_dir is None:
         raise ValueError('--project-release requires --dsh-runtime-dir')
+    if release and args.portal_media_dir is None:
+        raise ValueError('--project-release requires --portal-media-dir')
+    if args.portal_media_dir is not None:
+        if args.dsh_runtime_dir is None:
+            raise ValueError('--portal-media-dir requires --dsh-runtime-dir')
+        inspect_media(args.portal_media_dir, args.dsh_runtime_dir, required=True)
     maintainer = args.maintainer if args.maintainer is not None else (PROJECT_MAINTAINER if release else DEFAULT_MAINTAINER)
     validate_identity(args.version, maintainer)
     output = args.output.parent.resolve(strict=True) / args.output.name
@@ -213,6 +222,8 @@ def build_package(args):
                              '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']]
                 if dsh_runtime is not None:
                     configure.append('-DGXDE_DSH_RUNTIME_DIR=' + str(dsh_runtime.resolve(strict=True)))
+                if args.portal_media_dir is not None:
+                    configure.append('-DGXDE_PORTAL_MEDIA_RUNTIME_DIR=' + str(args.portal_media_dir.resolve(strict=True)))
                 command('configure', configure)
             cache = validate_cache(build, toolkit, external_helper=external)
             if dsh_runtime is not None:
@@ -220,13 +231,22 @@ def build_package(args):
                 configured_host = cache.get('GXDE_DSH_RUNTIME_DIR', '')
                 if not configured_host or Path(configured_host).resolve() != expected_host:
                     raise ValueError('build GXDE_DSH_RUNTIME_DIR does not match --dsh-runtime-dir')
+            configured_media = cache.get('GXDE_PORTAL_MEDIA_RUNTIME_DIR', '')
+            if args.portal_media_dir is not None:
+                if not configured_media or Path(configured_media).resolve() != args.portal_media_dir.resolve(strict=True):
+                    raise ValueError('build GXDE_PORTAL_MEDIA_RUNTIME_DIR does not match --portal-media-dir')
             report['managedRuntimeConfigured'] = bool(cache.get('GXDE_DSH_RUNTIME_DIR'))
             command('build', ['cmake', '--build', build, '--config', 'Release', '--target', APP, '--parallel', jobs])
             stage = work / 'payload'; stage.mkdir(mode=0o755); stage.chmod(0o755)
             # Implicit parent directories in the installed tree must be traversable by desktop users.
             command('install-desktop', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
                     '--component', 'Desktop'], {'DESTDIR': str(stage)}, umask=0o022)
+            if configured_media:
+                command('install-portal-media', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
+                        '--component', 'PortalMedia'], {'DESTDIR': str(stage)}, umask=0o022)
             staged = inspect_payload(stage, external_helper=external)
+            if release and not staged['portalMedia']:
+                raise ValueError('project release requires the prepared PortalMedia component')
             if release and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
                 raise ValueError('project release requires the managed host and gxde-aios-cli')
             audit = output / 'dependency-audit'; audit.mkdir(mode=0o700)
@@ -244,7 +264,7 @@ def build_package(args):
             command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zxz',
                                  '--build', stage, candidate])
             verified = verify_package(candidate, work / 'extracted check')
-            for key in ('elf', 'nativeHelper', 'desktopEntries', 'safetyEntry', 'managedHost'):
+            for key in ('elf', 'nativeHelper', 'desktopEntries', 'safetyEntry', 'managedHost', 'portalMedia'):
                 if verified['payload'][key] != staged[key]:
                     raise ValueError('packaged payload differs from CMake Desktop staging: ' + key)
             destination = output / name
@@ -273,6 +293,7 @@ def main():
                         help='package a prepared managed host and depend on the standalone computer-use package')
     parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
     parser.add_argument('--dsh-runtime-dir', type=Path, help='optional prepared managed DSH runtime payload directory')
+    parser.add_argument('--portal-media-dir', type=Path, help='prepared PortalMedia capsule; required for project releases')
     parser.add_argument('--external-computer-use', action='store_true',
                         help='depend on the installed gxde-computer-use package instead of shipping its files')
     args = parser.parse_args()

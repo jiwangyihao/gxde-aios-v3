@@ -19,7 +19,9 @@ import tarfile
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
-from dependencies import COMPUTER_USE_PACKAGE, external_computer_use, inspect_elf, require_gxtk7_depends
+from dependencies import (COMPUTER_USE_PACKAGE, external_computer_use, inspect_elf,
+                          require_gxtk7_depends, require_portal_media_depends)
+from portal_media import inspect_stage
 
 APP = 'gxde-aios-desktop'
 ENTRIES = {'chat': ('gxde-aios-desktop.desktop', 'gxde-aios-desktop'),
@@ -169,6 +171,7 @@ def inspect_payload(root, architecture=None, *, external_helper=False):
             'sha256': digest(app), 'bytes': app.stat().st_size},
             'nativeHelper': native_helper, 'externalComputerUse': external_helper,
             'desktopEntries': entries, 'safetyEntry': safety, 'managedHost': managed_host,
+            'portalMedia': inspect_stage(root),
             'files': files, 'installed': False, 'applicationStarted': False}
 
 
@@ -269,6 +272,10 @@ def verify_package(package, destination):
     destination.mkdir(parents=True, mode=0o700)
     subprocess.run(['dpkg-deb', '--extract', str(package), str(destination)], check=True)
     payload = inspect_payload(destination, control['Architecture'], external_helper=external)
+    if control.get('X-GXDE-Portal-Media') == '1' and not payload['portalMedia']:
+        raise ValueError('release package omitted the required PortalMedia component')
+    if payload['portalMedia']:
+        require_portal_media_depends(control['Depends'])
     return {'status': 'passed', 'package': {'path': str(package), 'sha256': digest(package),
             'bytes': package.stat().st_size, 'control': control}, 'archiveMembers': counts,
             'extracted': str(destination.resolve()), 'payload': payload,
