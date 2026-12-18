@@ -15,10 +15,15 @@ inline QString file(const QDir &root, const QJsonValue &value) {
     if (!value.isString()) return {};
     const auto relative = value.toString();
     if (relative.isEmpty() || QDir::isAbsolutePath(relative) || relative.contains(u'\\')
-        || relative.contains(QChar::Null) || relative.split(u'/').contains(QStringLiteral(".."))) return {};
+        || relative.contains(QChar::Null) || QDir::cleanPath(relative) != relative
+        || relative.startsWith(QStringLiteral("../")) || relative == QStringLiteral("..")) return {};
     const QFileInfo info(root.filePath(relative));
     const auto canonical = info.canonicalFilePath();
     return info.isFile() && info.isReadable() && canonical.startsWith(root.path() + u'/') ? canonical : QString{};
+}
+inline QString executable(const QDir &root, const QJsonValue &value) {
+    const auto path = file(root, value);
+    return !path.isEmpty() && QFileInfo(path).isExecutable() ? path : QString{};
 }
 inline QString architecture() {
     const auto cpu = QSysInfo::buildCpuArchitecture();

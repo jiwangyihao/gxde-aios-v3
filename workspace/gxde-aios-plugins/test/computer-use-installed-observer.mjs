@@ -16,28 +16,29 @@ export async function apply(ctx) {
   assert.equal(await realpath(process.execPath), await realpath(join(root, manifest.node)));
   assert.equal(await realpath(process.argv[1]), await realpath(join(root, manifest.entry)));
   const requireInstalled = createRequire(join(root, 'package.json'));
-  const helper = await realpath(join(root, manifest.computerUse.helper));
+  const helper = '/usr/bin/gxde-computer-use';
+  if (selected) assert.equal(await realpath(manifest.computerUse.helper), helper);
   const launch = ctx.root.get('launchEnvironment');
   assert.ok(Object.isFrozen(launch) && Object.isFrozen(launch.gxdeComputerUse));
   assert.deepEqual(launch.gxdeComputerUse, selected
     ? { version: 1, enabled: true, helperPath: helper, helperSha256: manifest.computerUse.helperSha256 }
     : { version: 1, enabled: false });
   assert.throws(() => { launch.gxdeComputerUse.enabled = !selected; }, TypeError);
-  const registryFile = await realpath(requireInstalled.resolve('@deepseek-ai/dsh-computer-use'));
-  const providerFile = await realpath(requireInstalled.resolve('gxde-dsh-computer-use'));
-  for (const file of [helper, registryFile, providerFile]) {
+  const registryFile = selected && await realpath(requireInstalled.resolve('@deepseek-ai/dsh-computer-use'));
+  const providerFile = selected && await realpath(requireInstalled.resolve('gxde-dsh-computer-use'));
+  for (const file of selected ? [registryFile, providerFile] : []) {
     const path = relative(root, file);
     assert.ok(path && !path.startsWith('..') && !isAbsolute(path), 'Capability member must belong to this installation');
   }
-  const [registryModule, providerModule] = await Promise.all([
+  const [registryModule, providerModule] = selected ? await Promise.all([
     import(pathToFileURL(registryFile).href), import(pathToFileURL(providerFile).href),
-  ]);
+  ]) : [];
   const deadline = Date.now() + 5000;
   while (selected && ctx.get('computerUse')?.providerName !== 'gxde-computer-use-linux' && Date.now() < deadline) await delay(25);
   const registry = ctx.get('computerUse');
   const rows = [...ctx.get('loader').entries()];
-  const registries = rows.filter(row => row.moduleNamespace?.default === registryModule.default);
-  const providers = rows.filter(row => row.moduleNamespace?.apply === providerModule.apply);
+  const registries = rows.filter(row => selected && row.moduleNamespace?.default === registryModule.default);
+  const providers = rows.filter(row => selected && row.moduleNamespace?.apply === providerModule.apply);
   const toolNames = ctx.get('tools').definitions().map(tool => tool.name).filter(name => name.startsWith('gxde_desktop_')).sort();
   const safety = ctx.get('gxdeDesktopSafety');
   if (selected) {
@@ -49,8 +50,8 @@ export async function apply(ctx) {
     assert.ok(safety);
     assert.notEqual(safety.snapshot().state, 'active', 'Discovery is not a native lease');
   } else {
-    assert.notEqual(registry?.providerName, 'gxde-computer-use-linux');
-    assert.equal(providers.length, 0);
+    assert.equal(registry?.providerName, undefined);
+    assert.equal(rows.some(row => row.options.id === 'gxde-computer-use-linux'), false);
     assert.deepEqual(toolNames, []);
     assert.equal(safety, undefined);
   }
@@ -66,8 +67,8 @@ export async function apply(ctx) {
     node: process.execPath, entry: process.argv[1], platform: process.platform,
     launchBinding: launch.gxdeComputerUse,
     providerName: registry?.providerName ?? null, registryEntries: registries.length, providerEntries: providers.length,
-    modules: { registry: relative(root, registryFile), provider: relative(root, providerFile) },
-    helper: relative(root, helper), configuredHelper: providers[0]?.options.config.helperPath ?? null,
+    modules: selected ? { registry: relative(root, registryFile), provider: relative(root, providerFile) } : null,
+    helper, configuredHelper: providers[0]?.options.config.helperPath ?? null,
     helperChildren, tools: toolNames, safetyState: safety?.snapshot().state ?? null,
     networkNamespace: await readlink('/proc/self/ns/net'), pidNamespace: await readlink('/proc/self/ns/pid'),
     toolCallsMadeByObserver: 0, inputOrGrantCalled: false }));

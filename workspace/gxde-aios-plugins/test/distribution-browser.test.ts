@@ -35,7 +35,8 @@ async function withoutBackend(directory: string) {
     } else await symlink(join(root, 'node_modules', entry.name), join(destination, 'node_modules', entry.name), 'dir');
   }
   await copyFile(join(root, 'package.json'), join(destination, 'package.json'));
-  for (const [folder, files] of Object.entries({scripts: ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'],
+  for (const [folder, files] of Object.entries({scripts: ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
+    'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'],
     test: ['distribution-browser-host.mjs', 'distribution-browser-fixture.mjs']})) {
     await mkdir(join(destination, folder));
     for (const file of files) await copyFile(join(root, folder, file), join(destination, folder, file));

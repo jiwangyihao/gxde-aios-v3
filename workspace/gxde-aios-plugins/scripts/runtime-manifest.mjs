@@ -4,10 +4,17 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireDarwinDependencies, requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 import { requireWindowsPE, requireWindowsDependencies } from './windows-runtime.mjs';
-import { computerUseHelper, computerUsePackage, computerUsePeers, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { computerUseFiles, computerUseHelper, computerUseHelperVersion, computerUsePackage, computerUsePeers,
+  computerUseTargets, consentFiles, macAdapter, macBundle, macUI, nativeComputerUseFiles, readComputerUsePackage,
+  requireSystemComputerUse, windowsAdapter, windowsConsent, windowsToolPeers } from './computer-use-runtime.mjs';
 
 export const runtimeManifestName = 'gxde-host-runtime.json';
 const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
+// Verify each optional backend's versions only when that backend is selected.
+const optionalVersions = new Set(['chromium', 'playwright', 'playwright-core', '@playwright/mcp',
+  '@deepseek-ai/dsh-browser-use', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
+  '@deepseek-ai/dsh-computer-use', ...Object.keys(computerUseTargets[process.platform]?.versions ?? {})]);
 
 function relativeFile(value, label) {
   if (typeof value !== 'string' || !value || isAbsolute(value) || value.includes('\\')
@@ -63,7 +70,7 @@ export function installedRuntime(root = distributionRoot) {
   requireNativeEnvironment();
   if (!manifest.versions || typeof manifest.versions !== 'object' || Array.isArray(manifest.versions)
     || typeof manifest.versions.node !== 'string'
-    || Object.values(manifest.versions).some(value => typeof value !== 'string' || !value)) {
+    || Object.entries(manifest.versions).some(([name, value]) => (typeof value !== 'string' || !value) && !optionalVersions.has(name))) {
     throw new Error('Installed host runtime manifest is missing its package versions');
   }
   runtime.manifest = manifest;
@@ -71,19 +78,18 @@ export function installedRuntime(root = distributionRoot) {
   if (manifest.platform === 'darwin') requireMachO(node, manifest.arch, true);
   if (manifest.platform === 'win32') requireWindowsPE(node, manifest.arch, true);
   runtimeFile(runtime, manifest.entry, 'entry');
-  if (manifest.browserExecutable !== null) {
-    const browser = runtimeFile(runtime, manifest.browserExecutable, 'managed Chromium executable', true);
-    if (manifest.platform === 'darwin') requireMachO(browser, manifest.arch, true);
-    if (manifest.platform === 'win32') requireWindowsPE(browser, manifest.arch, true);
-  }
   return runtime;
 }
 
 /** Validate the host before importing it, so Node cannot use an ancestor checkout as a fallback. */
-export function requireInstalledHost(runtime) {
+export function requireInstalledNode(runtime) {
   requireNodeIdentity(runtimeFile(runtime, runtime.manifest.node, 'Node executable', true), {
     platform: runtime.manifest.platform, arch: runtime.manifest.arch, version: runtime.manifest.versions.node,
   }, { platform: process.platform, arch: process.arch, version: process.versions.node, execPath: process.execPath });
+}
+
+export function requireInstalledHost(runtime) {
+  requireInstalledNode(runtime);
   requireInstalledPackages(runtime);
   requireInstalledNativeModules(runtime);
 }
@@ -117,24 +123,43 @@ export function requireInstalledPackages(runtime) {
       throw new Error('Installed host runtime companion bundle does not reference its required package: ' + name);
     }
   }
-  if (Object.hasOwn(runtime.manifest ?? {}, 'computerUse')) requireInstalledComputerUse(runtime);
 }
 
-/** One opt-in capability, bound to this installation; never resolve a helper through PATH. */
+/** Optional capability admission is deliberately separate from ordinary Host startup. */
 export function requireInstalledComputerUse(runtime) {
+  const binding = requireComputerUsePayload(runtime);
+  if (process.platform === 'linux') requireSystemComputerUse(runtime.manifest.computerUse);
+  return binding;
+}
+
+/** The packager checks its own files before publication, not the build machine's installed deb. */
+export function requireComputerUsePayload(runtime) {
   if (!Object.hasOwn(runtime?.manifest ?? {}, 'computerUse')) {
-    throw new Error('Installed host runtime has no packaged computer-use capability. Prepare it with --computer-use-provider and --computer-use-helper before enabling --computer-use.');
+    throw new Error('Installed host runtime has no packaged computer-use capability. Install a Host packaged with --computer-use.');
   }
   const { manifest } = runtime, capability = manifest.computerUse;
-  if (process.platform !== 'linux' || manifest.platform !== 'linux' || manifest.arch !== process.arch) {
-    throw new Error('Installed computer-use capability requires native Linux with a matching architecture');
+  const target = computerUseTargets[process.platform];
+  if (!target || manifest.platform !== process.platform || manifest.arch !== process.arch) {
+    throw new Error('Installed computer-use capability requires a matching native platform and architecture');
   }
-  if (!capability || capability.package !== computerUsePackage || capability.provider !== computerUseProviderName
-    || capability.helper !== computerUseHelper || typeof capability.helperSha256 !== 'string'
-    || !/^[a-f0-9]{64}$/.test(capability.helperSha256)) {
+  const linux = process.platform === 'linux';
+  if (capability?.schemaVersion !== 2 || capability.package !== target.package || capability.provider !== target.provider
+    || linux && (capability.helper !== computerUseHelper || capability.helperVersion !== computerUseHelperVersion
+      || typeof capability.helperSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(capability.helperSha256))
+    || !linux && ['helper', 'helperVersion', 'helperSha256'].some(key => Object.hasOwn(capability, key))) {
     throw new Error('Installed host runtime has an invalid computer-use capability manifest');
   }
-  const metadata = runtimeFile(runtime, `node_modules/${computerUsePackage}/package.json`, 'computer-use package metadata');
+  const entry = runtimeFile(runtime, 'node_modules/' + target.package + '/package.json', 'computer-use package metadata');
+  const binding = linux ? linuxProvider(runtime, entry) : nativeProvider(runtime, target);
+  requireComputerUsePeers(runtime, target);
+  if (!isDeepStrictEqual(computerUseFiles(runtime.root, process.platform), capability.files)) {
+    throw new Error('Installed computer-use files do not match their SHA-256 digests');
+  }
+  return { ...binding, providerName: target.provider };
+}
+
+function linuxProvider(runtime, metadata) {
+  const { manifest } = runtime;
   const provider = readComputerUsePackage(dirname(metadata));
   if (manifest.versions?.[computerUsePackage] !== provider.manifest.version) {
     throw new Error('Installed computer-use provider version does not match the runtime manifest');
@@ -146,8 +171,52 @@ export function requireInstalledComputerUse(runtime) {
       throw new Error(`Installed computer-use package must resolve from its canonical package directory: ${specifier}`);
     }
   }
+  return { helperPath: computerUseHelper, patchPath: provider.files.get('cordis.patch.yml') };
+}
+
+function nativeProvider(runtime, target) {
+  const { platform, arch, versions, computerUse } = runtime.manifest;
+  const file = (path, executable = false) => runtimeFile(runtime, 'node_modules/' + path, 'computer-use ' + path, executable);
+  for (const [name, version] of Object.entries(target.versions)) {
+    const metadata = JSON.parse(readFileSync(file(name + '/package.json'), 'utf8'));
+    if (metadata.name !== name || metadata.version !== version || versions[name] !== version) {
+      throw new Error('Installed computer-use requires exact package ' + name + '@' + version);
+    }
+  }
+  for (const [path, digest] of Object.entries(nativeComputerUseFiles(platform, arch))) {
+    const native = file(path, platform === 'darwin');
+    if (computerUse.files?.['node_modules/' + path] !== digest) throw new Error('Unrecognized official computer-use binary: ' + path);
+    if (platform === 'win32') requireWindowsPE(native, arch);
+    else requireMachO(native, arch, true);
+  }
+  if (platform === 'win32') {
+    for (const name of consentFiles) file(windowsConsent + '/' + name);
+    for (const path of ['@trycua/cua-driver/dist/index.js', '@trycua/cua-driver/dist/native/node-runtime.js',
+      '@ubjs/node/typescript/dist/resolve-lib.js', '@ubjs/core/dist/esm/index.js']) file(path);
+    if (runtimeModule(runtime, windowsConsent) !== file(windowsConsent + '/index.mjs')
+      || runtimeModule(runtime, windowsAdapter) !== file(windowsAdapter + '/lib/index.js')) {
+      throw new Error('Windows computer-use requires the canonical consent layer and official adapter');
+    }
+    return {};
+  }
+  const dir = macAdapter + '/native/bin/darwin-' + arch + '/';
+  const current = JSON.parse(readFileSync(file(dir + 'current.json'), 'utf8'));
+  const app = dir + current.bundle + '/DSH Computer Use.app/Contents/';
+  if (!Object.hasOwn(nativeComputerUseFiles(platform, arch), app + 'MacOS/dsh-cua-native')
+    || runtimeModule(runtime, macAdapter) !== file(macAdapter + '/lib/index.js')
+    || runtimeModule(runtime, macUI) !== file(macUI + '/lib/index.js')) {
+    throw new Error('macOS computer-use requires the pinned official application and permission UI');
+  }
+  file(app + 'Info.plist');
+  file(app + '_CodeSignature/CodeResources');
+  return { helperPath: file(app + 'MacOS/dsh-cua-native', true), patchPath: file(macBundle + '/cordis.patch.yml') };
+}
+
+function requireComputerUsePeers(runtime, target) {
+  const { manifest } = runtime;
   const canonical = new Map();
-  for (const [name, version] of Object.entries(computerUsePeers)) {
+  const peers = process.platform === 'win32' ? { ...computerUsePeers, ...windowsToolPeers } : computerUsePeers;
+  for (const [name, version] of Object.entries(peers)) {
     const path = runtimeFile(runtime, `node_modules/${name}/package.json`, `computer-use peer ${name}`);
     const peer = JSON.parse(readFileSync(path, 'utf8'));
     if (peer.name !== name || peer.version !== version || manifest.versions?.[name] !== version) {
@@ -166,7 +235,8 @@ export function requireInstalledComputerUse(runtime) {
   }
   // The provider, official registry and Host must share the same Cordis/registry identity,
   // including the brand export. Same-version private copies are still different registries.
-  for (const anchor of [provider.files.get('index.mjs'), canonical.get('@deepseek-ai/dsh-computer-use'),
+  const consumers = [target.package, ...(process.platform === 'win32' ? [windowsAdapter] : process.platform === 'darwin' ? [macUI] : [])];
+  for (const anchor of [...consumers.map(name => runtimeModule(runtime, name)), canonical.get('@deepseek-ai/dsh-computer-use'),
     runtimeModule(runtime, '@deepseek-ai/dsh/profile-boot'), runtimeModule(runtime, '@deepseek-ai/dsh-app-boot')]) {
     const consumer = { ...runtime, require: createRequire(anchor) };
     for (const [specifier, entry] of canonical) {
@@ -175,11 +245,6 @@ export function requireInstalledComputerUse(runtime) {
       }
     }
   }
-  const helperPath = runtimeFile(runtime, computerUseHelper, 'computer-use helper', true);
-  if (requireComputerUseHelper(helperPath, manifest.arch) !== capability.helperSha256) {
-    throw new Error('Installed computer-use helper SHA-256 digest does not match the runtime manifest; reinstall the complete payload');
-  }
-  return { helperPath, patchPath: provider.files.get('cordis.patch.yml'), providerName: computerUseProviderName };
 }
 
 /** Packaging and startup share the same selected native files, without loading foreign addons. */
@@ -201,18 +266,56 @@ export function requireInstalledNativeModules(runtime) {
   }
 }
 
-export function managedBrowserConfig(runtime) {
-  for (const specifier of ['@deepseek-ai/dsh-browser-use',
-    '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp', '@playwright/mcp', 'playwright', 'playwright-core']) {
-    runtimeModule(runtime, specifier);
+/** Resolve the exact chain used by the official provider and CLI, not just root hoists. */
+export function requireBrowserPackages(runtime, target) {
+  const provider = '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp';
+  const entries = new Map();
+  for (const [name, version] of Object.entries(target.browserVersions)) {
+    const path = runtimeFile(runtime, `node_modules/${name}/package.json`, `${name} metadata`);
+    const metadata = JSON.parse(readFileSync(path, 'utf8'));
+    if (metadata.name !== name || metadata.version !== version || (runtime.manifest && runtime.manifest.versions[name] !== version)
+      || runtimeModule(runtime, `${name}/package.json`) !== path) {
+      throw new Error(`Expected the pinned ${name}@${version} inside this installation`);
+    }
+    const entry = runtimeModule(runtime, name);
+    runtimeFile({ root: dirname(path) }, relative(dirname(path), entry).split(sep).join('/'), `${name} entry`);
+    entries.set(name, entry);
   }
-  const mcpManifest = runtimeModule(runtime, '@playwright/mcp/package.json');
-  runtimeFile(runtime, relative(runtime.root, resolve(mcpManifest, '..', 'cli.js')).split(sep).join('/'), 'Playwright MCP entry');
-  if (runtime.manifest.browserExecutable === null) {
+  const cli = runtimeFile(runtime, 'node_modules/@playwright/mcp/cli.js', 'Playwright MCP entry');
+  for (const [anchor, name] of [[entries.get(provider), '@playwright/mcp/package.json'],
+    [cli, 'playwright'], [cli, 'playwright-core'], [entries.get('playwright'), 'playwright-core']]) {
+    if (runtimeModule({ ...runtime, require: createRequire(anchor) }, name) !== runtimeModule(runtime, name)) {
+      throw new Error(`The browser provider must use the packaged ${name}, not a nested replacement`);
+    }
+  }
+  runtimeModule({ ...runtime, require: createRequire(entries.get(provider)) }, '@deepseek-ai/dsh-experimental-browser-use-runtime/mcp');
+  const descriptor = runtimeFile(runtime, 'node_modules/playwright-core/browsers.json', 'Playwright browser metadata');
+  const chromium = JSON.parse(readFileSync(descriptor, 'utf8')).browsers.find(row => row.name === 'chromium');
+  if (chromium?.revision !== target.browserRevision || chromium.browserVersion !== target.chromiumVersion) {
+    throw new Error(`Pinned Playwright requires Chromium ${target.chromiumVersion} revision ${target.browserRevision}`);
+  }
+}
+
+export function managedBrowserConfig(runtime) {
+  const manifest = runtime?.manifest;
+  if (manifest?.browserExecutable == null) {
     throw new Error('Installed host runtime has no managed Chromium. Prepare it with --browser-cache before enabling --browser-use.');
   }
-  const executablePath = runtimeFile(runtime, runtime.manifest.browserExecutable, 'managed Chromium executable', true);
-  if (runtime.manifest.platform === 'darwin') requireMachO(executablePath, runtime.manifest.arch, true);
-  if (runtime.manifest.platform === 'win32') requireWindowsPE(executablePath, runtime.manifest.arch, true);
-  return { mode: 'launch', headless: true, executablePath };
+  try {
+    // The optional verifier itself must not be a dependency of ordinary startup.
+    const { browserTarget, inspectBrowserCache } = createRequire(import.meta.url)('./browser-runtime.mjs');
+    const target = browserTarget();
+    relativeFile(manifest.browserExecutable, 'managed Chromium executable');
+    if (manifest.platform !== target.platform || manifest.arch !== target.arch || manifest.versions.chromium !== target.chromiumVersion
+      || manifest.browserRevision !== target.browserRevision || manifest.browserExecutable !== `browsers/${target.browserDirectory}/${target.executable}`
+      || manifest.browserSha256 !== target.executableSha256 || manifest.browserTreeSha256 !== target.treeSha256) {
+      throw new Error(`Expected Chromium ${target.chromiumVersion} revision ${target.browserRevision} for ${target.platform}/${target.arch} at its pinned path with matching SHA-256`);
+    }
+    requireBrowserPackages(runtime, target);
+    inspectBrowserCache(join(runtime.root, 'browsers'), target, true);
+    const executablePath = runtimeFile(runtime, manifest.browserExecutable, 'managed Chromium executable', true);
+    return { mode: 'launch', headless: true, executablePath };
+  } catch (cause) {
+    throw new Error(`Cannot enable --browser-use: ${cause.message}. Reinstall the complete Host with --browser-cache.`, { cause });
+  }
 }

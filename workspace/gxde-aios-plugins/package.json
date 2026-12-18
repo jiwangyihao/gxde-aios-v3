@@ -40,7 +40,12 @@
     "gxde-plugin-session-deletion": "workspace:*",
     "gxde-plugin-todo": "workspace:*",
     "gxde-plugin-workspace": "workspace:*",
-    "node": "24.12.0"
+    "node": "24.12.0",
+    "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "@deepseek-ai/dsh-cua-bundle": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": "0.2.2-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-store": "0.2.2-rc.1",

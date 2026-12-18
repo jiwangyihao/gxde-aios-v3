@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installedRuntime, requireInstalledHost, requireInstalledComputerUse } from './runtime-manifest.mjs';
+import { installedRuntime, requireInstalledHost, requireInstalledNode, requireInstalledComputerUse } from './runtime-manifest.mjs';
+import { guardNativeComputerUse, requireWindowsConsent } from './computer-use-runtime.mjs';
 
 /** Start the stock web profile; user overlays precede the installation-owned helper binding. */
 export async function startHost({ browserUse = false, computerUse = false, restrictedExtensions = false, args = [], patchFiles = [] } = {}) {
@@ -14,6 +15,7 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   if (runtime) requireInstalledHost(runtime);
   if (restrictedExtensions && !runtime?.manifest.restrictedCommands) throw new Error('F107_ISOLATION: install a Host packaged with --restricted-commands');
   const computerUseBinding = computerUse ? requireInstalledComputerUse(runtime) : null;
+  if (runtime) guardNativeComputerUse(runtime.root);
   const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareModelScopeProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
   ]);
@@ -21,10 +23,11 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   // Keep the original environment lookup closures; configuration and process.env cannot select this capability.
   const environment = Object.freeze({
     ...loadLayeredEnv('dsh'),
-    gxdeComputerUse: Object.freeze(computerUseBinding
-      ? { version: 1, enabled: true, helperPath: computerUseBinding.helperPath,
-        helperSha256: runtime.manifest.computerUse.helperSha256 }
-      : { version: 1, enabled: false }),
+    gxdeComputerUse: Object.freeze(!computerUseBinding ? { version: 1, enabled: false }
+      : process.platform === 'linux'
+        ? { version: 1, enabled: true, helperPath: computerUseBinding.helperPath,
+          helperSha256: runtime.manifest.computerUse.helperSha256 }
+        : { version: 1, enabled: true, provider: computerUseBinding.providerName }),
   });
   const homeOverlays = loadOptionalPatches('dsh', homePatchPath()) ?? [];
   const userOverlays = patchFiles.flatMap(path => loadOverlayPatches('dsh', path));
@@ -36,10 +39,11 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   // only profile-owned selections/rows may become a durable reuse decision.
   const providers = prepareModelScopeProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
   const remote = prepareRemoteCompanionProfile(providers, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
-  const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion });
+  const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion,
+    browserProfile: remote.profile, browserHome: homeOverlays, browserOverlays: userOverlays });
   // Bind selected entries against the same complete patch order that runProfile will apply.
   const admitted = computerUse ? prepareComputerUseProfile(remote.profile, runtime, {
-    computerUse, overlays: [...homeOverlays, ...patches, ...userOverlays],
+    computerUse, binding: computerUseBinding, overlays: [...homeOverlays, ...patches, ...userOverlays],
   }) : { profile: remote.profile, patches: [] };
   const profile = admitted.profile;
   const computerUsePatches = admitted.patches;
@@ -58,14 +62,15 @@ export async function startHost({ browserUse = false, computerUse = false, restr
       patchFiles: [overlay, ...patchFiles, ...(computerUsePatches.length ? [binding] : [])],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
-    if (restrictedExtensions) {
-      try {
+    try {
+      if (computerUse && process.platform === 'win32') requireWindowsConsent(host.ctx);
+      if (restrictedExtensions) {
         const {attachRestrictedControl} = await import('./restricted-control.mjs');
         await attachRestrictedControl(host.ctx);
-      } catch (cause) {
-        await host.shutdown.shutdown(1);
-        throw cause;
       }
+    } catch (cause) {
+      await host.shutdown.shutdown(1);
+      throw cause;
     }
     return host;
   } finally {
@@ -108,9 +113,22 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       + 'Remote companion uses native local pairing/settings; configure its Server URL there to opt in.\n'
       + 'Remote terminals, model tools, host control and Codex/ACP backends are disabled by default.\n'
       + 'Browser use is off by default; --browser-use enables the official isolated Chromium backend.\n'
-      + 'Computer Use is off by default; --computer-use requires the packaged Linux provider and native helper.\n'
+      + 'Computer Use is off by default; --computer-use requires the installed platform backend.\n'
+      + '  gxde-aios-host --check-computer-use   Check this installation without starting a profile or requesting consent.\n'
       + 'It does not grant desktop consent, confirm input or enable Computer Use through Remote pairing.\n'
       + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
+  } else if (argv.includes('--check-computer-use')) {
+    try {
+      if (argv.length !== 1) throw new TypeError('--check-computer-use must be used alone');
+      const runtime = installedRuntime();
+      if (runtime) requireInstalledNode(runtime);
+      requireInstalledComputerUse(runtime);
+      const { schemaVersion, package: packageName, provider } = runtime.manifest.computerUse;
+      process.stdout.write(JSON.stringify({ schemaVersion, platform: process.platform, arch: process.arch, package: packageName, provider }) + '\n');
+    } catch (error) {
+      process.stderr.write('gxde-aios-host: ' + error.message + '\n');
+      process.exitCode = 1;
+    }
   } else if (argv[0] === 'extension') {
     const {extensionCLI} = await import('./restricted-control.mjs');
     process.exitCode = await extensionCLI(argv.slice(1));

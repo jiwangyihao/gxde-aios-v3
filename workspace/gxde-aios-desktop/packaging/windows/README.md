@@ -4,12 +4,25 @@
 
 完整解压到短路径（如 `D:\GXDE Desktop`）。双击 `chat.cmd`、`portal.cmd` 或 `todo.cmd`，也可在 `bin` 目录用下面的 EXE 参数。三个入口共享一个桌面实例；未指定外部启动链接时，桌面使用同一发行目录下 `host` 中的 Node、DSH 和插件。只关闭窗口可能保留托盘实例；从聊天窗口菜单选“退出”结束桌面与自有宿主。保留 `licenses`、`host` 及 `bin` 内的许可。选用本机模型或在线服务仍需自行配置提供方。Windows 使用 DSH 官方 Computer Use，不安装 Linux 专用助手。
 
-原生构建使用匹配的 Windows x64 Qt、GXTK7、ICU 与 qrencode。在 `gxde-aios-plugins` 使用 `package.json` 锁定的官方 Node 和 Bun，执行 `bun install --frozen-lockfile`、`node scripts/prepare-contracts.mjs`、`bunx --no-install tsc -b tsconfig.packages.json`。在 `packages/readme-digest` 执行 `bun build src/index.ts --target=node --format=esm '--external=@deepseek-ai/*' --outfile=dist/index.js`。回到插件根目录执行 `node scripts/package-host.mjs --node-distribution C:/sdk/node-v24.12.0-win-x64 --output C:/build/host`。在桌面 Release 配置时传入 `-DGXDE_DSH_RUNTIME_DIR=C:/build/host`，保留相对安装目录 `bin`。从桌面源码根执行：
+完整包带锁版 Chromium 和 GXDE Windows 本地同意层。普通启动默认不开启 Browser Use 或 Computer Use。启用 Computer Use 也不是授权；只有本机用户能给一个窗口授予限时权限。拒绝、超时、目标销毁或撤销后不能继续操作；本机急停按钮或 `Ctrl+Alt+Shift+Esc` 终止当次控制，不会自动恢复。
+
+原生构建使用匹配的 Windows x64 Qt、GXTK7、ICU 与 qrencode。以同一份源码保留相邻 `gxde-aios-platform/windows-consent`。在 `gxde-aios-plugins` 使用 `package.json` 锁定的官方 Node 和 Bun，执行 `bun install --frozen-lockfile`、`node scripts/prepare-contracts.mjs`、`bunx --no-install tsc -b tsconfig.packages.json`。在 `packages/readme-digest` 执行 `bun build src/index.ts --target=node --format=esm '--external=@deepseek-ai/*' --outfile=dist/index.js`。回到插件根目录，将两项能力一次制入同一个新 Host：
+
+```powershell
+node scripts/browser-cache.mjs prepare --browser-cache C:/build/browser-cache
+node scripts/package-host.mjs --node-distribution C:/sdk/node-v24.12.0-win-x64 --output C:/build/host --browser-cache C:/build/browser-cache --computer-use
+```
+
+已有匹配的独立缓存可跳过 `prepare`。在桌面 Release 配置时传入 `-DGXDE_DSH_RUNTIME_DIR=C:/build/host`，保留相对安装目录 `bin`。从桌面源码根执行：
 
 ```powershell
 python -B packaging/windows/package_desktop.py --build C:/build/desktop --qt C:/Qt/6.10.2/mingw_64 --gxtk7-prefix C:/sdk/gxtk7 --runtime-dir C:/sdk/deps/bin --notices C:/sdk/notices --out C:/release/gxde-aios-desktop-windows-x64.zip
 python -B packaging/windows/verify.py --complete --arch x64 'D:\GXDE Desktop'
 ```
+
+**精简包**：另制新 Host，不传 `--browser-cache` 和 `--computer-use`，在其桌面构建上给 `package_desktop.py` 加 `--slim`，解包后用 `verify.py --slim --arch x64`。精简包可普通启动，不提供这两项能力。完整包缺件、错版或摘要不符会被拒绝，不会自动降级；不要向已制成的 Host 补拷文件或修改清单。
+
+原机解包后可用 `host\node_modules\node\bin\node.exe host\scripts\start-host.mjs --check-computer-use` 预检同意层和官方后端，用同一 Node 执行 `host\scripts\browser-cache.mjs verify --host <Host绝对路径> --launch` 实启受管浏览器。预检不申请权限，不能证明真实授权、撤销或急停。
 
 `--notices` 仅放同版可再分发声明：Qt、MinGW 和 GCC 的六份原文同 `package_gx7_window.py`，另附 `qt/<模块>/` 和 `msys2/<库>/` 的原始许可树。`--complete` 校验搬移后的目录，不启动程序。以下 `deploy.py` 只部署图形组件，不能单独作为完整发行包。
 

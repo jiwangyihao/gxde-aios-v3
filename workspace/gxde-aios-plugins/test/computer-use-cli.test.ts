@@ -12,3 +12,12 @@ test('Computer Use requires local CLI admission and a packaged helper before Hos
     await rm(home, { recursive: true, force: true });
   }
 }, 30000);
+
+test.skipIf(process.platform !== 'linux' || process.arch !== 'x64')('Windows consent preserves inherited tools and guards the real Cua catalog', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gxde-windows-consent-'));
+  try {
+    await testNode(new URL('./windows-consent.mjs', import.meta.url), home);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30000);

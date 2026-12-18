@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { packageHost } from '../scripts/package-host.mjs';
-import { requireInstalledComputerUse, requireInstalledPackages } from '../scripts/runtime-manifest.mjs';
-import { readComputerUsePackage, requireComputerUseHelper } from '../scripts/computer-use-runtime.mjs';
+import { requireComputerUsePayload, requireInstalledComputerUse, requireInstalledPackages } from '../scripts/runtime-manifest.mjs';
+import { computerUseFiles, readComputerUsePackage, requireComputerUseHelper } from '../scripts/computer-use-runtime.mjs';
 
 const packageName = 'gxde-dsh-computer-use';
 const registry = '@deepseek-ai/dsh-computer-use';
@@ -46,7 +46,7 @@ function elf(arch = process.arch) {
 
 async function providerFixture(directory, change = () => {}) {
   const manifest = {
-    name: packageName, version: '1.0.0', type: 'module', main: './index.mjs', files,
+    name: packageName, version: '1.0.2', type: 'module', main: './index.mjs', files,
     exports: { '.': './index.mjs', './safety': { types: './dist/safety.d.ts' }, './bridge': './bridge.mjs',
       './cordis.patch.yml': './cordis.patch.yml', './package.json': './package.json' },
     dsh: { bundle: { platforms: ['linux'], patch: './cordis.patch.yml' } },
@@ -88,17 +88,17 @@ async function hostFixture(parent, capability = true) {
         { id: 'gxde-plugin-remote-companion', name: './index.js' }] }]) : '[]');
   }
   const manifest = { platform: process.platform, arch: process.arch, versions: {} };
-  const provider = join(modules, packageName), helper = join(root, 'bin/gxde-computer-use');
+  const provider = join(modules, packageName);
   if (capability) {
     await providerFixture(provider);
     await peerFixture(modules, cordis, '4.1.0');
     await peerFixture(modules, registry, '0.2.2-rc.1');
-    const bytes = elf();
-    await put(helper, bytes, 0o755);
-    manifest.versions = { [packageName]: '1.0.0', [cordis]: '4.1.0', [registry]: '0.2.2-rc.1' };
-    manifest.computerUse = { package: packageName, provider: 'gxde-computer-use-linux', helper: 'bin/gxde-computer-use', helperSha256: sha256(bytes) };
+    manifest.versions = { [packageName]: '1.0.2', [cordis]: '4.1.0', [registry]: '0.2.2-rc.1' };
+    manifest.computerUse = { schemaVersion: 2, package: packageName, provider: 'gxde-computer-use-linux',
+      helper: '/usr/bin/gxde-computer-use', helperVersion: '1.1.0', helperSha256: sha256(elf()),
+      files: computerUseFiles(await realpath(root), 'linux') };
   }
-  return { root, outside, modules, provider, helper,
+  return { root, outside, modules, provider,
     runtime: { root: await realpath(root), require: createRequire(join(root, 'package.json')), manifest } };
 }
 
@@ -109,7 +109,7 @@ export async function checkComputerUsePackage(parent) {
   assert.throws(() => requireInstalledComputerUse(null), /no packaged computer-use capability/);
   const output = join(parent, 'never-published-computer-use');
   for (const options of [{ computerUseProvider: '/missing/provider' }, { computerUseHelper: '/missing/helper' }]) {
-    await assert.rejects(packageHost({ output, ...options }), /must be supplied together/);
+    await assert.rejects(packageHost({ output, ...options }), /must be supplied together|require native Linux/);
   }
   for (const arch of ['x64', 'arm64']) {
     const bytes = elf(arch), path = await put(join(parent, 'ELF ' + arch), bytes, 0o755);
@@ -129,14 +129,18 @@ export async function checkComputerUsePackage(parent) {
     assert.throws(() => requireComputerUseHelper(path, 'x64'), expected);
   }
   const input = await providerFixture(join(parent, 'provider input'));
-  const helper = await put(join(parent, 'helper input'), elf(), 0o755);
-  const options = { output, computerUseProvider: input, computerUseHelper: helper };
+  const helper = await put(join(parent, 'input/usr/bin/gxde-computer-use'), elf(), 0o755);
+  const options = { output, computerUse: true, computerUseVersion: '1.1.0', computerUseProvider: input, computerUseHelper: helper };
   if (process.platform !== 'linux') {
-    await assert.rejects(packageHost(options), /requires native Linux/);
+    await assert.rejects(packageHost(options), /require native Linux/);
     const foreign = await hostFixture(parent);
-    assert.throws(() => requireInstalledComputerUse(foreign.runtime), /requires native Linux/);
+    assert.throws(() => requireInstalledComputerUse(foreign.runtime), /invalid computer-use capability/);
     return;
   }
+  await assert.rejects(packageHost({ ...options, computerUse: false }), /must be supplied together/);
+  await assert.rejects(packageHost({ ...options, computerUseVersion: '1.0.9' }), /Expected gxde-computer-use/);
+  await assert.rejects(packageHost({ ...options, computerUseHelper: await put(join(parent, 'unmanaged'), elf(), 0o755) }), /non-linked/);
+  if (process.arch === 'x64') await assert.rejects(packageHost(options), /helper SHA-256/);
   for (const override of [{ computerUseProvider: '' }, { computerUseProvider: null },
     { computerUseHelper: 'gxde-computer-use' }, { computerUseHelper: '' }]) {
     await assert.rejects(packageHost({ ...options, ...override }), /package directory.*absolute file/);
@@ -145,6 +149,7 @@ export async function checkComputerUsePackage(parent) {
   for (const [label, change] of [
     ['name', manifest => { manifest.name = 'wrong-provider'; }],
     ['version', manifest => { manifest.version = 'not-a-version'; }],
+    ['wrong release', manifest => { manifest.version = '1.0.1'; }],
     ['legacy launch ABI', manifest => { delete manifest.gxdeComputerUse; }],
     ['invalid launch ABI', manifest => { manifest.gxdeComputerUse = null; }],
     ['unsupported launch ABI', manifest => { manifest.gxdeComputerUse.launchBinding = 2; }],
@@ -187,14 +192,14 @@ export async function checkComputerUsePackage(parent) {
     ['nonexecutable', elf(), 0o644, /executable regular file/],
     ['wrong architecture', elf(process.arch === 'x64' ? 'arm64' : 'x64'), 0o755, /does not match/],
   ]) {
-    const path = await put(join(parent, label + ' helper'), bytes, mode);
+    const path = await put(join(parent, label, 'usr/bin/gxde-computer-use'), bytes, mode);
     await assert.rejects(packageHost({ ...options, computerUseHelper: path }), expected);
   }
 
   const valid = await hostFixture(parent);
   requireInstalledPackages(valid.runtime);
-  assert.deepEqual(requireInstalledComputerUse(valid.runtime), {
-    helperPath: valid.helper, patchPath: join(valid.provider, 'cordis.patch.yml'), providerName: 'gxde-computer-use-linux',
+  assert.deepEqual(requireComputerUsePayload(valid.runtime), {
+    helperPath: '/usr/bin/gxde-computer-use', patchPath: join(valid.provider, 'cordis.patch.yml'), providerName: 'gxde-computer-use-linux',
   });
   assert.equal(await readFile(join(valid.provider, 'cordis.patch.yml'), 'utf8'), patch);
   const unadvertised = { ...valid.runtime, manifest: { ...valid.runtime.manifest } };
@@ -204,17 +209,17 @@ export async function checkComputerUsePackage(parent) {
   const moved = join(valid.outside, 'moved installation');
   await rename(valid.root, moved);
   const relocated = { ...valid.runtime, root: moved, require: createRequire(join(moved, 'package.json')) };
-  assert.deepEqual(requireInstalledComputerUse(relocated), {
-    helperPath: join(moved, 'bin/gxde-computer-use'), patchPath: join(moved, 'node_modules', packageName, 'cordis.patch.yml'),
+  assert.deepEqual(requireComputerUsePayload(relocated), {
+    helperPath: '/usr/bin/gxde-computer-use', patchPath: join(moved, 'node_modules', packageName, 'cordis.patch.yml'),
     providerName: 'gxde-computer-use-linux',
   });
 
   for (const [label, mutate, expected] of [
-    ['modified helper', async fixture => writeFile(fixture.helper, Buffer.concat([elf(), Buffer.from('tampered')])), /SHA-256 digest/],
-    ['missing helper', async fixture => rm(fixture.helper), /computer-use helper is missing/],
-    ['nonexecutable helper', async fixture => chmod(fixture.helper, 0o644), /computer-use helper/],
-    ['script helper', async fixture => writeFile(fixture.helper, '#!/bin/sh\n' + '# invalid\n'.repeat(8)), /native Linux ELF/],
-    ['foreign helper', async fixture => writeFile(fixture.helper, elf(process.arch === 'x64' ? 'arm64' : 'x64')), /does not match/],
+    ['legacy capability', async fixture => { delete fixture.runtime.manifest.computerUse.schemaVersion; }, /invalid computer-use capability/],
+    ['old independent deb', async fixture => { fixture.runtime.manifest.computerUse.helperVersion = '1.0.9'; }, /invalid computer-use capability/],
+    ['bundled helper', async fixture => { fixture.runtime.manifest.computerUse.helper = 'bin/gxde-computer-use'; }, /invalid computer-use capability/],
+    ['modified provider code', async fixture => writeFile(join(fixture.provider, 'safety.mjs'), 'changed'), /SHA-256/],
+    ['incomplete digest set', async fixture => { fixture.runtime.manifest.computerUse.files = {}; }, /SHA-256/],
     ['helper path', async fixture => { fixture.runtime.manifest.computerUse.helper = '../gxde-computer-use'; }, /invalid computer-use capability manifest/],
     ['helper digest', async fixture => { fixture.runtime.manifest.computerUse.helperSha256 = 'invalid'; }, /invalid computer-use capability manifest/],
     ['package identity', async fixture => { fixture.runtime.manifest.computerUse.package = 'other'; }, /invalid computer-use capability manifest/],
@@ -228,14 +233,14 @@ export async function checkComputerUsePackage(parent) {
     ['private Cordis', async fixture => peerFixture(join(fixture.provider, 'node_modules'), cordis, '4.1.0'), /one canonical peer installation/],
     ['private registry', async fixture => peerFixture(join(fixture.provider, 'node_modules'), registry, '0.2.2-rc.1'), /one canonical peer installation/],
     ['registry private Cordis', async fixture => peerFixture(join(fixture.modules, registry, 'node_modules'), cordis, '4.1.0'), /one canonical peer installation/],
-    ['Mac capability', async fixture => { fixture.runtime.manifest.platform = 'darwin'; }, /requires native Linux/],
-    ['Windows capability', async fixture => { fixture.runtime.manifest.platform = 'win32'; }, /requires native Linux/],
-    ['foreign manifest architecture', async fixture => { fixture.runtime.manifest.arch = 'foreign'; }, /requires native Linux/],
+    ['Mac capability', async fixture => { fixture.runtime.manifest.platform = 'darwin'; }, /matching native platform/],
+    ['Windows capability', async fixture => { fixture.runtime.manifest.platform = 'win32'; }, /matching native platform/],
+    ['foreign manifest architecture', async fixture => { fixture.runtime.manifest.arch = 'foreign'; }, /matching native platform/],
   ]) {
     const fixture = await hostFixture(parent);
     await mutate(fixture);
     assert.throws(() => requireInstalledComputerUse(fixture.runtime), expected, label);
-    assert.throws(() => requireInstalledPackages(fixture.runtime), expected, 'advertised capability: ' + label);
+    requireInstalledPackages(fixture.runtime); // Optional damage never makes the ordinary Host unavailable.
   }
   for (const file of ['index.mjs', 'cordis.patch.yml', 'dist/safety.d.ts']) {
     const fixture = await hostFixture(parent);
@@ -251,11 +256,11 @@ export async function checkComputerUsePackage(parent) {
     assert.throws(() => requireInstalledComputerUse(fixture.runtime), /missing, inaccessible or outside the managed payload/,
       name + ' must not use an ancestor installation');
   }
-  for (const target of ['helper', 'patch', 'brand']) {
+  for (const target of ['patch', 'brand']) {
     const fixture = await hostFixture(parent);
-    const path = target === 'helper' ? fixture.helper : target === 'patch' ? join(fixture.provider, 'cordis.patch.yml')
+    const path = target === 'patch' ? join(fixture.provider, 'cordis.patch.yml')
       : join(fixture.modules, registry, 'brand.js');
-    const outside = await put(join(fixture.outside, 'external file'), await readFile(path), target === 'helper' ? 0o755 : 0o644);
+    const outside = await put(join(fixture.outside, 'external file'), await readFile(path));
     await rm(path);
     await symlink(outside, path);
     assert.throws(() => requireInstalledComputerUse(fixture.runtime), /outside the managed payload|inside its package|relative file inside/, target);

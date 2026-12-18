@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_deb
 from build_deb import (DEFAULT_MAINTAINER, SOURCE, environment, parallel_jobs, validate_cache,
                        validate_identity, write_control, write_documentation)
-from dependencies import DependencyError, inspect_elf
+from dependencies import DependencyError, external_computer_use, inspect_elf
+from host_profile import _require_provider, _require_slim, check_host
 from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
                     inspect_payload, safe_member, verify_package)
 
@@ -72,7 +73,7 @@ class BuildCacheContract(unittest.TestCase):
             args = SimpleNamespace(build_dir=root / 'build', output=root / 'out',
                                    version='0.1.0+local1', maintainer=DEFAULT_MAINTAINER,
                                    expect_system=None, dsh_runtime_dir=None, external_computer_use=False,
-                                   project_release=False, portal_media_dir=None)
+                                   project_release=False, slim=False, build_node=None, portal_media_dir=None)
             with patch.object(build_deb.os, 'cpu_count', return_value=12), \
                     patch.object(build_deb, 'validate_identity'), \
                     patch.object(build_deb, 'preflight_gxtk7', return_value={'qml_root': '/usr/lib/qml', 'bernese_prefix': '/usr'}), \
@@ -140,7 +141,8 @@ class PackageContract(unittest.TestCase):
 
     def test_project_release_documents_host_and_separate_safety_package(self):
         metadata = self.dependencies()
-        metadata['depends'] += ', gxde-computer-use (>= 1.1.0)'
+        metadata['depends'] += ', gxde-computer-use (= 1.1.0)'
+        metadata['helper_binding'] = {'helperSha256': 'a' * 64}
         write_documentation(self.stage, metadata, project_release=True)
         write_control(self.stage, '0.1.0', build_deb.PROJECT_MAINTAINER, metadata, project_release=True)
         readme = (self.stage / 'usr/share/doc' / APP / 'README.Debian').read_text()
@@ -153,18 +155,21 @@ class PackageContract(unittest.TestCase):
         self.assertNotIn('example.invalid', control)
 
     def test_project_release_refuses_missing_prepared_host(self):
-        args = SimpleNamespace(project_release=True, dsh_runtime_dir=None)
+        args = SimpleNamespace(project_release=True, slim=False, dsh_runtime_dir=None)
         with self.assertRaisesRegex(ValueError, 'requires --dsh-runtime-dir'):
             build_deb.build_package(args)
 
-    def package(self, qt='6.10.0', depends=None, project_release=False):
+    def package(self, qt='6.10.0', depends=None, project_release=False, slim=False):
         metadata = self.dependencies(qt)
+        if project_release:
+            metadata['helper_binding'] = {'helperSha256': 'a' * 64}
         if depends is not None:
             metadata['depends'] = depends
         control = self.stage / 'DEBIAN'
         if control.exists():
             shutil.rmtree(control)
-        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata, project_release=project_release)
+        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata,
+                      project_release=project_release, slim=slim)
         package = self.root / 'fixture.deb'
         subprocess.run(['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd', '--build', self.stage, package],
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -224,6 +229,65 @@ class PackageContract(unittest.TestCase):
         for suffix in ('', ' (>= 1.0.9)', ' (>= 1.1.0) | substitute', ':any (>= 1.1.0)'):
             with self.subTest(suffix=suffix), self.assertRaisesRegex(DependencyError, 'gxde-computer-use >= 1.1.0'):
                 verify_package(self.package(depends=base + ', gxde-computer-use' + suffix), self.root / 'weak')
+
+    def test_bound_helper_requires_the_exact_version_without_substitutes(self):
+        for expression in ('libc6', 'gxde-computer-use (>= 1.1.0)', 'gxde-computer-use (= 1.1.1)',
+                           'gxde-computer-use (= 1.1.0) | other', 'gxde-computer-use:any (= 1.1.0)'):
+            with self.subTest(expression=expression), self.assertRaises(DependencyError):
+                external_computer_use(expression, bound_version='1.1.0')
+
+    def test_no_installed_helper_copy_even_under_the_host(self):
+        helper = self.stage / 'usr/bin' / NATIVE_HELPER
+        nested = self.stage / 'usr/libexec/gxde-aios/host/bin' / NATIVE_HELPER
+        nested.parent.mkdir(parents=True)
+        helper.rename(nested)
+        (self.stage / 'usr/share/applications' / SAFETY_ENTRY).unlink()
+        with self.assertRaisesRegex(ValueError, 'duplicate computer-use'):
+            inspect_payload(self.stage, external_helper=True)
+        with self.assertRaisesRegex(ValueError, 'duplicate computer-use'):
+            inspect_payload(self.stage, slim=True)
+
+    def test_slim_neither_owns_nor_requires_the_helper_but_requires_a_host(self):
+        (self.stage / 'usr/bin' / NATIVE_HELPER).unlink()
+        (self.stage / 'usr/share/applications' / SAFETY_ENTRY).unlink()
+        with self.assertRaisesRegex(ValueError, 'requires the Host'):
+            verify_package(self.package(slim=True), self.root / 'no-host')
+        with self.assertRaisesRegex(ValueError, 'conflicting helper'):
+            verify_package(self.package(slim=True, depends=self.dependencies()['depends'] +
+                                        ', gxde-computer-use (= 1.1.0)'), self.root / 'conflicting')
+
+    def test_slim_rejects_unadvertised_cache_and_provider_or_stale_binding(self):
+        slim = {'browserExecutable': None, 'versions': {}}
+        for key, value in (('computerUse', {}), ('browserRevision', '1243'), ('browserExecutable', '../chrome')):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'slim Host'):
+                _require_slim(self.stage, {**slim, key: value})
+        for path in ('browsers', 'node_modules/gxde-dsh-computer-use'):
+            member = self.stage / path
+            member.mkdir(parents=True)
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'slim Host'):
+                _require_slim(self.stage, slim)
+            member.rmdir()
+
+    def test_candidate_node_cannot_be_its_own_verifier(self):
+        node = self.stage / 'usr/bin' / APP
+        alias = self.root / 'node'
+        alias.symlink_to(node)
+        candidate = self.stage / 'node_modules/node/bin/node'
+        candidate.parent.mkdir(parents=True)
+        candidate.hardlink_to(node)
+        hardlink = self.root / 'node-copy'
+        hardlink.hardlink_to(candidate)
+        for path in (node, alias, hardlink):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'outside the candidate'):
+                check_host(self.stage, 'full', build_node=path)
+
+    def test_full_rejects_legacy_or_redirected_helper_before_loading_provider(self):
+        binding = {'schemaVersion': 2, 'package': 'gxde-dsh-computer-use', 'provider': 'gxde-computer-use-linux',
+                   'helper': '/usr/bin/gxde-computer-use', 'helperVersion': '1.1.0', 'helperSha256': 'b' * 64}
+        for change in ({'schemaVersion': 1}, {'helper': 'bin/gxde-computer-use'}, {'helper': '../bin/helper'},
+                       {'helperVersion': None}, {'helperSha256': '0' * 63}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'independent'):
+                _require_provider(self.stage, {'computerUse': {**binding, **change}})
 
     def test_root_only_host_parent_prevents_desktop_user_access(self):
         parent = self.stage / 'usr/libexec/gxde-aios'

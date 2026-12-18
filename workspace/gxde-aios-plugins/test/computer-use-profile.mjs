@@ -1,46 +1,22 @@
-// File-only admission/composition probes. Pass the installed W3 package directory and native helper.
+// Exercise composition against an actual installed Host without changing its helper or profile.
 // No provider is imported, no helper is executed, and no desktop/Remote permission is requested.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { composeEntries, loadOverlayPatches, loadProfileDirectory, readProfilePatches } from '@deepseek-ai/dsh-app-boot';
 import { prepareComputerUseProfile, localProfile } from '../scripts/local-profile.mjs';
-import { requireInstalledComputerUse } from '../scripts/runtime-manifest.mjs';
+import { installedRuntime, requireInstalledComputerUse } from '../scripts/runtime-manifest.mjs';
 import { contextHome } from './context-host.mjs';
 
-const [providerInput, helperInput] = process.argv.slice(2);
-assert.ok(providerInput && helperInput, 'Usage: computer-use-profile.mjs INSTALLED_PROVIDER_DIRECTORY NATIVE_HELPER');
+const [hostInput] = process.argv.slice(2);
+assert.ok(hostInput, 'Usage: computer-use-profile.mjs INSTALLED_HOST');
 const { home } = await contextHome();
-const installation = join(home, 'computer-use-installation');
 const providerPackage = 'gxde-dsh-computer-use', providerName = 'gxde-computer-use-linux';
 const registryPackage = '@deepseek-ai/dsh-computer-use';
-const providerDirectory = await realpath(resolve(providerInput));
-const sourceRequire = createRequire(import.meta.url);
-const helperPath = join(installation, 'bin/gxde-computer-use');
-const versions = {};
-await mkdir(dirname(helperPath), { recursive: true });
-await copyFile(resolve(helperInput), helperPath);
-await chmod(helperPath, 0o755);
-await writeFile(join(installation, 'package.json'), JSON.stringify({ name: 'computer-use-profile-probe', private: true, type: 'module' }));
-for (const [name, from] of [
-  [providerPackage, providerDirectory],
-  ...['@deepseek-ai/cordis', registryPackage, '@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot']
-    .map(name => [name, dirname(sourceRequire.resolve(name + '/package.json'))]),
-]) {
-  const to = join(installation, 'node_modules', name);
-  await cp(from, to, { recursive: true, dereference: true,
-    filter: path => !relative(from, path).split(sep).some(part => ['node_modules', 'src', 'test', 'tests'].includes(part)) });
-  versions[name] = JSON.parse(await readFile(join(to, 'package.json'), 'utf8')).version;
-}
-const runtime = {
-  root: await realpath(installation), require: createRequire(join(installation, 'package.json')),
-  manifest: { platform: process.platform, arch: process.arch, versions,
-    computerUse: { package: providerPackage, provider: providerName, helper: 'bin/gxde-computer-use',
-      helperSha256: createHash('sha256').update(await readFile(helperPath)).digest('hex') } },
-};
+const runtime = installedRuntime(resolve(hostInput));
+const { versions } = runtime.manifest;
+const helperPath = '/usr/bin/gxde-computer-use';
 const anchor = runtime.require.resolve('@deepseek-ai/dsh/package.json');
 const profileDir = join(home, 'profiles', 'computer-use');
 await mkdir(profileDir, { recursive: true });
@@ -72,7 +48,7 @@ async function unchanged(action) {
   return result;
 }
 
-try {
+{
   const binding = requireInstalledComputerUse(runtime);
   assert.equal(binding.helperPath, helperPath);
   let selected = await profile();
@@ -197,34 +173,26 @@ try {
   await unchanged(() => assert.throws(() => enable(selected), /canonical same-installation package/));
 
   selected = await profile();
-  await rename(helperPath, helperPath + '.away');
+  const original = runtime.manifest.computerUse;
   try {
-    assert.equal(effective(prepareComputerUseProfile(selected, runtime)).some(row => row.id === providerName), false);
-    await unchanged(() => assert.throws(() => enable(selected), /computer-use helper.*missing|computer-use helper.*inaccessible/i));
+    for (const [override, reason] of [[{ helper: '../helper' }, /invalid computer-use capability/],
+      [{ helperSha256: 'a'.repeat(64) }, /SHA-256 digest/]]) {
+      runtime.manifest.computerUse = { ...original, ...override };
+      assert.equal(effective(prepareComputerUseProfile(selected, runtime)).some(row => row.id === providerName), false);
+      await unchanged(() => assert.throws(() => enable(selected), reason));
+    }
   } finally {
-    await rename(helperPath + '.away', helperPath);
-  }
-  const helper = await open(helperPath, 'r+');
-  const position = (await helper.stat()).size - 1, original = Buffer.alloc(1);
-  await helper.read(original, 0, 1, position);
-  try {
-    await helper.write(Buffer.from([original[0] ^ 0xff]), 0, 1, position);
-    await unchanged(() => assert.throws(() => enable(selected), /SHA-256 digest/));
-  } finally {
-    await helper.write(original, 0, 1, position);
-    await helper.close();
+    runtime.manifest.computerUse = original;
   }
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   try {
     for (const unsupported of ['darwin', 'win32']) {
       Object.defineProperty(process, 'platform', { ...platform, value: unsupported });
-      await unchanged(() => assert.throws(() => enable(selected), /native Linux/));
+      await unchanged(() => assert.throws(() => enable(selected), /matching native platform/));
     }
   } finally {
     Object.defineProperty(process, 'platform', platform);
   }
   await unchanged(() => assert.throws(() => prepareComputerUseProfile(selected, null, { computerUse: true }), /no packaged computer-use/));
   console.log('GXDE_COMPUTER_USE_PROFILE_VERIFIED');
-} finally {
-  await rm(installation, { recursive: true, force: true });
 }

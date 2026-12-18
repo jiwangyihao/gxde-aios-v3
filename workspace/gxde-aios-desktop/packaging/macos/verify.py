@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Statically audit a GXDE macOS bundle, including after moving it away from its SDK.
 
-Usage: python3 -B verify.py /path/to/gxde-aios-desktop.app
+Usage: python3 -B verify.py [--complete | --slim] /path/to/gxde-aios-desktop.app
 Prints one JSON receipt. No Qt, Apple tools, GUI, certificate or network required.
 """
 import argparse
@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 from macho import MACOS_TARGET, audit_links, inspect, version_string
 from qt_layout import audit_qt, local
 from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
+from managed_apps import inspect_apps
 
 
 APP = 'gxde-aios-desktop'
@@ -82,7 +83,7 @@ def _reject_json_constant(value):
     raise ValueError(f'invalid JSON constant: {value}')
 
 
-def inspect_runtime(root, architecture):
+def inspect_runtime(root, architecture, *, complete=None):
     """Inspect the existing managed-host schema and native images without starting them."""
     if architecture != 'arm64':
         raise ValueError('this managed-host verifier supports only the arm64 desktop target')
@@ -124,23 +125,29 @@ def inspect_runtime(root, architecture):
         if not isinstance(installed, dict) or installed.get('name') != name or installed.get('version') != version:
             raise ValueError(f'managed host package {name}: installed manifest does not match declared name and version {version!r}')
     _runtime_links(root)
-    return {'root': root, 'manifest': manifest, 'metadata': metadata, 'node': node, 'entry': entry, 'browser': browser}
+    apps = inspect_apps(root, metadata, complete)
+    return {'root': root, 'manifest': manifest, 'metadata': metadata, 'node': node, 'entry': entry,
+            'browser': browser, 'apps': apps}
 
 
-def audit_host(contents):
+def audit_host(contents, *, complete=None):
     contents = Path(contents).resolve(strict=True)
-    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64')
+    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64', complete=complete)
     short = lambda path: path.relative_to(contents).as_posix()
     metadata = runtime['metadata']
     return ({'root': short(runtime['root']), 'manifest': short(runtime['manifest']),
              'schemaVersion': metadata['schemaVersion'], 'platform': metadata['platform'], 'arch': metadata['arch'],
              'node': short(runtime['node']), 'entry': short(runtime['entry']),
              'browserExecutable': short(runtime['browser']) if runtime['browser'] is not None else None,
+             'profile': 'complete' if runtime['apps'] else 'slim',
+             'applications': {role: short(path) for role, path in runtime['apps'].items()},
+             'browserRevision': metadata.get('browserRevision'), 'browserTreeSha256': metadata.get('browserTreeSha256'),
+             'computerUseProvider': metadata.get('computerUse', {}).get('provider'),
              'versions': metadata['versions'], 'check': 'static manifest, installed package versions and Mach-O headers',
              'engineStarted': False}, runtime)
 
 
-def verify(bundle):
+def verify(bundle, *, complete=None):
     bundle = Path(bundle).resolve(strict=True)
     contents = bundle / 'Contents'
     if not bundle.is_dir() or bundle.suffix != '.app' or contents.is_symlink() or not contents.is_dir():
@@ -180,11 +187,12 @@ def verify(bundle):
         raise ValueError('QML input inventory is missing or invalid')
     toolkit, toolkit_paths = audit_toolkit(contents)
     layout, roots = audit_qt(contents)
-    host, runtime = audit_host(contents)
+    host, runtime = audit_host(contents, complete=complete)
     if toolkit_paths['plugin'] not in roots:
         raise ValueError('QML import resolver did not select the declared genuine GXTK7 plugin')
     roots = list(dict.fromkeys([*roots, *(toolkit_paths[role] for role in sorted(NATIVE))]))
-    links = audit_links(contents, executable, roots, runtime=(runtime['root'], runtime['node']))
+    links = audit_links(contents, executable, roots, runtime=(runtime['root'], runtime['node']),
+                        upstream=runtime['apps'])
     audit_toolkit_links(toolkit, links)
     return {'status': 'passed', 'check': 'static macOS arm64 bundle closure', 'executable': 'Contents/MacOS/' + APP,
             'icon': 'Resources/' + icon_file, 'qt': layout, 'gxtk7': toolkit,
@@ -195,9 +203,13 @@ def verify(bundle):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument('--complete', dest='complete', action='store_true', help='require both managed applications')
+    profile.add_argument('--slim', dest='complete', action='store_false', help='require the explicit slim layout')
+    parser.set_defaults(complete=None)
     args = parser.parse_args()
     try:
-        result = verify(args.bundle)
+        result = verify(args.bundle, complete=args.complete)
     except (OSError, ValueError, RuntimeError, plistlib.InvalidFileException) as error:
         print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False))
         return 1

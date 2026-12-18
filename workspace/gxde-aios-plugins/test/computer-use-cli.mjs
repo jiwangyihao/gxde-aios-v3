@@ -34,6 +34,13 @@ async function rejected(args, expected) {
   });
 }
 await rejected(['--computer-use'], /no packaged computer-use capability/);
+await assert.rejects(invoke(process.execPath, [entry, '--check-computer-use'], { cwd: home }), /no packaged computer-use/);
+for (const name of ['gxde-dsh-windows-consent', '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native',
+  '@deepseek-ai/dsh-experimental-cua-macos', '@deepseek-ai/dsh-cua-bundle', 'dsh-codex-computer-use']) {
+  const path = join(home, 'native.patch.json');
+  await writeFile(path, JSON.stringify([{ insert: [{ id: 'profile-provider', name }] }]));
+  await rejected(['--patch', path], /trusted local --computer-use/);
+}
 const overlay = join(home, 'selected-provider.patch.json');
 const saved = JSON.stringify([{ insert: [{ id: 'gxde-computer-use-linux', name: 'gxde-dsh-computer-use',
   config: { helperPath: '/usr/bin/gxde-computer-use' } }] }]);

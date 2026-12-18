@@ -247,7 +247,7 @@ def _system(ref):
     return ref.startswith(('/System/Library/', '/usr/lib/')) and '..' not in PurePosixPath(ref).parts
 
 
-def audit_links(contents, executable, dynamic_roots, runtime=None):
+def audit_links(contents, executable, dynamic_roots, runtime=None, *, upstream=None):
     contents = contents.resolve(strict=True)
     images = bundle_images(contents)
     executable = executable.resolve(strict=True)
@@ -258,11 +258,28 @@ def audit_links(contents, executable, dynamic_roots, runtime=None):
     if minimum > MACOS_TARGET:
         raise ValueError(f'{newest.relative_to(contents)}: macOS minos {version_string(minimum)} '
                          f'exceeds deployment target {version_string(MACOS_TARGET)}')
+    # Only the hash-verified, unmodified upstream applications have independent dyld contexts.
+    # Their install IDs are producer identities, not loads (Chromium also dlopens ./libvulkan).
+    vendors = {}
+    for app in (upstream or {}).values():
+        for path, image in images.items():
+            if path.is_relative_to(app):
+                if image.kind == 'execute' and (not path.stat().st_mode & 0o111 or not os.access(path, os.X_OK)):
+                    raise ValueError(f'{path.relative_to(contents)}: non-executable upstream helper')
+                vendors[path] = app
     def member(path, loader, ref):
         if not path.is_relative_to(contents):
             raise ValueError(f'{loader.relative_to(contents)}: path escapes Contents: {ref}')
+        if loader in vendors and not path.is_relative_to(vendors[loader]):
+            raise ValueError(f'{loader.relative_to(contents)}: path escapes upstream application: {ref}')
         return path
     def runpaths(path, main, inherited):
+        # The official, digest-pinned DSH helper carries Swift toolchain rpaths but loads
+        # only absolute system libraries. Never use those search paths for resolution.
+        if path in vendors and vendors[path] == upstream.get('computerUse'):
+            if any(not _system(ref) for ref in images[path].loads):
+                raise ValueError('unexpected non-system load in DSH Computer Use')
+            return ()
         local = [member(_anchored(r, path, main), path, r) for r in images[path].rpaths]
         return tuple(dict.fromkeys([*local, *inherited]))
     def resolve(ref, loader, main, runs):
@@ -307,7 +324,7 @@ def audit_links(contents, executable, dynamic_roots, runtime=None):
                 continue
             seen.add(key); reached.add(loader)
             image = images[loader]
-            if image.install_id and resolve(image.install_id, loader, main, runs) != loader:
+            if image.install_id and loader not in vendors and resolve(image.install_id, loader, main, runs) != loader:
                 raise ValueError(f'{loader.relative_to(contents)}: install ID does not identify this dylib: {image.install_id}')
             for ref in image.loads:
                 if _system(ref):

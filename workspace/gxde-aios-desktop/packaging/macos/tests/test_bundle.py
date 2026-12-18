@@ -606,10 +606,17 @@ def main():
         reject('arm64 plist override', 'LSMinimumSystemVersion 14.0')
         (c/'Info.plist').unlink()
     browser = runtime / 'bin/browser'
+    assert verify(relocated, complete=False)['managedHost']['profile'] == 'slim'
+    try:
+        verify(relocated, complete=True)
+    except ValueError as err:
+        assert '--browser-cache' in str(err)
+    else:
+        raise AssertionError('slim payload accepted as a complete release')
     link(browser)
     try:
         manifest.write_text(json.dumps({**host_metadata, 'browserExecutable': 'bin/browser'}))
-        assert verify(relocated)['managedHost']['browserExecutable'].endswith('/bin/browser')
+        reject('arbitrary arm64 binary cannot replace Chromium', '--browser-cache')
         with absent(browser): reject('missing managed browser', 'bin/browser')
     finally:
         manifest.write_bytes(original_manifest); browser.unlink(); browser.parent.rmdir()
