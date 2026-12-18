@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **174 张**截图，其中 GXDE OS 25.5 有 124 张，Windows x64 有 36 张，macOS arm64 有 10 张，另有 Debian 13 隔离桌面图 4 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **181 张**截图（GXDE OS 129 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -56,6 +56,32 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [跟随系统：深色](images/current-chat-theme-follow-dark.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `e4baeb37fd6d8c4b1867f58fd930e22262c62695cb2872703ad2f090fb6c1418` |
 | [无合成：冷开时背景关闭](images/current-chat-theme-background-off.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `f6732aae20b3c0bd25123d10be7ea91dc7023c5d0f7589e80166bd104c174d6e` |
 | [无合成：恢复保存的背景](images/current-chat-theme-background-on.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `b16fab79a3565c88f7f97285f03dc69d77a213f0042e6cb5648c2e9943f74b01` |
+
+## 聊天冷启动与设置窗口
+
+前五张来自 GXDE OS 同机测量的按需加载候选，后两张是后续修正版在 Qt 6.8.2 离屏环境中的保存失败提示。两版都不是 Linux `0.1.0-r2` 发行包。[测量方法、逐项结果及既有失败](N01-COLD-START.md)。
+
+| 首个聊天正文帧 | 中英文输入与读回 |
+| --- | --- |
+| [![首个聊天正文帧](images/n01-qt-first-frame.png)](images/n01-qt-first-frame.png) | [![中英文输入与读回](images/n01-qt-input.png)](images/n01-qt-input.png) |
+
+| 首次打开设置 | 从菜单重开设置 |
+| --- | --- |
+| [![首次打开设置](images/n01-candidate-settings-first.png)](images/n01-candidate-settings-first.png) | [![从菜单重开设置](images/n01-candidate-settings-reopened.png)](images/n01-candidate-settings-reopened.png) |
+
+| 未打开设置时在聊天窗提示 | 设置打开时在设置窗提示 |
+| --- | --- |
+| [![未打开设置时在聊天窗提示](images/n01-lazy-save-failure-chat.png)](images/n01-lazy-save-failure-chat.png) | [![设置打开时在设置窗提示](images/n01-lazy-save-failure-settings.png)](images/n01-lazy-save-failure-settings.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [首个聊天正文帧](images/n01-qt-first-frame.png) | [`8c25de6d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1) | 1000×700 | `58f46bec5605a781798386db608b5be7e21ae148f7fd58dce014e6b8d278216f` |
+| [中英文输入与读回](images/n01-qt-input.png) | [`8c25de6d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1) | 1000×700 | `874d1844fbf68c14ef6eaffe4c98c77a50e6f29178c6f52c42ee3744939e2a7a` |
+| [首次打开设置](images/n01-candidate-settings-first.png) | [`8c25de6d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1) | 840×640 | `0335dbfdee878bc3bdd64c84dead91743f6bde66bb33e3d035b934915d8b31c8` |
+| [勾选后保留选择](images/n01-candidate-settings-selected.png) | [`8c25de6d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1) | 840×640 | `dcaeeb7505334ad05c00d43b97159ecc0a3ba92a17244a0c4f349ba803c9379d` |
+| [从菜单重开设置](images/n01-candidate-settings-reopened.png) | [`8c25de6d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1) | 840×640 | `bea89d82b88770393c7f371f3deb61242e5a9cc13c36cd9191b7a4c2eac33c77` |
+| [未打开设置时在聊天窗提示](images/n01-lazy-save-failure-chat.png) | [`510e0067`](https://github.com/jiwangyihao/gxde-aios-v3/commit/510e0067a64c53688eda8c2276e79462779e6744) | 800×780 | `4bb2f98cf48999a0fbb2944fcffe59b3e8fcfc1eeb7f0c2ba482ac5372ec22a9` |
+| [设置打开时在设置窗提示](images/n01-lazy-save-failure-settings.png) | [`510e0067`](https://github.com/jiwangyihao/gxde-aios-v3/commit/510e0067a64c53688eda8c2276e79462779e6744) | 800×680 | `acef4b19ed626ae92dc7264ee578ba370cf351406192cb4fd797ca247a405a11` |
 
 ## 双宿主断网与恢复
 

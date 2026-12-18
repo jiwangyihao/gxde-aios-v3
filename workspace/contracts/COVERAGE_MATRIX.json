@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T14:26:05Z",
+"as_of_utc": "2026-12-18T15:00:27Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T14:26:03Z",
+"evidence_as_of_utc": "2026-12-18T15:00:26Z",
 "features": [
 {
 "architecture": {
@@ -21559,8 +21559,8 @@
 "name": "纯 Qt 6/QML，不依赖 WebEngine 的轻量主窗",
 "progress": {
 "acceptance": "运行真实主窗，确认依赖不含 WebEngine；同机冷启动与 RSS 对照旧版，记录字体/输入等兼容。",
-"as_of_utc": "2026-12-08T13:18:23Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。已看到 CMake/QML 主窗与原生 renderer；未取同机同输入的旧版冷启动/RSS 对照，不宣称性能提高。 最新证据：隔离 Linux/X11、Openbox、中文浅色，显示 96 DPI/1×，进程字体 DPI 分别为 96 和 144。两档发送按钮均为 34×34；单帧核可见性，选模、权限和强度入口的打开/取消及单击只向选中会话发送一次由安装窗操作验证。长标题仍可省略，不是跨平台、实机或整行通过。",
+"as_of_utc": "2026-12-18T15:00:26Z",
+"boundary": "仅限 GXDE OS 私有 X11 环境。首次打开设置成本上升，候选首帧仍慢于旧版。性能样本固定在 8c25de6d，不外推之后的修正版或其他平台。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -21923,15 +21923,30 @@
 "kind": "device-subcase",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c/docs/real-device-qa/PROGRESS.md",
 "summary": "原机记录仅签明确操作：F050 回车新增两项；F001/F055 冷启中文标题；F054 旧版本材质开关和隐藏后唤起；N05 列表布局与两页文案。首图入栈伴随006出屏；005仍开放。Windows/macOS 构建不计 GUI。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "仅限 GXDE OS 私有 X11 环境。首次打开设置成本上升，候选首帧仍慢于旧版。性能样本固定在 8c25de6d，不外推之后的修正版或其他平台。",
+"commit": "8c25de6db06177dcfb3d2892a4b09c214b3752c1",
+"evidence_digest": "b7c4804f723a47213710595f0822ce62ea176311c4b2f3fb44092b90a05d6c3a",
+"id": "gxde-qt-cold-start-rss-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/8c25de6db06177dcfb3d2892a4b09c214b3752c1",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T15:00:26Z",
+"summary": "GXDE OS 同机三版各四次，主进程 RSS 中位数依次为 331584、179072、163134 KiB，主窗首帧为 1125.78、1672.00、1534.43 ms；输入逐字读回。",
+"tested_at_utc": "2026-12-18T13:51:13Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-05T12:01:18Z",
+"evidence_as_of_utc": "2026-12-18T15:00:26Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"device": "GXDE OS 同机三版各四次，主进程 RSS 中位数依次为 331584、179072、163134 KiB，主窗首帧为 1125.78、1672.00、1534.43 ms；输入逐字读回。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -24324,7 +24339,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T14:26:05Z",
+"as_of_utc": "2026-12-18T15:00:27Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24351,7 +24366,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T14:26:03Z",
+"evidence_as_of_utc": "2026-12-18T15:00:26Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26451,8 +26466,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T14:21:28Z",
-"product_head": "b26ad7f1920423a6e5681a3c7c56bf5ad3881f21",
+"product_committed_at_utc": "2026-12-18T14:56:01Z",
+"product_head": "8bcf10506ab8b5b5bfef71ed2571ef7c40983021",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,

@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 174 张截图（GXDE OS 124 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 181 张截图（GXDE OS 129 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · [新版设置待补状态](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)。
 
 ## 跨平台完整桌面（0.1.0）
 
