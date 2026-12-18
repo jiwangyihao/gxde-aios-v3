@@ -4,16 +4,18 @@
 
 ## 安装和卸载
 
-在 Debian 13 amd64 或相应 GXDE 系统上，将以下四个包及校验文件放在同一目录。GXTK7 和 Bernese 来自下文列出的固定源码，不假定系统软件源提供这些版本。其他依赖由 APT 从已配置的软件源解析。已有满足版本的依赖时可省略相应本地文件，不要降级或覆盖现有安装。
+在 Debian 13 amd64 或相应 GXDE 系统上，从[正式 r3 发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r3)下载以下四个包及各自的 `.deb.sha256`，放在同一空目录。发行名为 r3，桌面包实际版本为 `0.1.0+r129.mediajoin1`，不要改写文件名。GXTK7 和 Bernese 来自下文列出的固定源码，不假定系统软件源提供这些版本。其他依赖由 APT 从已配置的软件源解析；本包需要 CPython 3.13（不支持 3.14）及 `Depends` 指定的 ONNX Runtime 1.21.0。离线安装前须另备齐这些系统包及传递依赖，处理阶段本身无需联网。已有满足版本的配套依赖时可省略相应本地文件，不要降级或覆盖现有更新版本。对应源码、完整第三方许可、模型／wheel 溯源和 `SHA256SUMS` 均在同一发布页。
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --strict ./*.deb.sha256
 sudo apt install --no-install-recommends \
   ./libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb \
   ./qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb \
   ./gxde-computer-use_1.1.0_amd64.deb \
-  ./gxde-aios-desktop_0.1.0_amd64.deb
+  ./gxde-aios-desktop_0.1.0+r129.mediajoin1_amd64.deb
 ```
+
+从 `0.1.0-r2` 使用上述 APT 命令直接升级，无需先卸载或清除配置；Debian 版本顺序已核对，新包高于 r2。不要在安装目录混放旧桌面包。[r2 原件](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)保留，不被 r3 覆写。r3 默认使用随包 U²-Net + SAM 与 Hybrid Demucs，不以旧边色或居中算法回退；使用方法及限制见下文媒体组件说明。
 
 在「设置 → 引擎连接」启动 `/usr/libexec/gxde-aios/host` 下的本机引擎。应用菜单「退出」会停止本桌面启动的宿主；关闭窗口可能只隐藏到托盘。`sudo apt remove gxde-aios-desktop` 只卸载桌面及随包宿主，不会删除单独安装的控制包；`gxde-computer-use --safety` 仍可打开安全中心。确认不再需要时可另行卸载控制包。
 
