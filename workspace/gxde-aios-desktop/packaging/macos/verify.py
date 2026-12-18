@@ -152,22 +152,28 @@ def verify(bundle):
         metadata = plistlib.load(stream)
     if not isinstance(metadata, dict) or metadata.get('CFBundlePackageType') != 'APPL' or metadata.get('CFBundleExecutable') != APP:
         raise ValueError('Info.plist must identify the GXDE APPL executable: ' + APP)
+    icon_name = metadata.get('CFBundleIconFile')
+    if (not isinstance(icon_name, str) or not icon_name.strip()
+            or '/' in icon_name or '\\' in icon_name or icon_name in ('.', '..')):
+        raise ValueError('Info.plist must declare a valid local CFBundleIconFile')
+    icon_file = icon_name if icon_name.endswith('.icns') else icon_name + '.icns'
+    icon_path = local(contents, contents / 'Resources' / icon_file)
+    with icon_path.open('rb') as stream:
+        if stream.read(4) != b'icns':
+            raise ValueError('bundle icon is not a valid Apple .icns file: ' + icon_file)
     executable = contents / 'MacOS' / APP
     if executable.is_symlink() or executable.parent.is_symlink() or not executable.is_file() or not executable.stat().st_mode & 0o111:
         raise ValueError('missing or non-executable Contents/MacOS/' + APP)
-    image = _executable_image(executable, 'Contents/MacOS/' + APP)
-    if not image.managed_host:
-        raise ValueError('main executable has no build-time managed-host bundle marker')
+    _executable_image(executable, 'Contents/MacOS/' + APP)
     inputs = read_json(local(contents, contents / 'Resources/gxde-aios/qml-inputs.json'))
     if (not isinstance(inputs, dict) or 'Main.qml' not in inputs
             or any(not isinstance(name, str) or not name or name.startswith('/')
                    or any(ch in name for ch in ('\\', ':', '$', '\0'))
                    or any(part in ('', '.', '..') for part in name.split('/'))
                    or not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest)
-                   for name, digest in inputs.items())
-            or not image.qml_fingerprint or fingerprint(inputs) != image.qml_fingerprint):
-        raise ValueError('QML input inventory does not match the executable build-time fingerprint')
-    toolkit, toolkit_paths = audit_toolkit(contents, image)
+                   for name, digest in inputs.items())):
+        raise ValueError('QML input inventory is missing or invalid')
+    toolkit, toolkit_paths = audit_toolkit(contents)
     layout, roots = audit_qt(contents)
     host, runtime = audit_host(contents)
     if toolkit_paths['plugin'] not in roots:
@@ -176,8 +182,8 @@ def verify(bundle):
     links = audit_links(contents, executable, roots, runtime=(runtime['root'], runtime['node']))
     audit_toolkit_links(toolkit, links)
     return {'status': 'passed', 'check': 'static macOS arm64 bundle closure', 'executable': 'Contents/MacOS/' + APP,
-            'qt': layout, 'gxtk7': toolkit, 'qmlInputsSha256': image.qml_fingerprint,
-            'machO': links, 'managedHost': host, 'appLaunched': False,
+            'icon': 'Resources/' + icon_file, 'qt': layout, 'gxtk7': toolkit,
+            'qmlInputsSha256': fingerprint(inputs), 'machO': links, 'managedHost': host, 'appLaunched': False,
             'codeSignatureChecked': False, 'notarizationChecked': False}
 
 

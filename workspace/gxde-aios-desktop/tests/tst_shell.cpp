@@ -338,6 +338,34 @@ private slots:
         QCOMPARE(child.exitCode(),0); QCOMPARE(forwarded.size(),1);
         QCOMPARE(forwarded.first().first().toString(),QStringLiteral("todo"));
     }
+    void singleInstanceForwardsIntentUnderLongTmpdir() {
+#ifndef Q_OS_UNIX
+        QSKIP("Unix domain socket sun_path limit applies to Unix hosts.");
+#else
+        const QString longTmp = data.filePath(
+            QStringLiteral("long-tmpdir-segment-0123456789/nested-segment-0123456789/extra-segment-0123456789"));
+        QVERIFY(QDir().mkpath(longTmp));
+        QVERIFY2(longTmp.toUtf8().size() > 90, qPrintable(longTmp));
+        const QByteArray previousTmp = qgetenv("TMPDIR");
+        const bool hadTmp = qEnvironmentVariableIsSet("TMPDIR");
+        const auto restoreTmp = qScopeGuard([&] {
+            if (hadTmp) qputenv("TMPDIR", previousTmp);
+            else qunsetenv("TMPDIR");
+        });
+        qputenv("TMPDIR", longTmp.toUtf8());
+        QVERIFY2(QDir::tempPath().toUtf8().size() > 90, qPrintable(QDir::tempPath()));
+        auto primary = createShellHost(); QString error;
+        QCOMPARE(primary->start("chat", error), ShellHost::Start::Primary);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QSignalSpy forwarded(primary.get(), &ShellHost::activated);
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--forward-todo", QCoreApplication::applicationName()});
+        QVERIFY(child.waitForStarted());
+        QTRY_COMPARE_WITH_TIMEOUT(child.state(), QProcess::NotRunning, 3500);
+        QCOMPARE(child.exitCode(), 0); QCOMPARE(forwarded.size(), 1);
+        QCOMPARE(forwarded.first().first().toString(), QStringLiteral("todo"));
+#endif
+    }
     void mainWindowCloseLifecycle_data() {
         QTest::addColumn<QString>("mode");
         for (const char *mode : {"no-tray-close", "no-tray-quit", "portal-chat-quit", "daemon-close", "daemon-quit", "daemon-hidden-quit", "embedded-close"})

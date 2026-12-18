@@ -17,14 +17,6 @@ FAT = {b'\xca\xfe\xba\xbe': ('>', False), b'\xbe\xba\xfe\xca': ('<', False),
 KINDS = {2: 'execute', 6: 'dylib', 8: 'bundle'}
 # LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB.
 LOADS = {0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
-QML_SECTION = '__gxde_qml_v1'
-HOST_SECTION = '__gxde_host_v1'
-# Only the genuine-target integration gate emits v2; the old ungated marker is not reusable.
-GX7_SECTION = '__gxde_gx7_v2'
-HOST_MARKER = b'GXDE_HOST_DARWIN_BUNDLE_V1'.ljust(32, b'\0')
-_QML_NAME = QML_SECTION.encode('ascii').ljust(16, b'\0')
-_HOST_NAME = HOST_SECTION.encode('ascii').ljust(16, b'\0')
-_GX7_NAME = GX7_SECTION.encode('ascii').ljust(16, b'\0')
 _LEGACY_IDENTIFIERS = (b'GxdeKitPlugin', b'GxdeKit\0', 'GxdeKit\0'.encode('utf-16le'))
 
 
@@ -35,9 +27,6 @@ class Image:
     install_id: str
     loads: tuple
     rpaths: tuple
-    qml_fingerprint: str
-    managed_host: bool
-    gxtk7_fingerprint: str
     payload_sha256: str
 
 
@@ -93,7 +82,6 @@ def _parse(data, fingerprint_payload):
     if filetype not in KINDS or stop > off + size or ncmds > cmdbytes // 8:
         raise ValueError('invalid image type or load command table')
     paths, deps, identifiers, platforms = [], [], [], set()
-    bindings = {}
     payload = hashlib.sha256() if fingerprint_payload else None
     has_payload = False
     for _ in range(ncmds):
@@ -128,7 +116,6 @@ def _parse(data, fingerprint_payload):
             if length != 72 + 80 * sections:
                 raise ValueError('invalid segment section table')
             segment = data[pos + 8:pos + 24]
-            text = b'__TEXT'.ljust(16, b'\0')
             vm, vsize, fileoff, filesize = struct.unpack_from('<4Q', data, pos + 24)
             for section in range(pos + 72, pos + length, 80):
                 name = data[section:section + 16]
@@ -157,13 +144,6 @@ def _parse(data, fingerprint_payload):
                         with memoryview(data)[off + start:off + start + count] as view:
                             payload.update(view)
                         has_payload = True
-                if filetype != 2 or segment != text or name not in (_QML_NAME, _HOST_NAME, _GX7_NAME):
-                    continue
-                if (name in bindings or count != 32 or flags & 0xff or off + start < stop
-                        or fileoff + filesize > size or not fileoff <= start <= fileoff + filesize - count
-                        or addr != vm + start - fileoff):
-                    raise ValueError('invalid or duplicate build-time binding section')
-                bindings[name] = data[off + start:off + start + count]
         elif cmd == 0x32:  # LC_BUILD_VERSION
             if length < 24:
                 raise ValueError('truncated build-version command')
@@ -179,12 +159,8 @@ def _parse(data, fingerprint_payload):
         raise ValueError('arm64 slice does not declare macOS as its target platform')
     if payload is not None and not has_payload:
         raise ValueError('native payload has no nonempty file-backed section')
-    managed = bindings.get(_HOST_NAME, b'')
-    if managed and managed != HOST_MARKER:
-        raise ValueError('invalid managed-host build marker')
     return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths),
-                 bindings.get(_QML_NAME, b'').hex(), managed == HOST_MARKER,
-                 bindings.get(_GX7_NAME, b'').hex(), payload.hexdigest() if payload is not None else '')
+                 payload.hexdigest() if payload is not None else '')
 
 
 def inspect(path, *, fingerprint_payload=False):

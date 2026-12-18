@@ -17,11 +17,8 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deploy as deployment
-from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, QML_SECTION
 
 
-QML_FINGERPRINT = '11' * 32
-TOOLKIT_FINGERPRINT = '22' * 32
 CMAKE = shutil.which('cmake')
 
 
@@ -32,28 +29,12 @@ def write_input(root, relative, text):
     return path
 
 
-def write_bound_specimen(path, toolkit_section=GX7_SECTION):
-    """Encode only the static binding records needed by check_existing_main, never runnable code."""
-    bindings = [(QML_SECTION, bytes.fromhex(QML_FINGERPRINT)), (HOST_SECTION, HOST_MARKER)]
-    if toolkit_section:
-        bindings.append((toolkit_section, bytes.fromhex(TOOLKIT_FINGERPRINT)))
-    segment_size = 72 + 80 * len(bindings)
-    command_size = 24 + segment_size
-    payload_start = 32 + command_size
-    file_size = payload_start + 32 * len(bindings)
-    vm = 0x100000000
-    text = b'__TEXT'.ljust(16, b'\0')
-    header = struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 2, command_size, 0, 0)
-    version = struct.pack('<6I', 0x32, 24, 1, 0x000c0000, 0x000c0000, 0)
-    segment = struct.pack('<II16sQQQQIIII', 0x19, segment_size, text,
-                          vm, file_size, 0, file_size, 5, 5, len(bindings), 0)
-    sections = []
-    for index, (name, payload) in enumerate(bindings):
-        offset = payload_start + index * 32
-        sections.append(struct.pack('<16s16sQQ8I', name.encode('ascii').ljust(16, b'\0'), text,
-                                    vm + offset, len(payload), offset, 0, 0, 0, 0, 0, 0, 0))
-    path.write_bytes(header + version + segment + b''.join(sections)
-                     + b''.join(payload for _, payload in bindings))
+def write_arm64_executable(path, *, cpu=0x0100000c, filetype=2):
+    """Encode a minimal static Mach-O header consumed by check_existing_main, never runnable code."""
+    command_size = 24
+    header = struct.pack('<8I', 0xfeedfacf, cpu, 0, filetype, 1, command_size, 0, 0)
+    version = struct.pack('<6I', 0x32, 24, 1, 0x000e0000, 0x000e0000, 0)
+    path.write_bytes(header + version)
 
 
 class TemporaryInputs(unittest.TestCase):
@@ -83,7 +64,22 @@ class InputAdmission(TemporaryInputs):
         self.assertEqual(info['CFBundleIdentifier'], 'org.gxde.gxde-aios-desktop')
         self.assertEqual(info['CFBundleShortVersionString'], '1.2.3')
         self.assertEqual(info['CFBundleExecutable'], deployment.APP)
+        self.assertEqual(info['CFBundleIconFile'], deployment.ICON_FILE)
 
+    def test_stage_icon_copies_valid_icns(self):
+        contents = self.root / 'Contents'
+        staged = deployment.stage_icon(contents)
+        self.assertEqual(staged, contents / 'Resources' / deployment.ICON_FILE)
+        self.assertEqual(staged.read_bytes()[:4], b'icns')
+
+    def test_configure_args_sets_macos_14_deployment_target(self):
+        qt, sdk, icu, qr, runtime = (self.root / name for name in ('qt', 'sdk', 'icu', 'qr', 'host'))
+        for relative in ('bin/qtpaths', 'bin/lrelease'):
+            write_input(qt, relative, 'stub\n')
+        write_input(qr, 'lib/libqrencode.dylib', 'stub\n')
+        args = deployment.configure_args('cmake', self.root / 'work', qt, icu, qr, runtime,
+                                         {'root': sdk, 'library_dirs': (sdk / 'lib',)})
+        self.assertIn('-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0', args)
     def test_selects_darwin_pty_without_hiding_other_addons_or_mutating_input(self):
         host = self.root / 'payload'
         pty = 'node_modules/node-pty/'
@@ -152,23 +148,22 @@ class InputAdmission(TemporaryInputs):
                 self.assertFalse(args.prefix.exists())
 
 
-class PrebuiltToolkitBinding(TemporaryInputs):
-    def test_swapped_toolkit_fails_even_with_the_correct_executable_pin(self):
+class PrebuiltExecutableAdmission(TemporaryInputs):
+    def test_check_existing_main_verifies_digest_and_arm64_executable(self):
         main = self.root / 'managed-main'
-        write_bound_specimen(main)
+        write_arm64_executable(main)
         pin = deployment.sha(main)
-        deployment.check_existing_main(main, pin, QML_FINGERPRINT, TOOLKIT_FINGERPRINT)
-        with self.assertRaisesRegex(ValueError, 'genuine-toolkit build-time fingerprint'):
-            deployment.check_existing_main(main, pin, QML_FINGERPRINT, '33' * 32)
-
-    def test_old_or_missing_toolkit_binding_cannot_be_reused(self):
-        for section in (None, '__gxde_gx7_v1'):
-            with self.subTest(section=section):
-                main = self.root / ('old-main' if section else 'unbound-main')
-                write_bound_specimen(main, section)
-                with self.assertRaisesRegex(ValueError, 'genuine-toolkit build-time fingerprint'):
-                    deployment.check_existing_main(main, deployment.sha(main), QML_FINGERPRINT,
-                                                   TOOLKIT_FINGERPRINT)
+        deployment.check_existing_main(main, pin)
+        with self.assertRaisesRegex(ValueError, 'SHA-256 does not match'):
+            deployment.check_existing_main(main, '33' * 32)
+        intel = self.root / 'intel-main'
+        write_arm64_executable(intel, cpu=0x01000007)
+        with self.assertRaisesRegex(ValueError, 'compatible arm64'):
+            deployment.check_existing_main(intel, deployment.sha(intel))
+        not_macho = self.root / 'plain-text'
+        not_macho.write_text('not a binary', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'missing native arm64 main executable'):
+            deployment.check_existing_main(not_macho, deployment.sha(not_macho))
 
 
 @unittest.skipUnless(CMAKE, 'CMake is required for compiler-free discovery and gate fixtures')
@@ -180,8 +175,8 @@ class CMakeInputs(TemporaryInputs):
         work = self.root / '搬移 work'
         view = work / 'source'
         source = deployment.SOURCE
-        _, digest = deployment.snapshot_qml(source / 'qml', view / 'qml')
-        deployment.prepare_build_source(source, work, digest, TOOLKIT_FINGERPRINT)
+        deployment.snapshot_qml(source / 'qml', view / 'qml')
+        deployment.prepare_build_source(source, work)
 
         # Consume the real sibling from the same relative location as Desktop CMake.
         pack_build = work / 'pack build'
@@ -269,8 +264,8 @@ add_executable(gxde-aios-desktop main.c)
 target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_DESKTOP_GXTK7)
 ''')
                 work = root / 'private'
-                _, fingerprint = deployment.snapshot_qml(source / 'qml', work / 'source/qml')
-                deployment.prepare_build_source(source, work, fingerprint, TOOLKIT_FINGERPRINT)
+                deployment.snapshot_qml(source / 'qml', work / 'source/qml')
+                deployment.prepare_build_source(source, work)
                 toolkit = {'root': sdk, 'library_dirs': (sdk / 'lib',)}
                 result = self.configure(deployment.configure_args(CMAKE, work, qt, icu, qr, runtime, toolkit))
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -306,8 +301,8 @@ add_executable(gxde-aios-desktop main.c)
                     project += 'add_library(gxde_kitplugin INTERFACE)\n'
                 write_input(source, 'CMakeLists.txt', project)
                 work = source.parent / 'private'
-                _, fingerprint = deployment.snapshot_qml(source / 'qml', work / 'source/qml')
-                deployment.prepare_build_source(source, work, fingerprint, TOOLKIT_FINGERPRINT)
+                deployment.snapshot_qml(source / 'qml', work / 'source/qml')
+                deployment.prepare_build_source(source, work)
                 result = self.configure([CMAKE, '-G', 'Unix Makefiles', '-S', work / 'source',
                                          '-B', work / 'build'])
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

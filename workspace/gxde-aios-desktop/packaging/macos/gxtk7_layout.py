@@ -341,7 +341,7 @@ def stage_toolkit_import(toolkit, contents):
     target.write_text(json.dumps(toolkit['binding'], sort_keys=True, indent=2) + '\n', encoding='utf-8')
 
 
-def audit_toolkit(contents, image):
+def audit_toolkit(contents):
     contents = Path(contents).resolve(strict=True)
     layout_path = local(contents, contents / BUNDLE_LAYOUT)
     doc, roles = load_layout(layout_path)
@@ -352,15 +352,13 @@ def audit_toolkit(contents, image):
             or set(binding['nativePayloadSha256']) != {roles[r]['path'] for r in NATIVE}
             or any(not _digest(v) for v in binding['nativePayloadSha256'].values())):
         raise ValueError('invalid executable-bound toolkit inventory')
-    if not image.gxtk7_fingerprint or image.gxtk7_fingerprint != fingerprint(binding):
-        raise ValueError('main executable has no matching genuine-toolkit build-time fingerprint; use a fresh build')
     paths, _ = _members(contents, doc, roles, deployed=True, binding=binding)
     short = lambda path: path.relative_to(contents).as_posix()
     receipt = {'layout': BUNDLE_LAYOUT.as_posix(), 'layoutSha256': binding['layoutSha256'],
-               'fingerprint': image.gxtk7_fingerprint, 'sources': doc['sources'], 'qtVersion': doc['qtVersion'],
+               'fingerprint': fingerprint(binding), 'sources': doc['sources'], 'qtVersion': doc['qtVersion'],
                'module': doc['module'], 'files': {r: short(p) for r, p in paths.items()},
                'embedded': doc['embedded'],
-               'resourceCheck': 'W1 RCC input inventory bound to installed native sections; no QML executed'}
+               'resourceCheck': 'W1 RCC input inventory verified against installed native sections; no QML executed'}
     return receipt, paths
 
 

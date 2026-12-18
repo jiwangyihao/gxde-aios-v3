@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -13,6 +14,10 @@
 #include <QSystemTrayIcon>
 #include <QThread>
 #include <QTimer>
+#ifdef Q_OS_UNIX
+#include <sys/un.h>
+#include <unistd.h>
+#endif
 
 QString ShellHost::openLocalSafetyCenter() const {
 #ifdef Q_OS_LINUX
@@ -30,12 +35,30 @@ QString ShellHost::openLocalSafetyCenter() const {
 }
 
 namespace {
+QString shellSocketEndpoint(const QString &dir) {
+    const QByteArray digest = QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha256).toHex();
+#ifdef Q_OS_UNIX
+    const QString shortName = QStringLiteral("gx-%1-%2")
+        .arg(static_cast<qulonglong>(::geteuid()))
+        .arg(QString::fromLatin1(digest.left(12)));
+    const QByteArray tempPath = QFile::encodeName(QDir(QDir::tempPath()).filePath(shortName));
+    // macOS sockaddr_un::sun_path is 104 bytes (103 + NUL); stay well below the limit.
+    constexpr qsizetype kSunPathMax = static_cast<qsizetype>(sizeof(sockaddr_un::sun_path)) - 8;
+    constexpr qsizetype kSafeLimit = kSunPathMax < 96 ? kSunPathMax : 96;
+    if (tempPath.size() > kSafeLimit)
+        return QStringLiteral("/tmp/") + shortName;
+    return shortName;
+#else
+    return QStringLiteral("gxde-aios-") + QString::fromLatin1(digest.left(24));
+#endif
+}
+
 class QtShellHost final : public ShellHost {
 public:
     Start start(const QString &intent, QString &error) override {
         const auto dir = DesktopDataPaths::location(QStandardPaths::AppLocalDataLocation);
         if (!QDir().mkpath(dir)) { error = tr("无法建立应用数据目录"); return Start::Failure; }
-        const auto name = QStringLiteral("gxde-aios-") + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
+        const auto name = shellSocketEndpoint(dir);
         lock = std::make_unique<QLockFile>(dir + QStringLiteral("/desktop.lock"));
         lock->setStaleLockTime(0);
         bool locked = lock->tryLock();

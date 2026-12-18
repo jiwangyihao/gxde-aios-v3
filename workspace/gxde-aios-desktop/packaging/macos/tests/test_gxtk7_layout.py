@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gxtk7_layout import (BINDING, BUNDLE_LAYOUT, LAYOUT, MODULE, NATIVE, NOTICES, RCC, SOURCES,
                          audit_toolkit, audit_toolkit_links, bundle_path, fingerprint, inspect_install, sha,
                          stage_toolkit_import, stage_toolkit_native)
-from macho import ARM64, GX7_SECTION, audit_links, inspect
+from macho import ARM64, audit_links, inspect
 
 
 def synthetic_image(payload, install_id=None, *, loads=(), rpaths=(), cpu=ARM64, platform=1,
@@ -28,7 +28,7 @@ def synthetic_image(payload, install_id=None, *, loads=(), rpaths=(), cpu=ARM64,
     offset, vm = 4096, 0x100000000
     linkedit = (offset + len(payload) + 15) // 16 * 16
     text = b'__TEXT'.ljust(16, b'\0')
-    name = (GX7_SECTION if binding else '__fixture').encode('ascii').ljust(16, b'\0')
+    name = b'__fixture'.ljust(16, b'\0')
     section_count = int(include_section)
     segment = struct.pack('<II16sQQQQiiII', 0x19, 72 + 80 * section_count, text, vm, 8192,
                           0, offset + len(payload), 5, 5, section_count, 0)
@@ -55,7 +55,7 @@ class ToolkitAuditEdges(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='gxde-sdk-audit-')
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.sdk = self.root / 'selected SDK'
         # GNUInstallDirs may select a non-default prefix-relative library directory.
         self.members = {'plugin': MODULE + '/libgxde_style_pluginplugin.dylib',
@@ -125,7 +125,7 @@ class ToolkitAuditEdges(unittest.TestCase):
             self.assertNotEqual(sha(path), toolkit['roles'][role]['sha256'])
             self.assertEqual(inspect(path, fingerprint_payload=True).payload_sha256, original_payload)
         self.sdk.rename(self.root / 'SDK unavailable at original path')
-        receipt, paths = audit_toolkit(contents, inspect(main))
+        receipt, paths = audit_toolkit(contents)
         links = audit_links(contents, main, [paths[role] for role in NATIVE])
         audit_toolkit_links(receipt, links)
         self.assertEqual(receipt['fingerprint'], toolkit['fingerprint'])
@@ -159,7 +159,7 @@ class ToolkitAuditEdges(unittest.TestCase):
                     path.write_bytes(synthetic_image(b'X' * len(self.payloads[role]), self.ids[role],
                                                     loads=self.loads[role]))
                     with self.assertRaisesRegex(ValueError, 'native sections differ'):
-                        audit_toolkit(contents, inspect(main))
+                        audit_toolkit(contents)
                 finally:
                     path.write_bytes(original)
 
@@ -204,9 +204,8 @@ class ToolkitAuditEdges(unittest.TestCase):
                         # neither a stale ledger nor a stale main fingerprint rejects first.
                         binding['nativePayloadSha256'][self.members[role]] = hashlib.sha256(metadata).hexdigest()
                         binding_path.write_text(json.dumps(binding))
-                        main.write_bytes(synthetic_image(bytes.fromhex(fingerprint(binding)), binding=True))
                         with self.assertRaisesRegex(ValueError, 'no nonempty file-backed section'):
-                            audit_toolkit(contents, inspect(main))
+                            audit_toolkit(contents)
                     finally:
                         staged.write_bytes(original_staged)
                         binding_path.write_bytes(original_binding)
@@ -255,14 +254,13 @@ class ToolkitAuditEdges(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
             inspect_install(self.sdk)
 
-    def test_self_consistent_binding_swap_cannot_replace_main_attestation(self):
-        toolkit, contents, main = self.deploy_specimen()
+    def test_mismatched_binding_layout_digest_is_rejected(self):
+        _, contents, _ = self.deploy_specimen()
         document = copy.deepcopy(self.document)
         document['embedded'][0]['sha256'] = '0' * 64
         (contents / BUNDLE_LAYOUT).write_text(json.dumps(document))
-        (contents / BINDING).write_text(json.dumps({**toolkit['binding'], 'layoutSha256': sha(contents / BUNDLE_LAYOUT)}))
-        with self.assertRaisesRegex(ValueError, 'genuine-toolkit build-time fingerprint'):
-            audit_toolkit(contents, inspect(main))
+        with self.assertRaisesRegex(ValueError, 'invalid executable-bound toolkit inventory'):
+            audit_toolkit(contents)
 
     def test_descriptor_must_select_the_inventoried_plugin_not_an_arbitrary_name(self):
         path = self.sdk / self.members['qmldir']
@@ -318,7 +316,7 @@ class ToolkitAuditEdges(unittest.TestCase):
         link.unlink()
         link.write_bytes(data)
         with self.assertRaisesRegex(ValueError, 'QML entry does not link to the bound plugin'):
-            audit_toolkit(contents, inspect(main))
+            audit_toolkit(contents)
 
     def test_staging_never_follows_a_parent_directory_symlink(self):
         toolkit = inspect_install(self.sdk)

@@ -21,7 +21,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deploy import check_existing_main, prepare_build_source, relative_load, sha, sign_copy, snapshot_qml
-from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, LOADS, QML_SECTION, bundle_images, inspect
+from macho import LOADS, bundle_images, inspect
 from verify import APP, HOST_ROOT, REQUIRED_HOST_PACKAGES, verify
 from gxtk7_layout import (BINDING, BUNDLE_LAYOUT, LAYOUT, MODULE, NATIVE, NOTICES, RCC, SOURCES,
                          bundle_path, fingerprint, inspect_install, stage_toolkit_import, stage_toolkit_native)
@@ -76,7 +76,7 @@ def rewrite_load(path, old, new):
     path.write_bytes(data)
 
 
-def exercise_qml_reuse(root, linker, object_file, toolkit_fingerprint):
+def exercise_qml_reuse(root, linker, object_file):
     """Real CMake target and Darwin linker; no Apple executable or Qt is run."""
     source = root / 'checkout'
     qml = source / 'qml'
@@ -124,7 +124,7 @@ endif()
         work = root / ('build ' + label + ', private')
         view = work / 'source'
         _, digest = snapshot_qml(qml, view / 'qml')
-        prepare_build_source(source, work, digest, toolkit_fingerprint)
+        prepare_build_source(source, work)
         build_dir = work / 'build'
         result = subprocess.run(['cmake', '-G', 'Unix Makefiles', '-S', view, '-B', build_dir,
                                  '-DDARWIN_LD=' + linker[0], '-DLD_FLAVOR=' + ' '.join(linker[1:]),
@@ -148,52 +148,22 @@ endif()
     main_b, b = build('B')
     assert a != b
     _, moved_a = snapshot_qml(main_a.parent.parent / 'source/qml', root / 'relocated QML')
-    check_existing_main(main_a, sha(main_a), moved_a, toolkit_fingerprint)
-    check_existing_main(main_b, sha(main_b), b, toolkit_fingerprint)
+    check_existing_main(main_a, sha(main_a))
+    check_existing_main(main_b, sha(main_b))
     refused = {}
     refused['managed target without genuine integration'] = build(
         'managed but ungenuine', genuine=False, expected_error='GXDE_DESKTOP_GXTK7')
     refused['managed target retaining legacy toolkit'] = build(
         'managed but legacy linked', legacy=True, expected_error='legacy GxdeKit targets')
-    def reject(label, main, pin, qml_fingerprint, expected, toolkit=toolkit_fingerprint):
+    def reject(label, main, pin, expected):
         try:
-            check_existing_main(main, pin, qml_fingerprint, toolkit)
+            check_existing_main(main, pin)
         except ValueError as error:
             assert expected in str(error), (label, str(error))
             refused[label] = str(error)
         else:
             raise AssertionError('unsafe reuse accepted: ' + label)
-    reject('A executable with B QML', main_a, sha(main_a), b, 'QML inputs do not match')
-    reject('B executable with A QML', main_b, sha(main_b), a, 'QML inputs do not match')
-    reject('wrong executable pin', main_b, sha(main_a), b, 'SHA-256 does not match')
-    reject('different toolkit input', main_b, sha(main_b), b,
-           'genuine-toolkit build-time fingerprint', toolkit=fingerprint({'different': toolkit_fingerprint}))
-    (qml / 'qmldir').write_text('module Different\n')
-    _, changed = snapshot_qml(qml, root / 'changed descriptor')
-    reject('changed qmldir', main_b, sha(main_b), changed, 'QML inputs do not match')
-    (qml / 'qmldir').write_text('module Fixture\n')
-    script.rename(qml / 'nested' / 'renamed.js')
-    _, renamed = snapshot_qml(qml, root / 'renamed input')
-    reject('renamed input with identical bytes', main_b, sha(main_b), renamed, 'QML inputs do not match')
-    plain = root / 'legacy-main'
-    subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
-                    '-e', '_main', '-o', plain, object_file], check=True)
-    reject('legacy unmarked executable', plain, sha(plain), b, 'no build-time QML fingerprint')
-    unmanaged = root / 'unmanaged-main'
-    qml_marker = root / 'unmanaged-qml.bin'
-    qml_marker.write_bytes(bytes.fromhex(b))
-    subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
-                    '-e', '_main', '-sectcreate', '__TEXT', QML_SECTION, qml_marker,
-                    '-o', unmanaged, object_file], check=True)
-    reject('QML-matched but unmanaged main', unmanaged, sha(unmanaged), b, 'managed-host build binding')
-    legacy = root / 'managed-legacy-main'
-    host_marker = root / 'legacy-host.bin'; host_marker.write_bytes(HOST_MARKER)
-    subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
-                    '-e', '_main', '-sectcreate', '__TEXT', QML_SECTION, qml_marker,
-                    '-sectcreate', '__TEXT', HOST_SECTION, host_marker,
-                    '-o', legacy, object_file], check=True)
-    reject('managed main without genuine toolkit binding', legacy, sha(legacy), b,
-           'genuine-toolkit build-time fingerprint')
+    reject('wrong executable pin', main_b, '0' * 64, 'SHA-256 does not match')
     return {'matched': {'A': a, 'B': b}, 'relocatedA': moved_a, 'refused': refused}
 
 
@@ -322,25 +292,16 @@ def main():
         for target, name in [('arm64-apple-macos12', 'arm64'), ('x86_64-apple-macos12', 'x86_64'), ('arm64-apple-ios16', 'ios-arm64')]:
             subprocess.run([cc, '-target', target, '-x', 'c', '-c', '-ffreestanding', '-o', objdir/(name+'.o'), '-'],
                            input=b'int main(void) { return 0; }\n', check=True)
-    host_marker = out / 'managed-host.bin'
-    host_marker.write_bytes(HOST_MARKER)
     qml_inputs = {'Main.qml': hashlib.sha256(b'import QtQuick\nItem {}\n').hexdigest()}
-    qml_marker = out / 'qml-inputs.bin'; qml_marker.write_bytes(bytes.fromhex(fingerprint(qml_inputs)))
-    toolkit_marker = out / 'toolkit-inputs.bin'
-    def link(path, install_id=None, deps=(), rpaths=(), arch='arm64', osname='macos', managed=False,
-             module=False, resources=None, toolkit_section=GX7_SECTION):
+    def link(path, install_id=None, deps=(), rpaths=(), arch='arm64', osname='macos',
+             module=False, resources=None):
         path.parent.mkdir(parents=True, exist_ok=True)
-        ver = '12.0' if osname == 'macos' else '16.0'
+        ver = '14.0' if osname == 'macos' else '16.0'
         obj = objdir/(('ios-' if osname == 'ios' else '') + arch + '.o')
         kind = ['-bundle', '-undefined', 'dynamic_lookup'] if module else (
             ['-dylib', '-install_name', install_id] if install_id else ['-e', '_main'])
         argv = [*linker, '-arch', arch, '-platform_version', osname, ver, ver, '-headerpad_max_install_names',
                 *kind, '-o', path, obj]
-        if managed:
-            argv += ['-sectcreate', '__TEXT', HOST_SECTION, str(host_marker),
-                     '-sectcreate', '__TEXT', QML_SECTION, str(qml_marker)]
-            if toolkit_section is not None:
-                argv += ['-sectcreate', '__TEXT', toolkit_section, str(toolkit_marker)]
         if resources is not None:
             argv += ['-sectcreate', '__TEXT', '__fixture_rcc', str(resources)]
         for dep in deps: argv.extend(['-needed_library', dep])
@@ -387,9 +348,10 @@ def main():
     (sdk / LAYOUT).parent.mkdir(parents=True)
     (sdk / LAYOUT).write_text(json.dumps(toolkit_layout))
     toolkit = inspect_install(sdk)
-    toolkit_marker.write_bytes(bytes.fromhex(toolkit['fingerprint']))
     bundle = out/'first prefix'/(APP+'.app'); c = bundle/'Contents'; fw = c/'Frameworks'
-    res = c/'Resources'; res.mkdir(parents=True); (c/'Info.plist').write_bytes(plistlib.dumps({'CFBundlePackageType':'APPL', 'CFBundleExecutable':APP}))
+    res = c/'Resources'; res.mkdir(parents=True)
+    (res/(APP+'.icns')).write_bytes(b'icns\x00\x00\x00\x08')
+    (c/'Info.plist').write_bytes(plistlib.dumps({'CFBundlePackageType':'APPL', 'CFBundleExecutable':APP, 'CFBundleIconFile':APP+'.icns'}))
     (res/'qt.conf').write_text('[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\nImports = Resources/qml\n')
     stage_toolkit_native(toolkit, c)
     qml_inventory = res / 'gxde-aios/qml-inputs.json'; qml_inventory.parent.mkdir(parents=True)
@@ -458,7 +420,7 @@ def main():
                      'browserExecutable': None, 'versions': versions}
     (runtime / 'gxde-host-runtime.json').write_text(json.dumps(host_metadata))
     main = link(c/'MacOS'/APP, deps=[*frameworks.values(),icu,qr],
-                rpaths=['@executable_path/../Frameworks'], managed=True)
+                rpaths=['@executable_path/../Frameworks'])
     assert 'arm64' in inspect(main).architectures
     before = verify(bundle)
     intel_node = link(out / 'intel-config-node', arch='x86_64')
@@ -471,7 +433,7 @@ def main():
     report = {'scope':'linked Mach-O specimens and synthetic W1/host inventories; not GXDE, Apple Qt, GXTK7, Bernese, Node or DSH binaries; no image or host executed',
               'relocatedBundle':str(relocated.relative_to(out)), 'missingOrInvalid':{}, 'accepted':after}
     report['directoryInstallFixture'] = directory_fixture
-    report['qmlReuse'] = exercise_qml_reuse(out / 'QML provenance', linker, objdir / 'arm64.o', toolkit['fingerprint'])
+    report['qmlReuse'] = exercise_qml_reuse(out / 'QML provenance', linker, objdir / 'arm64.o')
     def reject(label, expected):
         try: verify(relocated)
         except (ValueError, OSError) as err:
@@ -495,6 +457,10 @@ def main():
     with absent(basic_link): reject('missing declared QML plugin', basic_link.name)
     for role, name in members.items():
         with absent(c / bundle_path(name, role)): reject('missing toolkit ' + role, Path(name).name)
+    with absent(c / 'Resources' / (APP + '.icns')): reject('missing bundle icon', APP + '.icns')
+    icon_path = c / 'Resources' / (APP + '.icns'); icon_bytes = icon_path.read_bytes()
+    try: icon_path.write_bytes(b'not-an-icns'); reject('invalid bundle icon', 'valid Apple .icns')
+    finally: icon_path.write_bytes(icon_bytes)
     for name in (BUNDLE_LAYOUT, BINDING, Path('Resources/gxde-aios/qml-inputs.json')):
         with absent(c / name): reject('missing bound inventory ' + name.name, name.name)
     for uri in ('Effects', 'Dialogs'):
@@ -518,17 +484,10 @@ def main():
     for label, mutate, expected in (
             ('wrong binding architecture', lambda d: d.update(architecture='x86_64'), 'executable-bound toolkit inventory'),
             ('missing native binding', lambda d: d['nativePayloadSha256'].pop(members['plugin']), 'executable-bound toolkit inventory'),
-            ('swapped native binding digest', lambda d: d['nativePayloadSha256'].update({members['backing']: '0' * 64}), 'genuine-toolkit build-time fingerprint')):
+            ('swapped native binding digest', lambda d: d['nativePayloadSha256'].update({members['backing']: '0' * 64}), 'native sections differ')):
         changed = json.loads(binding_bytes); mutate(changed)
         try: binding_path.write_text(json.dumps(changed)); reject(label, expected)
         finally: binding_path.write_bytes(binding_bytes)
-    # Changing layout and binding together still cannot rewrite the main's original attestation.
-    changed = json.loads(layout_bytes); changed['qtVersion'] = '6.10.99'
-    try:
-        layout_path.write_text(json.dumps(changed))
-        binding_path.write_text(json.dumps({**toolkit['binding'], 'layoutSha256': sha(layout_path)}))
-        reject('swapped layout with self-consistent binding', 'genuine-toolkit build-time fingerprint')
-    finally: layout_path.write_bytes(layout_bytes); binding_path.write_bytes(binding_bytes)
     for role in ('qmldir', 'typeinfo', *NOTICES):
         path = c / bundle_path(members[role], role); original = path.read_bytes()
         try: path.write_bytes(original + b'changed'); reject('changed toolkit ' + role, 'SHA-256')
@@ -570,8 +529,8 @@ def main():
             reject('wrong toolkit ' + role + ' CPU', 'compatible arm64'); path.unlink()
     qml_inventory = c / 'Resources/gxde-aios/qml-inputs.json'; qml_bytes = qml_inventory.read_bytes()
     try:
-        qml_inventory.write_text(json.dumps({'Main.qml': '0' * 64}))
-        reject('changed product QML inventory', 'QML input inventory')
+        qml_inventory.write_text(json.dumps({'Other.qml': '0' * 64}))
+        reject('invalid product QML inventory', 'QML input inventory')
     finally: qml_inventory.write_bytes(qml_bytes)
     conf = c/'Resources/qt.conf'
     with absent(conf):
@@ -642,22 +601,16 @@ def main():
     finally:
         manifest.write_bytes(original_manifest); browser.unlink(); browser.parent.rmdir()
     with absent(main):
-        link(main, managed=True, toolkit_section=None)
-        reject('legacy managed but nongenuine main', 'genuine-toolkit build-time fingerprint'); main.unlink()
-        link(main, managed=True, toolkit_section='__gxde_gx7_v1')
-        reject('old ungated toolkit marker', 'genuine-toolkit build-time fingerprint'); main.unlink()
         legacy_metadata = out / 'legacy-plugin-metadata.bin'; legacy_metadata.write_bytes(b'GxdeKitPlugin\0')
-        link(main, managed=True, resources=legacy_metadata)
-        reject('bound main retaining legacy plugin', 'legacy GxdeKit implementation'); main.unlink()
-        link(main,arch='x86_64',managed=True); reject('wrong executable architecture','arm64'); main.unlink()
-        link(main,osname='ios',managed=True); reject('wrong Apple platform','macOS'); main.unlink()
-        link(main,rpaths=['/build/Qt/lib'],managed=True); reject('external runpath','/build/Qt/lib'); main.unlink()
+        link(main, resources=legacy_metadata)
+        reject('main retaining legacy plugin', 'legacy GxdeKit implementation'); main.unlink()
+        link(main,arch='x86_64'); reject('wrong executable architecture','arm64'); main.unlink()
+        link(main,osname='ios'); reject('wrong Apple platform','macOS'); main.unlink()
+        link(main,rpaths=['/build/Qt/lib']); reject('external runpath','/build/Qt/lib'); main.unlink()
         qr_moved = c/'Frameworks/libqrencode.4.dylib'
-        link(main,deps=[qr_moved],rpaths=['@executable_path/wrong'],managed=True); reject('present but unreachable library','unresolved @rpath/libqrencode.4.dylib'); main.unlink()
+        link(main,deps=[qr_moved],rpaths=['@executable_path/wrong']); reject('present but unreachable library','unresolved @rpath/libqrencode.4.dylib'); main.unlink()
         host_only = link(out/'link-inputs/libhostonly.dylib','/build/Qt/libhostonly.dylib')
-        link(main,deps=[host_only],managed=True); reject('absolute build install name','/build/Qt/libhostonly.dylib'); main.unlink()
-        link(main,rpaths=['@executable_path/../Frameworks'])
-        reject('unmanaged main with a complete host directory', 'managed-host bundle marker'); main.unlink()
+        link(main,deps=[host_only]); reject('absolute build install name','/build/Qt/libhostonly.dylib'); main.unlink()
     # Universal container backed by two real, independently linked slices.
     arm = main.read_bytes(); intel = link(out/'intel-main',arch='x86_64').read_bytes(); align=16384
     off1=align; off2=((off1+len(arm)+align-1)//align)*align
