@@ -166,7 +166,7 @@ class PackageContract(unittest.TestCase):
             shutil.rmtree(control)
         write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata, project_release=project_release)
         package = self.root / 'fixture.deb'
-        subprocess.run(['dpkg-deb', '--root-owner-group', '--build', self.stage, package],
+        subprocess.run(['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd', '--build', self.stage, package],
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return package
 

@@ -13,6 +13,8 @@ else()
         DESTINATION "${portal_media_dir}" COMPONENT PortalMedia EXCLUDE_FROM_ALL)
     install(FILES "${portal_media_source}/background.py" "${portal_media_source}/audio.py"
         "${portal_media_source}/vocals.py" "${portal_media_source}/model-lock.json"
+        "${portal_media_source}/background-lock.json"
+        "${portal_media_source}/demucs-lock.json"
         DESTINATION "${portal_media_dir}" COMPONENT PortalMedia EXCLUDE_FROM_ALL)
     install(DIRECTORY "${portal_media_source}/licenses"
         DESTINATION "${portal_media_dir}" COMPONENT PortalMedia EXCLUDE_FROM_ALL)

@@ -29,11 +29,12 @@ def capabilities(kind, probe):
     offered = {}
     if kind == 'audio':
         try:
-            from vocals import extract_vocals
+            from vocals import available, extract_vocals
         except ImportError:
             pass
         else:
-            offered['extract_vocals'] = (AUDIO_LIMIT, extract_vocals)
+            if available(probe):
+                offered['extract_vocals'] = (AUDIO_LIMIT, extract_vocals)
     if (os.access(FFMPEG, os.X_OK) and os.access(NODE, os.X_OK) and WORKER.is_file()
             and all((MODELS / name).is_file() for name, _ in ASSETS.values())):
         if probe:

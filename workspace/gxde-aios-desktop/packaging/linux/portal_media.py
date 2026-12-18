@@ -11,15 +11,20 @@ import shutil
 import sys
 import tempfile
 
+import demucs_runtime
+
 sys.dont_write_bytecode = True
 SOURCE = Path(__file__).resolve().parents[2].parent / 'gxde-aios-plugins/packages/portal/media'
 MEDIA_PATH = 'usr/libexec/gxde-aios/portal-media'
 HOST_PATH = 'usr/libexec/gxde-aios/host'
 MANIFEST = 'gxde-portal-media.json'
 SOURCE_FILES = ('gxde-portal-media', 'audio.py', 'background.py', 'vocals.py', 'model-lock.json',
+                'background-lock.json', 'licenses/Background-Apache-2.0.txt', 'licenses/rembg-MIT.txt',
+                'demucs-lock.json', 'licenses/Demucs-MIT.txt',
                 'licenses/FunASR-MODEL-LICENSE.txt', 'licenses/Silero-MIT.txt', 'licenses/NOTICE.txt')
 LOCK = json.loads((SOURCE / 'model-lock.json').read_text(encoding='utf-8'))
-RUNTIME_PACKAGES = ('python3', 'python3-pil', 'python3-numpy', 'ffmpeg')
+BACKGROUND_LOCK = json.loads((SOURCE / 'background-lock.json').read_text(encoding='utf-8'))
+RUNTIME_PACKAGES = ('python3', 'python3-pil', 'python3-numpy', 'python3-onnxruntime', 'ffmpeg')
 
 
 def digest(path):
@@ -76,6 +81,12 @@ def inspect_media(media, host, *, required=False):
         if regular(media, name).stat().st_size != asset['bytes']:
             raise ValueError('PortalMedia model byte count mismatch: ' + name)
         expected[name] = asset['sha256']
+    for asset in BACKGROUND_LOCK['assets'].values():
+        name = 'rembg/' + asset['name']
+        if regular(media, name).stat().st_size != asset['bytes']:
+            raise ValueError('PortalMedia background model byte count mismatch: ' + name)
+        expected[name] = asset['sha256']
+    expected.update(demucs_runtime.expected_files(media / 'demucs'))
     if (record.get('schema') != 'gxde.portal-media.v1' or record.get('files') != expected
             or record.get('host') != host_binding(host)):
         raise ValueError('PortalMedia manifest/source/Host binding mismatch')
@@ -102,11 +113,13 @@ def inspect_stage(stage, *, required=False):
     return inspect_media(stage / MEDIA_PATH, stage / HOST_PATH, required=required)
 
 
-def prepare_media(host, assets, output):
+def prepare_media(host, assets, output, *, background_assets=None, demucs_assets, wheelhouse):
     host, assets = Path(host).resolve(strict=True), Path(assets).resolve(strict=True)
+    background_assets = Path(background_assets or assets).resolve(strict=True)
+    demucs_assets, wheelhouse = Path(demucs_assets).resolve(strict=True), Path(wheelhouse).resolve(strict=True)
     output = Path(output)
     output = output.parent.resolve(strict=True) / output.name
-    for source in (host, assets, SOURCE.resolve()):
+    for source in (host, assets, background_assets, demucs_assets, wheelhouse, SOURCE.resolve()):
         if output.is_relative_to(source) or source.is_relative_to(output):
             raise ValueError('PortalMedia output must not overlap an input')
     if os.path.lexists(output):
@@ -133,6 +146,19 @@ def prepare_media(host, assets, output):
             if digest(stage / name) != asset['sha256']:
                 raise ValueError('PortalMedia model SHA-256 mismatch: ' + asset['name'])
             files[name] = asset['sha256']
+        (stage / 'rembg').mkdir(mode=0o755)
+        for asset in BACKGROUND_LOCK['assets'].values():
+            source = regular(background_assets, asset['name'])
+            if source.stat().st_size != asset['bytes']:
+                raise ValueError('PortalMedia background model SHA-256/byte count mismatch: ' + asset['name'])
+            name = 'rembg/' + asset['name']
+            shutil.copyfile(source, stage / name)
+            (stage / name).chmod(0o644)
+            if digest(stage / name) != asset['sha256']:
+                raise ValueError('PortalMedia background model SHA-256 mismatch: ' + asset['name'])
+            files[name] = asset['sha256']
+        demucs_runtime.prepare(demucs_assets, wheelhouse, stage / 'demucs')
+        files.update(demucs_runtime.expected_files(stage / 'demucs'))
         for path in stage.rglob('*'):
             if path.is_dir():
                 path.chmod(0o755)
@@ -151,6 +177,9 @@ def main():
     prepare = sub.add_parser('prepare', help='copy only pinned local assets and product processors into a new capsule')
     prepare.add_argument('--host-dir', required=True, type=Path)
     prepare.add_argument('--assets-dir', required=True, type=Path)
+    prepare.add_argument('--background-assets-dir', type=Path, help='local pinned U2-Net and SAM assets; defaults to --assets-dir')
+    prepare.add_argument('--demucs-assets-dir', required=True, type=Path)
+    prepare.add_argument('--demucs-wheel-dir', required=True, type=Path)
     prepare.add_argument('--output', required=True, type=Path)
     inspect = sub.add_parser('inspect', help='statically verify a prepared or installed component')
     inspect.add_argument('--host-dir', required=True, type=Path)
@@ -158,7 +187,8 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == 'prepare':
-            media = prepare_media(args.host_dir, args.assets_dir, args.output)
+            media = prepare_media(args.host_dir, args.assets_dir, args.output, background_assets=args.background_assets_dir,
+                                  demucs_assets=args.demucs_assets_dir, wheelhouse=args.demucs_wheel_dir)
         else:
             media = args.media_dir
         print(json.dumps({'status': 'passed', 'media': str(media),

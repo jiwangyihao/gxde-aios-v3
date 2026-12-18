@@ -66,12 +66,15 @@ python3 -B packaging/linux/build_deb.py --project-release \
 
 正式 Linux 包必须包含独立的 `PortalMedia` 组件；宿主的生产依赖仍由
 `plugins/scripts/package-host.mjs`（本仓路径为 `../gxde-aios-plugins/scripts/package-host.mjs`）准备，
-不把 Python 处理器或权重混入宿主文件白名单。准备已锁定的三个本地模型文件后，在 Desktop 目录执行：
+不把 Python 处理器或权重混入宿主文件白名单。准备已锁定的 SenseVoice 音轨模型、U²-Net 与 SAM 图像模型、Demucs 权重以及目标 CPython 3.13 的 CPU wheel 闭包后，在 Desktop 目录执行：
 
 ```sh
 python3 -B packaging/linux/portal_media.py prepare \
   --host-dir /path/to/prepared/host \
   --assets-dir /path/to/pinned-sensevoice-assets \
+  --background-assets-dir /path/to/pinned-background-assets \
+  --demucs-assets-dir /path/to/pinned-demucs-model \
+  --demucs-wheel-dir /path/to/pinned-demucs-wheels \
   --output /path/to/new-portal-media
 python3 -B packaging/linux/build_deb.py --project-release \
   --dsh-runtime-dir /path/to/prepared/host \
@@ -83,16 +86,45 @@ python3 -B packaging/linux/build_deb.py --project-release \
 组装入口不联网、不安装系统依赖、不替换已有输出；核对宿主 SenseVoice `0.2.2-rc.1`、
 `sherpa-onnx-node 1.13.8` 及模型锁，再复制真实处理器、模型和许可。
 模型的不可变来源 URL、字节数、SHA256 见
-`../gxde-aios-plugins/packages/portal/media/model-lock.json`。
+`../gxde-aios-plugins/packages/portal/media/model-lock.json`（音轨）和
+`../gxde-aios-plugins/packages/portal/media/background-lock.json`（图像）。
 SenseVoiceSmall 权重适用 FunASR 模型协议 v1.1，不是代码的 MIT 许可；随包保留完整协议、作者、来源、模型名和 ONNX 转换归属。
-Silero VAD 适用 MIT。宿主保留 Node/DSH/sherpa 的原有许可。
+Silero VAD 适用 MIT；U²-Net 和 Segment Anything 的模型适用 Apache-2.0，rembg 的 ONNX 转换/推理参考适用 MIT，组件保留完整许可和来源。不附带或再发行训练数据集。宿主保留 Node/DSH/sherpa 的原有许可。
 
 正式构建实际安装 `Desktop` 和 `PortalMedia` 两个组件；媒体目录固定为
 `/usr/libexec/gxde-aios/portal-media`，以相邻 `host/node_modules` 的 Node/worker 处理本地音轨。
-包的必需依赖包括 `python3`、`python3-pil`、`python3-numpy`、`ffmpeg`，由系统包文件归属与已安装版本推导。
-缺组件、模型摘要不符、宿主不匹配或必需依赖缺失时拒绝构建/验包，不在首次启动时下载权重。
-F127 支持最长 120 秒的音视频音轨；F128 仅移除边缘相连的近似纯色背景；
-F129 仅提取立体声 PCM WAV 中的居中人声，不承诺任意单声道声源分离。
+包的必需依赖包括 `python3`、`python3-pil`、`python3-numpy`、`python3-onnxruntime`、`ffmpeg`，由系统包文件归属与已安装版本推导。
+图像使用 ONNX Runtime 1.21.0 的 CPU 推理（Debian 13 的 API 版本显示为 `1.21`）。正式包的 `Depends` 精确锁定验包机器上的 `python3-onnxruntime` 包版本；离线安装时必须同时准备该版本及其传递依赖的系统包，不能以可选替代包绕过。
+准备步骤只读取本地权重；离线机器用包管理器安装已备齐的系统依赖与正式包，不执行 pip 或首次运行下载。缺组件、权重摘要不符、运行库不符、宿主不匹配或必需依赖缺失时拒绝构建/验包。
+F127 支持最长 120 秒的音视频音轨；F128 先以 U²-Net 识别主体范围，再以 int8 SAM ViT-B 精分主体，不再限制纯色背景，也不以颜色键控或补洞伪装语义分割。三个权重缺一、损坏或运行库不符均隐藏操作，运行时失效则拒绝处理。输出透明 PNG，保留输入 alpha 的覆盖率、视觉方向与原件；只接受 PNG/JPEG/WebP/BMP 静图，20 MiB、16×1024×1024 像素、单边 8192 像素上限。仅用 CPU、固定两个推理线程；编码器的内存需求较高，建议至少有 6 GiB 可用内存，低内存或慢 CPU 机器可能失败或达到处理超时，不会降级为纯色算法。
+暂存区单选图片，在「内容工厂 → 更多操作 → 去除背景」逐文件确认后才处理；取消不产生结果，输出另存为 `-transparent.png`。显著主体分割不是精细毛发/玻璃抠图；细线、透明材质、遮挡和低对比多主体可能误分，应预览结果，原图始终保留。
+
+F129 使用官方 TorchAudio `2.10.0+cpu` 的四源 Hybrid Demucs（v3，非 v4 Transformer）。
+权重 `hdemucs_high_trained.pt` 为 MIT，完整协议在媒体组件的 `licenses/Demucs-MIT.txt`。
+模型和 wheel 的来源、版本、SHA256、目标 ABI 与解包后文件清单摘要由
+`../gxde-aios-plugins/packages/portal/media/demucs-lock.json` 锁定。
+当前离线运行件支持正式 Debian 13 的 Linux x86_64 CPython 3.13（非 free-threaded）；组装机与安装机须使用同一 Python 次版本。
+构建准备阶段可按锁中的 URL 获取文件，复制到离线介质；`prepare` 只读取所选 ABI 的本地 wheels，
+核对原包和库文件清单后部署到 `demucs/python`，不安装 wheel 命令行入口，也不需要 pip/uv。
+各 wheel 内的 `dist-info` 许可和第三方声明随库原样保留；不提交或随源码分发权重及训练音轨。
+模型、依赖或 ABI 不符时探测不提供「提取人声」，直接运行拒绝；首次启动不会下载。
+
+F129 对 16–48 kHz、16 位 PCM 单声道或立体声 WAV 做真实音乐源分离，保持输入采样率、声道数和时长。
+单文件最多 8,388,608 字节、120 秒，至少 0.25 秒；以 8 秒窗口、25% 重叠、4 CPU 线程处理。
+人声无需居中，居中乐器不作为人声判据。分离仍可能有漏音、混响或失真，不承诺恢复录音前的原轨。
+暂存区单选 WAV →「更多操作 → 提取人声」→逐文件确认；结果另存 `-vocals.wav`，原件保持不变，不自动发送。
+可随时取消，未完成结果不保存。CPU 推理和模型冷加载比旧居中掩码慢，完成前请保留窗口。
+Debian 依赖同时约束所用 Python 次版本的上界，避免升级解释器后误加载另一 ABI 的原生库。
+离线 Debian 安装件使用 Debian 13 支持的 zstd 压缩；相较旧 XZ 包体积可能稍大，但含权重的构建无需长时间压缩，安装内容不变。
+
+只验证 F129 的真实离线消费、三类合成混音、跨窗口拼接、拒绝路径和冷加载剖析：
+
+```sh
+python3 -B packaging/linux/tests/demucs_consumer.py \
+  --media-dir /path/to/installed/usr/libexec/gxde-aios/portal-media \
+  --output /path/to/new-demucs-evidence
+```
+测试使用私有用户/网络/挂载命名空间和 UID 1000，原轨与指标保存在输出目录；不使用在线音频。
 
 在隔离根中验证安装后的真实处理器（只使用合成数据，不需要桌面/个人配置）：
 

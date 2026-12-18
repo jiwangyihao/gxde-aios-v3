@@ -1,0 +1,46 @@
+{
+  "schema": "gxde.portal-background.v1",
+  "architecture": "U2NET+SAM-ViT-B-int8",
+  "assets": {
+    "semantic": {
+      "name": "u2net.onnx",
+      "bytes": 175997641,
+      "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+      "upstreamMd5": "60024c5c889badc19c04ad937298a77b",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx",
+      "license": "Background-Apache-2.0.txt"
+    },
+    "encoder": {
+      "name": "sam_vit_b_01ec64.encoder.quant.onnx",
+      "bytes": 108836115,
+      "sha256": "181301ce3500a86c38450b56e2b71dab8008a13b1812a0d6cc812f22651e143a",
+      "upstreamMd5": "26fc0e01d2fa34ed2d3f91259118482d",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/sam_vit_b_01ec64.encoder.quant.onnx",
+      "license": "Background-Apache-2.0.txt"
+    },
+    "decoder": {
+      "name": "sam_vit_b_01ec64.decoder.quant.onnx",
+      "bytes": 8755366,
+      "sha256": "b11465135b7c93a1fd65141a4e2a96f1ddf2e3dab09b5eeab640bdf5f10aadbe",
+      "upstreamMd5": "45391530307d1aee79b2a1507769e6c7",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/sam_vit_b_01ec64.decoder.quant.onnx",
+      "license": "Background-Apache-2.0.txt"
+    }
+  },
+  "runtime": {
+    "package": "python3-onnxruntime",
+    "upstreamVersion": "1.21.0",
+    "versions": [
+      "1.21.0",
+      "1.21"
+    ],
+    "provider": "CPUExecutionProvider",
+    "threads": 2
+  },
+  "provenance": {
+    "u2net": "https://github.com/xuebinqin/U-2-Net/tree/ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29",
+    "sam": "https://github.com/facebookresearch/segment-anything/tree/dca509fe793f601edb92606367a655c15ac00fdf",
+    "rembg": "https://github.com/danielgatis/rembg/tree/7909db1d21ee9e4955f7607eade3f9ee7578b1b6/rembg/sessions"
+  },
+  "maskLogitThreshold": -2.0
+}

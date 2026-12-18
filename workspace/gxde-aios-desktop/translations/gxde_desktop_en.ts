@@ -2295,17 +2295,19 @@ Text and images remain local. Check the conversation list, then explicitly resto
         <name>DeskStore</name>
         <message><source>已取消处理，未保存结果。</source><translation>Processing canceled. No result was saved.</translation></message>
         <message><source>%1：文件为 %2 字节，超过本机处理上限 %3 字节。</source><translation>%1: This file is %2 bytes. The local processing limit is %3 bytes.</translation></message>
-        <message><source>去除纯色背景</source><translation>Remove solid background</translation></message>
-        <message><source>仅在本机移除与边缘相连的纯色背景。另存透明 PNG 到暂存区，保留原图。</source><translation>Remove the edge-connected solid background locally. Save a transparent PNG to the staging area and keep the original.</translation></message>
+        <message><source>去除背景</source><translation>Remove background</translation></message>
+        <message><source>使用本机离线模型识别主体并移除背景。另存透明 PNG 到暂存区，保留原图。</source><translation>Identify the subject and remove the background with the local offline model. Save a transparent PNG to the staging area and keep the original.</translation></message>
         <message><source>本地转写</source><translation>Transcribe locally</translation></message>
         <message><source>仅在本机转写音轨（最长 120 秒）。结果可预览，不会自动发送。</source><translation>Transcribe the audio track locally (up to 120 seconds). Preview the result without sending it.</translation></message>
         <message><source>提取人声</source><translation>Extract vocals</translation></message>
-        <message><source>仅在本机提取立体声录音中居中的人声。另存 WAV 到暂存区，保留原件。</source><translation>Extract centered vocals locally from a stereo recording. Save a new WAV to the staging area and keep the original.</translation></message>
+        <message><source>使用离线 Demucs 分离音乐人声（单声道或立体声 WAV，最长 120 秒）。可能有残留或失真。另存 WAV 到暂存区，保留原件。</source><translation>Separate music vocals with offline Demucs (mono or stereo WAV, up to 120 seconds). Leakage or distortion may remain. Save a new WAV to the staging area and keep the original.</translation></message>
         <message><source>所选原件或暂存区已变化，未采用处理结果。请重新选择文件。</source><translation>The original or staging area changed. The result was discarded. Select the file again.</translation></message>
         <message><source>超过本机处理器的文件大小或时长上限，未截断原件。</source><translation>The local size or duration limit was exceeded. The original was not truncated.</translation></message>
-        <message><source>未找到可移除的纯色背景，原图未改变。</source><translation>No removable solid background found. The image is unchanged.</translation></message>
+        <message><source>未识别到可分离的主体，原图未改变。</source><translation>No separable subject detected. The image is unchanged.</translation></message>
+        <message><source>本机去背景模型或推理依赖不可用，原图未改变。</source><translation>The local background-removal model or inference runtime is unavailable. The image is unchanged.</translation></message>
         <message><source>未识别到语音，未生成转写结果。</source><translation>No speech detected. No transcript was created.</translation></message>
-        <message><source>需要包含居中人声和独立声道的立体声录音。</source><translation>Use a stereo recording with centered vocals and distinct channels.</translation></message>
+        <message><source>需要 16–48 kHz、16 位 PCM 单声道或立体声 WAV（至少 0.25 秒）。</source><translation>Use a 16–48 kHz, 16-bit PCM mono or stereo WAV (at least 0.25 seconds).</translation></message>
+        <message><source>离线人声模型或依赖缺失、损坏或不兼容。请重新安装媒体组件；不会联网下载。</source><translation>The offline vocal model or its dependencies are missing, damaged or incompatible. Reinstall the media component; nothing will be downloaded.</translation></message>
         <message><source>本机处理失败。请检查文件格式和已安装的处理组件。</source><translation>Local processing failed. Check the file format and installed processors.</translation></message>
         <message><source>转写结果无效。</source><translation>Invalid transcription result.</translation></message>
         <message><source>处理结果格式无效，未保存。</source><translation>Invalid output format. The result was not saved.</translation></message>

@@ -15,5 +15,24 @@ The managed Host supplies Node, the DSH SenseVoice worker and sherpa-onnx-node 1
 under the notices already included in that Host. No second Node/native library copy is made.
 Python, Pillow, NumPy and FFmpeg are supplied by Debian dependencies, not copied here.
 Their package-provided license and source notices remain authoritative.
-Background removal is edge-connected uniform-colour removal, not semantic matting.
-Vocal extraction is a stereo centre mask, not arbitrary mono source separation.
+Background removal: U²-Net semantic subject proposal (Xuebin Qin and contributors),
+followed by Segment Anything ViT-B int8 object-mask refinement (Meta Platforms, Inc.
+and affiliates). Both models: Apache-2.0; complete license: Background-Apache-2.0.txt.
+https://github.com/xuebinqin/U-2-Net
+https://github.com/facebookresearch/segment-anything (model license, not the SA-1B dataset license)
+ONNX conversion/distribution and normalization reference: rembg, Daniel Gatis, MIT;
+complete license: rembg-MIT.txt. Source revisions and weight digest: ../background-lock.json.
+GXDE uses direct ONNX Runtime CPU inference; it does not include rembg's downloader.
+The system python3-onnxruntime package supplies ONNX Runtime and its dependency notices.
+Weights are assembled from verified local assets, never downloaded at application runtime.
+Vocal extraction uses the four-source Hybrid Demucs model (hdemucs_high_trained.pt),
+Copyright (c) Meta Platforms, Inc. and affiliates, MIT (Demucs-MIT.txt).
+Model source: https://github.com/pytorch/audio/blob/v2.10.0/src/torchaudio/pipelines/_source_separation_pipeline.py
+Upstream Demucs: https://github.com/facebookresearch/demucs (MIT).
+The model was trained on MUSDB-HQ and 150 additional Meta-produced tracks;
+training recordings are not included or licensed by this component.
+The architecture is TorchAudio's Demucs v3 implementation, not the v4 Transformer.
+Runtime weights and CPU wheels are pinned in ../demucs-lock.json and supplied offline.
+Bundled PyTorch/TorchAudio, NumPy and transitive wheels retain their dist-info licenses
+and third-party notices in demucs/python; system NumPy still serves the other processors.
+No training data, evaluation recordings or upstream song excerpts are redistributed.

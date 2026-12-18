@@ -146,7 +146,7 @@ while [[ $# -gt 0 ]]; do
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
         --local-media)
-            [[ $# -ge 2 && $2 =~ ^(absent|image|audio|video|vocals|budget)$ ]] || usage
+            [[ $# -ge 2 && $2 =~ ^(absent|image|image-missing|audio|video|vocals|budget)$ ]] || usage
             local_media=$2; media_services=1; shift 2; continue ;;
         --media-services) media_services=1; shift; continue ;;
         --cancel-download) cancel_download=1; shift; continue ;;

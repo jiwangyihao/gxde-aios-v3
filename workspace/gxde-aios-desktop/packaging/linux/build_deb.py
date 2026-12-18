@@ -261,7 +261,7 @@ def build_package(args):
             write_control(stage, args.version, maintainer, dependencies, project_release=release)
             name = APP + '_' + args.version + '_' + dependencies['architecture'] + '.deb'
             candidate = work / name
-            command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zxz',
+            command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd',
                                  '--build', stage, candidate])
             verified = verify_package(candidate, work / 'extracted check')
             for key in ('elf', 'nativeHelper', 'desktopEntries', 'safetyEntry', 'managedHost', 'portalMedia'):

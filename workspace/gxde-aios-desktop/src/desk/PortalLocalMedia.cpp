@@ -190,11 +190,11 @@ void DeskStore::inspectMedia(const QString &id)
                 {"action", action}, {"label", label}, {"detail", detail}, {"reason", reason}, {"limit", limit}});
         };
         if (job->kind == "image") {
-            add("remove_background", tr("去除纯色背景"), tr("仅在本机移除与边缘相连的纯色背景。另存透明 PNG 到暂存区，保留原图。"));
+            add("remove_background", tr("去除背景"), tr("使用本机离线模型识别主体并移除背景。另存透明 PNG 到暂存区，保留原图。"));
         } else {
             add("transcribe", tr("本地转写"), tr("仅在本机转写音轨（最长 120 秒）。结果可预览，不会自动发送。"));
             if (wav)
-                add("extract_vocals", tr("提取人声"), tr("仅在本机提取立体声录音中居中的人声。另存 WAV 到暂存区，保留原件。"));
+                add("extract_vocals", tr("提取人声"), tr("使用离线 Demucs 分离音乐人声（单声道或立体声 WAV，最长 120 秒）。可能有残留或失真。另存 WAV 到暂存区，保留原件。"));
         }
         if (!job->actions.isEmpty()) emit mediaChanged();
     });
@@ -243,9 +243,11 @@ void DeskStore::confirmMedia(const QString &id, const QString &action, qint64 re
                 || !job->original.unchanged(path)) return stale();
             if (code || output.isEmpty()) {
                 if (code == 75) fail(tr("超过本机处理器的文件大小或时长上限，未截断原件。"));
-                else if (code == 66) fail(tr("未找到可移除的纯色背景，原图未改变。"));
+                else if (code == 66) fail(tr("未识别到可分离的主体，原图未改变。"));
                 else if (code == 67) fail(tr("未识别到语音，未生成转写结果。"));
-                else if (code == 68) fail(tr("需要包含居中人声和独立声道的立体声录音。"));
+                else if (code == 68) fail(tr("需要 16–48 kHz、16 位 PCM 单声道或立体声 WAV（至少 0.25 秒）。"));
+                else if (code == 69 && action == "remove_background") fail(tr("本机去背景模型或推理依赖不可用，原图未改变。"));
+                else if (code == 69) fail(tr("离线人声模型或依赖缺失、损坏或不兼容。请重新安装媒体组件；不会联网下载。"));
                 else fail(tr("本机处理失败。请检查文件格式和已安装的处理组件。"));
                 return;
             }

@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 def processors(kind, *, probe=False):
     if kind == 'image':
         try:
-            from background import remove_background
+            from background import capabilities
         except ImportError:
             return {}
-        return {'remove_background': (20 << 20, remove_background)}
+        return capabilities(probe)
     if kind in ('audio', 'video'):
         try:
             from audio import capabilities
@@ -48,7 +48,7 @@ def main(args):
     try:
         result = process(data)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        return {'no-backdrop': 66, 'no-speech': 67, 'stereo': 68, 'limit': 75}.get(str(error), 65)
+        return {'no-subject': 66, 'model-unavailable': 69, 'no-speech': 67, 'audio-format': 68, 'model': 69, 'limit': 75}.get(str(error), 65)
     if not result or len(result) > 20 << 20:
         return 65
     sys.stdout.buffer.write(result)

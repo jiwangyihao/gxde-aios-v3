@@ -346,6 +346,21 @@ class DependencyEvidenceTests(unittest.TestCase):
                     Path("/usr/bin/gxde-aios-desktop"),
                 )
 
+    def test_demucs_origin_is_confined_to_its_verified_library_root(self):
+        root = Path('/private-stage/usr/libexec/gxde-aios/portal-media/demucs/python')
+        library = root / 'numpy/_core/extension.so'
+        for value in ('$ORIGIN/../../numpy.libs', '$ORIGIN', '${ORIGIN}/..', '/usr/lib', '/lib/intel64'):
+            commands = SimpleNamespace(run=lambda argv: SimpleNamespace(stdout=(
+                ' 0x1 (NEEDED) Shared library: [libc.so.6]\n'
+                f' 0x1d (RUNPATH) Library runpath: [{value}]\n')))
+            self.assertEqual(dependencies._host_elf_needed(library, commands, bundle_root=root), ['libc.so.6'])
+        for value in ('$ORIGIN/../../..', '/tmp', '$LIB', '$ORIGIN/../../../tmp'):
+            commands = SimpleNamespace(run=lambda argv: SimpleNamespace(stdout=(
+                ' 0x1 (NEEDED) Shared library: [libc.so.6]\n'
+                f' 0x1d (RUNPATH) Library runpath: [{value}]\n')))
+            with self.subTest(value=value), self.assertRaisesRegex(dependencies.DependencyError, 'escapes'):
+                dependencies._host_elf_needed(library, commands, bundle_root=root)
+
     def test_shlibdeps_accepts_verbose_records_in_stdout(self):
         expression = "libc6 (>= 2.38), libstdc++6 (>= 12)"
         for debug in ("", "dpkg-shlibdeps: debug: >> Scanning /stage/usr/bin/app (for Depends field)\n"):

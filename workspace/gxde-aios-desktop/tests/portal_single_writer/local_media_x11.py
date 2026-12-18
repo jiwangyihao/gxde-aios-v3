@@ -13,7 +13,6 @@ import sys
 import time
 import wave
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageGrab
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -22,10 +21,13 @@ from attachments.verify import boot_display, require
 from portal_popup_x11 import WindowAccessibility
 from portal_single_writer import desktop as w
 from portal_single_writer.media_services_x11 import PrivateBus, until
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packaging/linux/tests'))
+from vocals_fixture import tracks, mixture, encode, decode, quality
 from portal_single_writer.remove_ack_x11 import Peer
+from portal_single_writer.background_cases import scene as background_scene, png, require_quality
 
 
-IMAGE, ASR, VOCALS = '去除纯色背景', '本地转写', '提取人声'
+IMAGE, ASR, VOCALS = '去除背景', '本地转写', '提取人声'
 RATE = 16000
 
 
@@ -35,14 +37,13 @@ def ffmpeg(*args, data=None):
 
 
 def fixture(scene):
-    if scene in ('image', 'absent'):
-        image = Image.new('RGB', (240, 180), 'white')
-        draw = ImageDraw.Draw(image)
-        draw.rectangle((22, 36, 220, 163), fill='teal')
-        draw.ellipse((80, 70, 160, 110), fill='white')
-        data = BytesIO()
-        image.save(data, 'PNG')
-        return 'square.png', 'image/png', data.getvalue(), None
+    if scene == 'vocals':
+        parts = tracks()
+        mixed, voice, backing = mixture(parts, 'offcentre')
+        return 'music-mix.wav', 'audio/wav', encode(mixed), (voice, backing, mixed)
+    if scene in ('image', 'absent', 'image-missing'):
+        image, truth = background_scene()
+        return 'teddy.png', 'image/png', png(image), (image, truth)
     if scene == 'budget':
         pcm = bytes(8 * 1024 * 1024)
         reference = None
@@ -54,11 +55,8 @@ def fixture(scene):
                            '-ac', '1', '-i', 'pipe:0', '-shortest', '-c:v', 'mpeg4', '-c:a', 'aac',
                            '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', data=speech)
             return 'film.mp4', 'video/mp4', movie, None
-        reference = np.frombuffer(speech, '<i2').astype(float) * .65
-        t = np.arange(len(reference)) / RATE
-        left = reference + 3000 * np.sin(2*np.pi*725*t)
-        right = reference + 3000 * np.sin(2*np.pi*1480*t)
-        pcm = np.stack((left, right), axis=1).astype('<i2').tobytes() if scene == 'vocals' else speech
+        reference = None
+        pcm = speech
     data = BytesIO()
     with wave.open(data, 'wb') as output:
         output.setparams((1 if scene == 'audio' else 2, 2, RATE, 0, 'NONE', ''))
@@ -81,24 +79,21 @@ def read_result(peer, item, revision):
 def verify_result(scene, content, reference):
     if scene == 'image':
         with Image.open(BytesIO(content)) as image:
-            require(image.format == 'PNG' and image.size == (240, 180) and image.mode == 'RGBA', 'Not a transparent PNG')
-            require(image.getpixel((0, 0))[3] == 0 and image.getpixel((50, 50)) == (0, 128, 128, 255)
-                    and image.getpixel((120, 90)) == (255, 255, 255, 255), 'Background or enclosed region is wrong')
-            return {'alpha': [image.getpixel(p)[3] for p in ((0, 0), (50, 50), (120, 90))]}
-    with wave.open(BytesIO(content), 'rb') as audio:
-        require((audio.getnchannels(), audio.getsampwidth(), audio.getframerate(), audio.getnframes())
-                == (1, 2, RATE, len(reference)), 'Invalid stem shape')
-        result = np.frombuffer(audio.readframes(len(reference)), '<i2').astype(float)
-    correlation = float(np.corrcoef(result, reference)[0, 1])
-    t = np.arange(len(result)) / RATE
-    tones = [float(abs(result @ np.exp(2j*np.pi*f*t)) * 2 / len(t)) for f in (725, 1480)]
-    require(correlation > .85 and max(tones) < 150, 'The stem did not isolate the centered voice')
-    return {'voiceCorrelation': correlation, 'residualAmplitudes': tones, 'inputSideAmplitude': 3000}
+            original, truth = reference
+            require(image.format == 'PNG' and image.size == original.size and image.mode == 'RGBA', 'Not a transparent PNG')
+            return require_quality(original, truth, image)
+    voice, backing, mixed = reference
+    result, shape = decode(content)
+    require(shape == (2, 2, RATE, len(voice)), 'Invalid Demucs stem shape')
+    metrics = quality(result, voice, backing, mixed)
+    require(metrics['improvementDb'] > 4 and metrics['siSdrDb'] > 5
+            and metrics['relativeMusicRejectionDb'] > 10, 'The stem did not separate off-centre vocals from centred music')
+    return metrics
 
 
 def run(report):
     scene = os.environ['W7_PORTAL_SCENE'].removeprefix('local-media-')
-    require(scene in ('absent', 'image', 'audio', 'video', 'vocals', 'budget')
+    require(scene in ('absent', 'image', 'image-missing', 'audio', 'video', 'vocals', 'budget')
             and Path(os.environ['HOME']) == w.PROFILE/'home'
             and not {'DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS'}.intersection(os.environ)
             and all(os.readlink('/proc/self/ns/'+ns) != os.environ['W3_OUTER_'+ns.upper()]
@@ -109,7 +104,13 @@ def run(report):
     require(helper.is_file() == (scene != 'absent'), 'Wrong install component selection')
     name, mime, content, reference = fixture(scene)
     report.update(scene=scene, elf=w.digest(app.read_bytes()), original=w.digest(content), size=len(content))
+    if scene in ('image', 'image-missing'):
+        (w.OUTPUT/'input.png').write_bytes(content)
     (w.OUTPUT/'snapshots').mkdir(mode=0o700)
+    if scene == 'vocals':
+        (w.OUTPUT / 'music-mix.wav').write_bytes(content)
+        for label, samples in zip(('voice-reference', 'music-reference'), reference[:2]):
+            (w.OUTPUT / (label + '.wav')).write_bytes(encode(samples))
     with ExitStack() as stack:
         PrivateBus(stack)
         boot_display(stack, w.PROFILE/'x11', isolated_socket_dir=True)
@@ -181,7 +182,7 @@ def run(report):
             click('更多操作', 'check box')
             find('收起操作', 'check box')
             action = IMAGE if mime == 'image/png' else ASR if scene in ('audio', 'video') else VOCALS
-            if scene == 'absent':
+            if scene in ('absent', 'image-missing'):
                 find('模型提字草稿', 'push button')
                 require(not {IMAGE, ASR, VOCALS}.intersection(n.name for n in nodes('push button')), 'Uninstalled processor offered')
             elif scene == 'budget':
@@ -195,7 +196,7 @@ def run(report):
                 find(action, 'push button', 30)
             capture('factory')
             unchanged('before-consent')
-            if scene not in ('budget', 'absent'):
+            if scene not in ('budget', 'absent', 'image-missing'):
                 confirm(action)
                 click('取消')
                 until('return to Portal', lambda: active() == xid)
@@ -229,6 +230,10 @@ def run(report):
                     require(item['kind'] == 'text' and item['text'] == report['text'], 'Saved a different transcript')
                 else:
                     result = read_result(peer, item, 2)
+                    if scene == 'image':
+                        (w.OUTPUT/'background-removed.png').write_bytes(result)
+                    if scene == 'vocals':
+                        (w.OUTPUT / 'separated-vocals.wav').write_bytes(result)
                     report.update(result=w.digest(result), properties=verify_result(scene, result, reference))
                 until('back to Portal', lambda: active() == xid)
                 capture('result')

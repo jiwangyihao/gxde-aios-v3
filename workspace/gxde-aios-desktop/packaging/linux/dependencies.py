@@ -14,7 +14,8 @@ import shutil
 import struct
 import subprocess
 
-from portal_media import MEDIA_PATH, RUNTIME_PACKAGES
+from portal_media import BACKGROUND_LOCK, MEDIA_PATH, RUNTIME_PACKAGES
+import demucs_runtime
 
 
 QT_MINIMUM = "6.8.2"
@@ -449,6 +450,10 @@ def require_portal_media_depends(expression: str) -> None:
         if not any(len(group) == 1 and group[0][0] == name and group[0][1] is None
                    and group[0][2] in (None, '>=', '=') for group in groups):
             raise DependencyError('PortalMedia Depends must require ' + name + ' without alternatives')
+    runtime = [group for group in groups if any(atom[0] == 'python3-onnxruntime' for atom in group)]
+    if (len(runtime) != 1 or len(runtime[0]) != 1 or runtime[0][0][2] != '='
+            or not _version_at_least(_Commands(), runtime[0][0][3], BACKGROUND_LOCK['runtime']['upstreamVersion'])):
+        raise DependencyError('PortalMedia must pin the exact tested python3-onnxruntime package version')
 
 
 def portal_media_dependencies(stage: Path, packages, commands) -> list[tuple[str, dict]]:
@@ -456,8 +461,16 @@ def portal_media_dependencies(stage: Path, packages, commands) -> list[tuple[str
         return []
     # Only the system interpreter is run; staged scripts and binaries are never executed.
     query = commands.run(['/usr/bin/python3', '-I', '-B', '-c',
-        'import json,PIL.Image,numpy; print(json.dumps({"python3-pil": PIL.Image.__file__, "python3-numpy": numpy.__file__}))'])
-    paths = {name: Path(path) for name, path in json.loads(query.stdout).items()}
+        'import json,sys,PIL.Image,numpy,onnxruntime; '
+        f'assert onnxruntime.__version__ in {tuple(BACKGROUND_LOCK["runtime"]["versions"])!r}; '
+        'print(json.dumps({"paths": {"python3-pil": PIL.Image.__file__, "python3-numpy": numpy.__file__, '
+        '"python3-onnxruntime": onnxruntime.__file__}, "abi": sys.implementation.cache_tag, '
+        '"version": list(sys.version_info[:2])}))'])
+    runtime = json.loads(query.stdout)
+    demucs = json.loads((stage / MEDIA_PATH / 'demucs/runtime.json').read_text(encoding='utf-8'))
+    if demucs['python'] != runtime['abi']:
+        raise DependencyError('Demucs wheel ABI differs from the packaged system Python')
+    paths = {name: Path(path) for name, path in runtime['paths'].items()}
     paths.update({'python3': Path('/usr/bin/python3'), 'ffmpeg': Path('/usr/bin/ffmpeg')})
     packages.load(RUNTIME_PACKAGES)
     packages.add(paths.values())
@@ -467,7 +480,11 @@ def portal_media_dependencies(stage: Path, packages, commands) -> list[tuple[str
         evidence = packages.evidence(paths[name])
         if name != 'python3' and packages.records[evidence['owner']]['package'] != name:
             raise DependencyError('PortalMedia imported dependency is not owned by ' + name)
-        contributions.append((f"{name} (>= {record['version']})", {'kind': 'portal-media-runtime', **evidence}))
+        relation = '=' if name == 'python3-onnxruntime' else '>='
+        contributions.append((f"{name} ({relation} {record['version']})", {'kind': 'portal-media-runtime', **evidence}))
+    major, minor = runtime['version']
+    contributions.append((f"python3 (<< {major}.{minor + 1})",
+                          {'kind': 'portal-media-python-abi', 'python': runtime['abi']}))
     return contributions
 
 
@@ -809,7 +826,7 @@ def _resolved_libraries(output: str, inputs: dict[str, dict]) -> dict[str, list[
     return evidence
 
 
-def _host_elf_needed(path: Path, commands: _Commands) -> list[str]:
+def _host_elf_needed(path: Path, commands: _Commands, *, bundle_root: Path | None = None) -> list[str]:
     result = commands.run(["readelf", "--dynamic", "--wide", path])
     needed = []
     for line in result.stdout.splitlines():
@@ -818,6 +835,20 @@ def _host_elf_needed(path: Path, commands: _Commands) -> list[str]:
             if not match or "/" in match[1] or any(char.isspace() for char in match[1]):
                 raise DependencyError(f"Malformed/private ELF dependency in {path}: {line.strip()}")
             needed.append(match[1])
+        elif bundle_root is not None and ("(RPATH)" in line or "(RUNPATH)" in line):
+            match = re.search(r"\((RPATH|RUNPATH)\).*\[([^\]]*)\]", line)
+            if not match:
+                raise DependencyError(f"Malformed Demucs ELF search path: {path}")
+            for value in match[2].split(":"):
+                expanded = value.replace("${ORIGIN}", str(path.parent)).replace("$ORIGIN", str(path.parent))
+                directory = Path(expanded)
+                local = (re.fullmatch(r"\$(?:ORIGIN|\{ORIGIN\})(?:/[^$:]*)?", value)
+                         and directory.resolve().is_relative_to(bundle_root.resolve()))
+                system = ("$" not in expanded and directory.is_absolute()
+                          and any(directory.resolve().is_relative_to(root)
+                                  for root in (Path("/usr/lib"), Path("/usr/lib64"))))
+                if not local and not system:
+                    raise DependencyError(f"Demucs ELF search path escapes its locked bundle: {value!r}")
     return sorted(set(needed))
 
 
@@ -865,6 +896,7 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
         raise DependencyError(f"Malformed native Debian architecture: {native!r}")
     elf = []
     managed_host_elf = []
+    demucs_elf = []
     for path in sorted(stage.rglob("*")):
         if not path.is_file():
             continue
@@ -883,6 +915,8 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
         entry = {"path": str(path), "staged_path": staged_path, **identity}
         if staged_path.startswith(MANAGED_HOST_PREFIX):
             managed_host_elf.append(entry)
+        elif staged_path.startswith(MEDIA_PATH + "/demucs/python/"):
+            demucs_elf.append(entry)
         else:
             elf.append(entry)
     executable = stage / "usr/bin/gxde-aios-desktop"
@@ -1016,6 +1050,32 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
                 contributions.append((f"{record['package']} (>= {record['version']})", {
                     "kind": "managed-host-system-lib", "soname": soname, **evidence,
                 }))
+    if demucs_elf:
+        # This exception is solely the hash-verified library payload, never arbitrary
+        # media paths. Keep Desktop/Qt's stricter system-library policy unchanged.
+        media_root = stage / MEDIA_PATH
+        bundle_root = media_root / "demucs/python"
+        expected = demucs_runtime.expected_files(media_root / "demucs")
+        bundled = {Path(item["path"]).name for item in demucs_elf if item["type"] == "DYN"}
+        system_needed = set()
+        for item in demucs_elf:
+            path = Path(item["path"])
+            if expected.get(path.relative_to(media_root).as_posix()) != demucs_runtime.digest(path):
+                raise DependencyError(f"Demucs native library differs from the pinned wheel: {path}")
+            needed = _host_elf_needed(path, commands, bundle_root=bundle_root)
+            item["needed"] = needed
+            # Importing torch preloads its own SONAMEs for torchaudio's extensions.
+            item["bundled_needed"] = sorted(set(needed) & bundled)
+            system_needed.update(name for name in needed if name not in bundled)
+        resolved = _resolve_system_sonames(system_needed, native, commands)
+        packages.add(resolved.values())
+        for soname, lib_path in sorted(resolved.items()):
+            evidence = packages.evidence(lib_path)
+            record = packages.records[evidence["owner"]]
+            if record["package"] not in shlibs_packages:
+                contributions.append((f"{record['package']} (>= {record['version']})", {
+                    "kind": "portal-demucs-system-lib", "soname": soname, **evidence,
+                }))
     contributions.extend(portal_media_dependencies(stage, packages, commands))
     contributions.extend(packages.alias_dependencies())
     bernese = gxtk7["bernese_package"]
@@ -1059,7 +1119,7 @@ def analyze(stage: Path, qml_source: Path, work: Path, *, external_helper: bool 
     return {
         "architecture": native, "depends": depends, "target": target,
         "qt": {"version": version, "minimum": QT_MINIMUM, "tools": tools, "core": core[0]},
-        "elf": elf, "managed_host_elf": managed_host_elf, "qml": qml, "plugins": plugins,
+        "elf": elf, "managed_host_elf": managed_host_elf, "portal_demucs_elf": demucs_elf, "qml": qml, "plugins": plugins,
         "gxtk7": gxtk7,
         "system_plugin_elf": system_plugins,
         "packages": [packages.records[key] for key in sorted(packages.records)],

@@ -13,6 +13,8 @@ import subprocess
 import sys
 import time
 import wave
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vocals_fixture import tracks, mixture, encode, decode, quality
 
 ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}
 HELPER = Path('/mnt/install/usr/libexec/gxde-aios/portal-media/gxde-portal-media')
@@ -22,6 +24,8 @@ RATE = 16000
 def run_inside():
     import numpy as np
     from PIL import Image, ImageDraw
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests'))
+    from portal_single_writer.background_cases import scene, png, require_quality
 
     out = Path('/mnt/results')
     assert os.getuid() == 1000
@@ -65,19 +69,12 @@ def run_inside():
         assert json.loads(execute('probe-audio', [HELPER, 'probe', 'audio'])) == {'extract_vocals': 8 << 20, 'transcribe': 30 << 20}
         assert json.loads(execute('probe-video', [HELPER, 'probe', 'video'])) == {'transcribe': 30 << 20}
 
-        image = Image.new('RGB', (240, 180), 'white')
-        draw = ImageDraw.Draw(image)
-        draw.rectangle((22, 36, 220, 163), fill='teal')
-        draw.ellipse((80, 70, 160, 110), fill='white')
-        png = BytesIO(); image.save(png, 'PNG')
-        original = save('input.png', png.getvalue())
+        image, truth = scene()
+        original = save('input.png', png(image))
         transparent = save('background-removed.png', process('background', 'image', 'remove_background', original))
         with Image.open(BytesIO(transparent)) as result:
-            assert result.mode == 'RGBA' and result.size == (240, 180)
-            assert result.getpixel((0, 0))[3] == 0
-            assert result.getpixel((50, 50)) == (0, 128, 128, 255)
-            assert result.getpixel((120, 90)) == (255, 255, 255, 255)
-        report['cases']['background']['alpha'] = [0, 255, 255]
+            assert result.mode == 'RGBA' and result.size == image.size
+            report['cases']['background']['quality'] = require_quality(image, truth, result)
         assert (out / 'input.png').read_bytes() == original
 
         pcm = execute('flite', ['/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
@@ -97,19 +94,16 @@ def run_inside():
             report['cases'][label]['text'] = transcript
         assert (out / 'speech.wav').read_bytes() == mono and (out / 'speech.mp4').read_bytes() == video
 
-        reference = np.frombuffer(pcm, '<i2').astype(float) * .65
-        t = np.arange(len(reference)) / RATE
-        left = reference + 3000 * np.sin(2 * np.pi * 725 * t)
-        right = reference + 3000 * np.sin(2 * np.pi * 1480 * t)
-        stereo = save('stereo.wav', wav(np.stack((left, right), axis=1).astype('<i2').tobytes(), 2))
+        parts = tracks()
+        mixed, reference, backing = mixture(parts, 'offcentre')
+        stereo = save('stereo.wav', encode(mixed))
         stem = save('vocals.wav', process('vocals', 'audio', 'extract_vocals', stereo))
-        with wave.open(BytesIO(stem), 'rb') as sound:
-            assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate(), sound.getnframes()) == (1, 2, RATE, len(reference))
-            samples = np.frombuffer(sound.readframes(len(reference)), '<i2').astype(float)
-        correlation = float(np.corrcoef(samples, reference)[0, 1])
-        residual = [float(abs(samples @ np.exp(2j * np.pi * f * t)) * 2 / len(t)) for f in (725, 1480)]
-        assert correlation > .85 and max(residual) < 150, (correlation, residual)
-        report['cases']['vocals'].update(voiceCorrelation=correlation, sideAmplitudes=residual, inputSideAmplitude=3000)
+        samples, shape = decode(stem)
+        assert shape == (2, 2, RATE, len(reference)), shape
+        metrics = quality(samples, reference, backing, mixed)
+        assert metrics['improvementDb'] > 4 and metrics['siSdrDb'] > 5, metrics
+        assert metrics['relativeMusicRejectionDb'] > 10, metrics
+        report['cases']['vocals'].update(metrics)
         assert (out / 'stereo.wav').read_bytes() == stereo
 
         for label, kind, action, limit in (('image-byte-limit', 'image', 'remove_background', 20 << 20),
@@ -118,7 +112,10 @@ def run_inside():
                 ('mp4-byte-limit', 'video', 'transcribe', 30 << 20)):
             process(label, kind, action, bytes(limit + 1), 75)
         process('duration-limit', 'audio', 'transcribe', wav(bytes(RATE * 121 * 2)), 75)
-        process('mono-refusal', 'audio', 'extract_vocals', mono, 68)
+        mono_mix, mono_voice, mono_backing = mixture(parts, 'mono')
+        mono_stem, shape = decode(process('mono-vocals', 'audio', 'extract_vocals', encode(mono_mix)))
+        assert shape == (1, 2, RATE, len(mono_voice)), shape
+        assert quality(mono_stem, mono_voice, mono_backing, mono_mix)['improvementDb'] > 4
         execute('digest-refusal', [HELPER, 'run', 'image', 'remove_background', '0' * 64], data=original, expected=65)
         report['status'] = 'passed'
     finally:
@@ -145,13 +142,14 @@ def main():
         '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
         '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run', '--dir', '/etc',
         '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind-try', '/etc/alternatives', '/etc/alternatives',
-        '--ro-bind', str(root), '/mnt/install', '--ro-bind', str(Path(__file__).resolve()), '/mnt/check.py',
+        '--ro-bind', str(root), '/mnt/install', '--ro-bind', str(Path(__file__).resolve().parents[4]), '/mnt/source',
         '--bind', str(results), '/mnt/results', '--chdir', '/tmp']
     for key, value in ENV.items():
         command.extend(['--setenv', key, value])
     for namespace in ('user', 'mnt', 'net', 'pid'):
         command.extend(['--setenv', 'OUTER_' + namespace, os.readlink('/proc/self/ns/' + namespace)])
-    command.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-I', '-B', '/mnt/check.py', 'inside'])
+    command.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-I', '-B',
+                    '/mnt/source/gxde-aios-desktop/packaging/linux/tests/portal_media_smoke.py', 'inside'])
     (output / 'command.json').write_text(json.dumps(command, indent=2) + '\n')
     with (output / 'stdout.log').open('wb') as stdout, (output / 'stderr.log').open('wb') as stderr:
         child = subprocess.run(command, env=ENV, stdout=stdout, stderr=stderr, timeout=110)
