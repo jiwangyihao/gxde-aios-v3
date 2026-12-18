@@ -216,6 +216,90 @@ test('real native sessions and authenticated event responses share first settlem
   }
 }, 10000);
 
+test('N04 native eventId contenders settle once across reconnect and Peer disposal; no physical pairing claim', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gxde-n04-native-race-'));
+  const ctx = await nativeHost(directory);
+  const peers: Connection.Peer[] = [];
+  try {
+    const stream = new FixtureEvents();
+    await mount(ctx, {
+      inject: ['typertGateway'],
+      apply(scope: Context) {
+        scope.effect(() => scope.typertGateway.registerRemoteEvents(signal => stream.stream(signal), { home: directory }));
+      },
+    });
+    await mount(ctx, SystemPrompt, { includeHarnessIdentity: false, includeRuntimeContext: false });
+    await mount(ctx, Tools);
+    await mount(ctx, AgentLoop, { agents: [] });
+    const ownSession = await ctx.agents.create({ sessionId: SessionId('fixture-session'), meta: { cwd: directory } });
+    await mount(ctx, plugin, { hostId: 'n04-isolated-host', statusIntervalMs: 0 });
+    const counters = { modelRequests: 0, toolExecutions: 0 };
+    ctx.on('llm/stream', (_, next) => { counters.modelRequests++; return next(); }, { global: true, prepend: true });
+    ctx.on('tools/execute', (_, next) => { counters.toolExecutions++; return next(); }, { global: true, prepend: true });
+    for (let index = 0; index < 2; index++) peers.push(new Connection.Peer(ctx, { principal: { kind: 'owner' } }));
+    const views = await Promise.all(peers.map(peer => ctx.gxdeRemoteCompanion.openPeer(peer)));
+    const emitApproval = () => {
+      const result = Promise.withResolvers<TypertRemoteEventOutcome>();
+      void result.promise.catch(() => {});
+      let settlements = 0;
+      const lifetime = new AbortController();
+      stream.push({
+        event: fixture.events.approval.event,
+        request: { ...fixture.events.approval.request, agent: ownSession.agent, signal: lifetime.signal },
+        context: { value: ownSession.agent.ctx, subject: ownSession.agent, agentId: ownSession.agent.id },
+        resolve: value => { settlements++; result.resolve(value); }, reject: result.reject,
+      });
+      return { outcome: result.promise, settlements: () => settlements };
+    };
+    const decisions = ['allowed-once', 'rejected'] as const;
+    for (const leader of [0, 1]) {
+      const request = emitApproval();
+      const delivered = await Promise.all(views.map(view => bounded(changed(view, state => state.pending.length === 1), 'race delivery')));
+      const cards = delivered.map(state => state.pending[0]!);
+      const eventId = cards[0]!.eventId;
+      expect(cards[1]!.eventId).toBe(eventId);
+      expect(cards[1]!.clientId).not.toBe(cards[0]!.clientId);
+      if (leader === 0) {
+        const stale = cards[0]!;
+        await bounded(views[0]!.reconnect(), 'race reconnect');
+        const restored = await bounded(changed(views[0]!, state => state.pending.some(item => item.eventId === eventId)), 'race redelivery');
+        cards[0] = restored.pending.find(item => item.eventId === eventId)!;
+        expect(cards[0].clientId).not.toBe(stale.clientId);
+        await expect(views[0]!.respondApproval(stale, 'allowed-once')).rejects.toThrow('native-generation-changed');
+        expect(request.settlements()).toBe(0);
+      }
+      const follower = 1 - leader;
+      // Start both submissions before awaiting either. The upstream wire may
+      // acknowledge a stale result too; only the native event outcome is a grant.
+      const receipts = await bounded(Promise.all([
+        views[leader]!.respondApproval(cards[leader]!, decisions[leader]!),
+        views[follower]!.respondApproval(cards[follower]!, decisions[follower]!),
+      ]), 'concurrent opposite decisions');
+      expect(receipts.every(receipt => receipt.eventId === eventId)).toBe(true);
+      expect(await bounded(request.outcome, 'race settlement')).toEqual({ kind: 'result', value: decisions[leader] });
+      expect(request.settlements()).toBe(1);
+      expect(ctx.typertGateway.getPendingRemoteEvents()).toEqual([]);
+      for (const view of views) await bounded(changed(view, state => state.pending.length === 0), 'race card removal');
+      expect(await views[follower]!.respondApproval(cards[follower]!, decisions[follower]!)).toEqual({ status: 'already-settled', eventId });
+    }
+    const pending = emitApproval();
+    const delivered = await Promise.all(views.map(view => bounded(changed(view, state => state.pending.length === 1), 'disconnect delivery')));
+    await peers[0]!.dispose();
+    await expect(views[0]!.respondApproval(delivered[0]!.pending[0]!, 'allowed-once')).rejects.toThrow('native-stream-not-ready');
+    expect(pending.settlements()).toBe(0);
+    expect(ctx.typertGateway.getPendingRemoteEvents()).toEqual([{ event: 'approval/request', agentId: 'fixture-session' }]);
+    await views[1]!.respondApproval(delivered[1]!.pending[0]!, 'rejected');
+    expect(await bounded(pending.outcome, 'remaining live Peer decision')).toEqual({ kind: 'result', value: 'rejected' });
+    expect(pending.settlements()).toBe(1);
+    expect(counters).toEqual({ modelRequests: 0, toolExecutions: 0 });
+    await ownSession.dispose();
+  } finally {
+    await Promise.all(peers.map(peer => peer.dispose()));
+    await ctx.fiber.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 10000);
+
 /** 0.6.9 exports these concrete runtime constructors although public.d.ts only
  * declares the plugin facade; dist/index.js:119972-120305,122395-122414 is evidence.
  * Production uses its already-provided dshRemote service, never this test setup.

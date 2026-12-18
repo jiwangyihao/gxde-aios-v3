@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -44,9 +44,28 @@ await new Promise((done, reject) => reservation.close(error => error ? reject(er
 const origin = 'http://127.0.0.1:' + port;
 const account = randomUUID() + '@example.test';
 const password = randomBytes(32).toString('base64url');
-const server = createRemoteServer({ account, password, publicUrl: origin,
-  dataFile: join(output, 'server/state.json'), logLevel: 'error' });
-await new Promise((done, reject) => { server.server.once('error', reject); server.server.listen(port, '127.0.0.1', done); });
+const serverConfig = { account, password, publicUrl: origin,
+  dataFile: join(output, 'server/state.json'), logLevel: 'error' };
+let revokedAuthorization;
+let revokedDevice;
+function makeServer() {
+  const instance = createRemoteServer(serverConfig);
+  // Observe only our synthetic Host's native self-revocation. The bearer stays
+  // in memory; neither it nor any account response is written to the receipt.
+  instance.server.prependListener('request', request => {
+    if (request.method === 'DELETE' && request.url === '/api/v1/devices/self') {
+      revokedAuthorization = request.headers.authorization;
+      assert.ok(revokedAuthorization?.startsWith('Bearer '), 'Native self-revocation requires a real device bearer');
+      revokedDevice = instance.store.authenticate(revokedAuthorization.slice(7)).descriptor;
+    }
+  });
+  return instance;
+}
+let server = makeServer();
+async function listenServer() {
+  await new Promise((done, reject) => { server.server.once('error', reject); server.server.listen(port, '127.0.0.1', done); });
+}
+await listenServer();
 const overlay = join(output, 'observer.patch.json');
 await writeFile(overlay, JSON.stringify([
   { id: 'web-runtime', config: { openBrowser: false, printUrl: true, surfaceContext: false } },
@@ -74,7 +93,7 @@ async function observed() {
 }
 async function launch() {
   const ready = Promise.withResolvers(), closed = Promise.withResolvers();
-  const child = spawn(node, [entry, 'web', '--patch', overlay, '--port', '0'], { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(node, [entry, 'web', '--patch', overlay, '--no-open', '--host', '127.0.0.1', '--port', '0'], { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let buffered = '';
   child.once('error', () => ready.reject(new Error('Installed Host could not spawn')));
   child.once('close', (code, signal) => { closed.resolve({ code, signal }); ready.reject(new Error('Installed Host closed before readiness')); });
@@ -130,7 +149,7 @@ async function stop() {
 }
 try {
   let invoke = await launch();
-  for (const method of ['status', 'settings.get', 'host.pairing.start', 'host.pairing.confirm']) {
+  for (const method of ['status', 'settings.get', 'host.pairing.start', 'host.pairing.status', 'host.pairing.confirm', 'host.pairing.cancel']) {
     assert.equal((await invoke(method, {}, false)).http, 401, 'Unauthenticated Remote route was not denied');
   }
   const first = await observed();
@@ -148,6 +167,14 @@ try {
   const online = await until(() => invoke('status'), value => value.result?.value?.host?.online === true, 'real Host server connection');
   const witness = await until(observed, value => value?.companion.authorized === true && value.companion.online === true, 'companion native status');
   assert.deepEqual(witness.counters, { modelRequests: 0, toolExecutions: 0, approvalRequests: 0 });
+  await server.close();
+  await until(() => invoke('status'), value => value.result?.value?.host?.online === false, 'real Server outage observed');
+  server = makeServer();
+  await listenServer();
+  await until(() => invoke('status'), value => value.result?.value?.host?.online === true, 'same Server state recovered after outage');
+  const recovered = await until(observed, value => value?.companion.online === true, 'companion recovered after Server outage');
+  assert.deepEqual(recovered.counters, { modelRequests: 0, toolExecutions: 0, approvalRequests: 0 });
+  receipt.serverOutageRecovered = true;
   receipt.generations.push({ modules: witness.modules, nativeBundles: witness.nativeBundles,
     companion: witness.companion, counters: witness.counters, nativeHostOnline: online.result.value.host.online, stop: await stop() });
   invoke = await launch();
@@ -156,7 +183,23 @@ try {
   const restarted = await until(observed, value => value?.companion.online === true, 'restarted companion');
   assert.equal((await invoke('settings.logout')).result?.ok, true, 'Native logout was not accepted');
   await until(() => invoke('status'), value => value.result?.value?.host?.authorized === false, 'native authorization removal');
-  assert.deepEqual(restarted.counters, { modelRequests: 0, toolExecutions: 0, approvalRequests: 0 });
+  const loggedOut = await until(observed, value => value?.companion.authorized === false, 'companion native authorization removal');
+  assert.deepEqual(loggedOut.counters, { modelRequests: 0, toolExecutions: 0, approvalRequests: 0 });
+  assert.ok(revokedAuthorization?.startsWith('Bearer '), 'The real Host did not revoke its synthetic device credential');
+  const revoked = await fetch(new URL('/api/v1/me', origin), {
+    headers: { authorization: revokedAuthorization }, signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(revoked.status, 401, 'The revoked Host credential was still accepted');
+  const revokedCode = (await revoked.json()).error?.code;
+  // The official Store deletes the token records on revoke. Its old bearer is
+  // AUTH_INVALID; the retained device tombstone is separately DEVICE_REVOKED.
+  assert.equal(revokedCode, 'AUTH_INVALID', 'The revoked token record was not invalidated');
+  assert.throws(() => server.store.get(revokedDevice.deviceId),
+    error => error.code === 'DEVICE_REVOKED' && error.status === 403, 'The revoked device tombstone was not retained');
+  revokedAuthorization = undefined;
+  receipt.revokedCredential = { request: 'GET /api/v1/me', http: 401, code: revokedCode,
+    selfRevocationAuthenticated: true, deviceTombstone: 'DEVICE_REVOKED',
+    scope: 'Synthetic account-owned Host self-revocation, not a phone pairing relationship' };
   receipt.generations.push({ modules: restarted.modules, companionBeforeLogout: restarted.companion,
     serverSettingPersisted: true, nativeAuthorizationRecovered: true, nativeLogoutObserved: true, stop: await stop() });
   receipt.unauthenticatedStatus = 401;
@@ -165,6 +208,12 @@ try {
   await writeFile(join(output, 'result.json'), JSON.stringify(receipt, null, 2) + '\n', { mode: 0o600 });
   console.log('GXDE_INSTALLED_REMOTE_CONTROL ' + JSON.stringify({ status: receipt.status, generations: receipt.generations.length, qrPairingCompleted: false }));
 } finally {
-  await stop();
-  await server.close();
+  try { await stop(); }
+  finally {
+    try { await server.close(); }
+    finally {
+      revokedAuthorization = undefined;
+      await Promise.all([home, join(output, 'server'), overlay].map(path => rm(path, { recursive: true, force: true })));
+    }
+  }
 }
