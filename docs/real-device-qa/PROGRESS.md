@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 173 张截图（GXDE OS 124 张、Windows 36 张、macOS 10 张、Linux 隔离组件 3 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 174 张截图（GXDE OS 124 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 4 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 跨平台完整桌面（0.1.0）
 
@@ -1145,7 +1145,7 @@ GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试
 
 程序缺失、不可执行或服务启动失败时，设置页仅标出出错的可选服务。可用服务仍能调用，所有可选项均不可用时仍可创建和查询会话。保存的配置未被覆盖；修复原路径后，明确重启即可恢复。必需的服务启动失败时，引擎仍拒绝连接。
 
-[设置组件故障与恢复图](GXDE-VISUAL-IMAGES.md#可选-mcp-服务故障与恢复) · [托管引擎复验程序](../../workspace/gxde-aios-desktop/tests/mcp_startup_stock.sh)。
+Linux `0.1.0-r2` 在 Debian 13 隔离桌面都已验证以上五种可选故障组合、普通会话和必需服务失败。七场均正常退出。[正式窗口原图](GXDE-VISUAL-IMAGES.md#可选-mcp-服务故障与恢复) · [随包程序复验](../../workspace/gxde-aios-desktop/tests/mcp_startup_installed.py) · [托管引擎复验](../../workspace/gxde-aios-desktop/tests/mcp_startup_stock.sh)。
 
 ## 手机配对与撤销的验证范围
 

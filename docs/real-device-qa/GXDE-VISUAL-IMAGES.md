@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **173 张**截图，其中 GXDE OS 25.5 有 124 张，Windows x64 有 36 张，macOS arm64 有 10 张，另有 Linux 隔离组件图 3 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **174 张**截图，其中 GXDE OS 25.5 有 124 张，Windows x64 有 36 张，macOS arm64 有 10 张，另有 Debian 13 隔离桌面图 4 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -115,19 +115,22 @@ GXDE OS 25.5 私有 X11 显示。保持桌面窗口不变，分别终止两个�
 
 ## 可选 MCP 服务故障与恢复
 
-Linux 独立 X11 窗口中的正式设置组件，使用真实托管引擎；不是整包主窗实拍。故障提示只出现在受影响的服务下。修复程序后需明确重启。[启动与恢复结果](PROGRESS.md#可选-mcp-服务故障与恢复)。
+Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 Debian 13 的独立 X11 会话中以普通用户运行。故障提示只出现在受影响的服务下。修复后需明确重启。[启动与恢复结果](PROGRESS.md#可选-mcp-服务故障与恢复)。
 
 | 程序不可用，另一项仍可用 | 服务启动失败，配置保留 |
 | --- | --- |
 | [![程序不可用，另一项仍可用](images/R127-mcp-unavailable.png)](images/R127-mcp-unavailable.png) | [![服务启动失败，配置保留](images/R127-mcp-activation-failed.png)](images/R127-mcp-activation-failed.png) |
 
-[![修复后两项均可用](images/R127-mcp-recovered.png)](images/R127-mcp-recovered.png)
+| 修复后两项均可用 | 普通引擎新建空会话 |
+| --- | --- |
+| [![修复后两项均可用](images/R127-mcp-recovered.png)](images/R127-mcp-recovered.png) | [![普通引擎新建空会话](images/R127-mcp-normal-session.png)](images/R127-mcp-normal-session.png) |
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
-| [程序不可用，另一项仍可用](images/R127-mcp-unavailable.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `544e5d3f3fc8472c8923d2dace558ae7aef11414123d0fc8b0f545434e307421` |
-| [服务启动失败，配置保留](images/R127-mcp-activation-failed.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `a6f014160e15e2ea1a0bb9e5f7ad81e4a2d10fd3a7ca38328eff728c0879ec6f` |
-| [修好原路径并重启后恢复](images/R127-mcp-recovered.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `a663672a3b8ff70fe8a9d78016556275df455b9983750c79e055f8568a24c73b` |
+| [程序不可用，另一项仍可用](images/R127-mcp-unavailable.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `b2e78237a0514af3105fff8e5892c69a9ad078a131f20b71494285a6f66f9ef7` |
+| [服务启动失败，配置保留](images/R127-mcp-activation-failed.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `3eda4c326d7bcc19cdda4432d1c8881b57a4ee7748aaa90e375b1a7238e9bbae` |
+| [修好原路径并重启后恢复](images/R127-mcp-recovered.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `edc95be1d0d4a5271fad7715ae80c536880cc87a7f131862945032ba44e986ba` |
+| [普通引擎新建空会话](images/R127-mcp-normal-session.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1450×920 | `cb412165044e983c8458315b00febd15e9f03c0c20ff7887153076c22004e871` |
 
 ## Linux 桌面与六个扩展位
 
