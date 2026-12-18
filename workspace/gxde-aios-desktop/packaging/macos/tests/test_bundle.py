@@ -294,9 +294,9 @@ def main():
                            input=b'int main(void) { return 0; }\n', check=True)
     qml_inputs = {'Main.qml': hashlib.sha256(b'import QtQuick\nItem {}\n').hexdigest()}
     def link(path, install_id=None, deps=(), rpaths=(), arch='arm64', osname='macos',
-             module=False, resources=None):
+             module=False, resources=None, minimum='14.0'):
         path.parent.mkdir(parents=True, exist_ok=True)
-        ver = '14.0' if osname == 'macos' else '16.0'
+        ver = minimum if osname == 'macos' else '16.0'
         obj = objdir/(('ios-' if osname == 'ios' else '') + arch + '.o')
         kind = ['-bundle', '-undefined', 'dynamic_lookup'] if module else (
             ['-dylib', '-install_name', install_id] if install_id else ['-e', '_main'])
@@ -351,7 +351,8 @@ def main():
     bundle = out/'first prefix'/(APP+'.app'); c = bundle/'Contents'; fw = c/'Frameworks'
     res = c/'Resources'; res.mkdir(parents=True)
     (res/(APP+'.icns')).write_bytes(b'icns\x00\x00\x00\x08')
-    (c/'Info.plist').write_bytes(plistlib.dumps({'CFBundlePackageType':'APPL', 'CFBundleExecutable':APP, 'CFBundleIconFile':APP+'.icns'}))
+    (c/'Info.plist').write_bytes(plistlib.dumps({'CFBundlePackageType':'APPL', 'CFBundleExecutable':APP,
+                                                'CFBundleIconFile':APP+'.icns', 'LSMinimumSystemVersion':'14.0'}))
     (res/'qt.conf').write_text('[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\nImports = Resources/qml\n')
     stage_toolkit_native(toolkit, c)
     qml_inventory = res / 'gxde-aios/qml-inputs.json'; qml_inventory.parent.mkdir(parents=True)
@@ -428,6 +429,8 @@ def main():
     sdk.rename(out / 'toolkit SDK moved away')  # The audit must not consult original SDK paths.
     relocated = out/'moved prefix with spaces'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); bundle.rename(relocated); bundle.parent.rmdir()
     after = verify(relocated); assert before == after, 'audit depends on the original bundle location'
+    assert after['machO']['minimumSystemVersion'] == '14.0'
+    assert after['machO']['images']['MacOS/'+APP]['minos'] == '14.0'
     c = relocated/'Contents'; main = c/'MacOS'/APP
     runtime = c / HOST_ROOT; host_node = runtime / host_metadata['node']
     report = {'scope':'linked Mach-O specimens and synthetic W1/host inventories; not GXDE, Apple Qt, GXTK7, Bernese, Node or DSH binaries; no image or host executed',
@@ -592,6 +595,16 @@ def main():
     with absent(addon):
         addon.write_bytes(b'\x7fELFnot-a-Darwin-addon')
         reject('Linux native addon cannot pass as a resource', 'native addon'); addon.unlink()
+        for minimum in ('14.0.1', '15.0'):
+            link(addon, module=True, minimum=minimum)
+            reject('addon requires macOS ' + minimum, f'addon.node: macOS minos {minimum} exceeds deployment target 14.0')
+            addon.unlink()
+    with absent(c/'Info.plist'):
+        info = plistlib.loads((out/'displaced').read_bytes())
+        info['LSMinimumSystemVersionByArchitecture'] = {'arm64': '15.0'}
+        (c/'Info.plist').write_bytes(plistlib.dumps(info))
+        reject('arm64 plist override', 'LSMinimumSystemVersion 14.0')
+        (c/'Info.plist').unlink()
     browser = runtime / 'bin/browser'
     link(browser)
     try:

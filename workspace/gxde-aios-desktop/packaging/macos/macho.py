@@ -10,6 +10,7 @@ import struct
 
 
 ARM64 = 0x0100000C
+MACOS_TARGET = 14 << 16  # Mach-O packed major.minor.patch
 THIN = {b'\xcf\xfa\xed\xfe': ('<', 64), b'\xfe\xed\xfa\xcf': ('>', 64),
         b'\xce\xfa\xed\xfe': ('<', 32), b'\xfe\xed\xfa\xce': ('>', 32)}
 FAT = {b'\xca\xfe\xba\xbe': ('>', False), b'\xbe\xba\xfe\xca': ('<', False),
@@ -24,6 +25,7 @@ _LEGACY_IDENTIFIERS = (b'GxdeKitPlugin', b'GxdeKit\0', 'GxdeKit\0'.encode('utf-1
 class Image:
     architectures: tuple
     kind: str
+    minos: int
     install_id: str
     loads: tuple
     rpaths: tuple
@@ -34,6 +36,11 @@ def _arch(cpu, subtype):
     if cpu == ARM64:
         return {0: 'arm64', 1: 'arm64', 2: 'arm64e'}.get(subtype & 0xffffff, f'arm64-subtype-{subtype & 0xffffff}')
     return {0x01000007: 'x86_64', 7: 'i386', 12: 'arm'}.get(cpu, f'cpu-{cpu:#x}')
+
+
+def version_string(packed):
+    patch = packed & 255
+    return f'{packed >> 16}.{packed >> 8 & 255}' + (f'.{patch}' if patch else '')
 
 
 def _slices(data):
@@ -81,7 +88,7 @@ def _parse(data, fingerprint_payload):
     stop = pos + cmdbytes
     if filetype not in KINDS or stop > off + size or ncmds > cmdbytes // 8:
         raise ValueError('invalid image type or load command table')
-    paths, deps, identifiers, platforms = [], [], [], set()
+    paths, deps, identifiers, targets = [], [], [], []
     payload = hashlib.sha256() if fingerprint_payload else None
     has_payload = False
     for _ in range(ncmds):
@@ -147,19 +154,22 @@ def _parse(data, fingerprint_payload):
         elif cmd == 0x32:  # LC_BUILD_VERSION
             if length < 24:
                 raise ValueError('truncated build-version command')
-            platforms.add(struct.unpack_from('<I', data, pos + 8)[0])
+            platform, minos, _, tools = struct.unpack_from('<4I', data, pos + 8)
+            if length != 24 + tools * 8:
+                raise ValueError('invalid build-version tool table')
+            targets.append((platform, minos))
         elif cmd in (0x24, 0x25, 0x2f, 0x30):  # legacy OS-specific minimum version
-            if length < 16:
-                raise ValueError('truncated minimum-version command')
-            platforms.add(1 if cmd == 0x24 else -cmd)
+            if length != 16:
+                raise ValueError('invalid minimum-version command')
+            targets.append((1 if cmd == 0x24 else -cmd, struct.unpack_from('<I', data, pos + 8)[0]))
         pos += length
     if pos != stop or len(identifiers) != int(filetype == 6):
         raise ValueError('inconsistent load command table or dylib ID')
-    if platforms != {1}:
-        raise ValueError('arm64 slice does not declare macOS as its target platform')
+    if len(targets) != 1 or targets[0][0] != 1 or not targets[0][1]:
+        raise ValueError('arm64 slice must declare one nonzero macOS deployment version')
     if payload is not None and not has_payload:
         raise ValueError('native payload has no nonempty file-backed section')
-    return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths),
+    return Image(archs, KINDS[filetype], targets[0][1], identifiers[0] if identifiers else '', tuple(deps), tuple(paths),
                  payload.hexdigest() if payload is not None else '')
 
 
@@ -243,6 +253,11 @@ def audit_links(contents, executable, dynamic_roots, runtime=None):
     executable = executable.resolve(strict=True)
     if executable not in images or images[executable].kind != 'execute':
         raise ValueError('main executable is not an arm64 macOS MH_EXECUTE image')
+    newest = max(images, key=lambda path: images[path].minos)
+    minimum = images[newest].minos
+    if minimum > MACOS_TARGET:
+        raise ValueError(f'{newest.relative_to(contents)}: macOS minos {version_string(minimum)} '
+                         f'exceeds deployment target {version_string(MACOS_TARGET)}')
     def member(path, loader, ref):
         if not path.is_relative_to(contents):
             raise ValueError(f'{loader.relative_to(contents)}: path escapes Contents: {ref}')
@@ -311,7 +326,8 @@ def audit_links(contents, executable, dynamic_roots, runtime=None):
     for path in images:
         if path not in reached:
             schedule(path); drain()
-    return {'architecture': 'arm64', 'target': 'macOS', 'images': {
+    return {'architecture': 'arm64', 'target': 'macOS', 'minimumSystemVersion': version_string(minimum), 'images': {
         path.relative_to(contents).as_posix(): {'slices': image.architectures, 'type': image.kind,
+            'minos': version_string(image.minos),
             'id': image.install_id or None, 'rpaths': image.rpaths} for path, image in sorted(images.items())},
         'loads': [{'from': f, 'name': n, 'resolved': target} for (f, n), target in sorted(edges.items())]}
