@@ -72,6 +72,46 @@ class TemporaryInputs(unittest.TestCase):
 
 
 class InputAdmission(TemporaryInputs):
+    def test_relocated_bundle_uses_project_identity_and_complete_build_version(self):
+        import plistlib
+        path = self.root / 'Info.plist'
+        path.write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.yourcompany.test',
+                                        'CFBundleVersion': '1.2.3', 'CFBundleShortVersionString': '1.2',
+                                        'CFBundleExecutable': deployment.APP}))
+        deployment.set_bundle_identity(self.root)
+        info = plistlib.loads(path.read_bytes())
+        self.assertEqual(info['CFBundleIdentifier'], 'org.gxde.gxde-aios-desktop')
+        self.assertEqual(info['CFBundleShortVersionString'], '1.2.3')
+        self.assertEqual(info['CFBundleExecutable'], deployment.APP)
+
+    def test_selects_darwin_pty_without_hiding_other_addons_or_mutating_input(self):
+        host = self.root / 'payload'
+        pty = 'node_modules/node-pty/'
+        keep = (pty + 'prebuilds/darwin-arm64/pty.node', pty + 'prebuilds/darwin-arm64/spawn-helper',
+                pty + 'LICENSE', 'node_modules/another/prebuilds/linux-x64/unsupported.node')
+        skip = (pty + 'prebuilds/linux-x64/pty.node', pty + 'prebuilds/darwin-x64/spawn-helper',
+                pty + 'prebuilds/win32-arm64/conpty.node', pty + 'third_party/conpty/win10-x64/conpty.dll')
+        for member in keep + skip:
+            write_input(host, member, member)
+        selected = deployment.select_host(host, self.root / 'work')
+        for member in keep:
+            self.assertEqual((selected / member).read_text(), member)
+        for member in skip:
+            self.assertFalse((selected / member).exists())
+            self.assertEqual((host / member).read_text(), member)
+        (host / keep[1]).unlink()
+        with self.assertRaisesRegex(ValueError, 'spawn-helper'):
+            deployment.select_host(host, self.root / 'other')
+
+    def test_only_local_notices_enter_signed_resources(self):
+        notices, contents = self.root / 'notices', self.root / 'Contents'
+        write_input(notices, 'Qt/LGPL.txt', '许可条款')
+        deployment.stage_notices(notices, contents)
+        self.assertEqual((contents / 'Resources/licenses/third-party/Qt/LGPL.txt').read_text(), '许可条款')
+        (notices / 'outside').symlink_to(self.root / 'unrelated')
+        with self.assertRaisesRegex(ValueError, 'regular local notice'):
+            deployment.stage_notices(notices, contents)
+
     def test_separate_toolkit_prefix_is_required(self):
         diagnostic = io.StringIO()
         with redirect_stderr(diagnostic), self.assertRaises(SystemExit) as rejected:

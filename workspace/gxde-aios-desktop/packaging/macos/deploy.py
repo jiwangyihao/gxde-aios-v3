@@ -10,6 +10,8 @@ The main executable must contain matching QML and genuine-toolkit fingerprints p
 managed-host build marker. Old unmanaged or ungated toolkit binaries require a fresh build.
 SDK is the installed GXTK7/Bernese prefix with its authoritative layout.v1 manifest;
 its qml/ import root and lib/cmake/GxdeBerneseQt6 package are separate from the Qt SDK.
+Pass --notices DIRECTORY to include additional third-party license texts and the
+runtime attribution inventory under Contents/Resources/licenses before signing.
 
 Uses the existing CMake Desktop install component and the selected Qt SDK's macdeployqt.
 Never launches the product, installs an SDK, invokes Gatekeeper, uses a signing identity,
@@ -174,6 +176,52 @@ def check_existing_main(main, expected_sha, fingerprint, toolkit_fingerprint):
     require_toolkit_binding(image, toolkit_fingerprint)
 
 
+def select_host(root, work):
+    """Keep node-pty's Darwin prebuild without modifying the frozen producer output."""
+    pty = root / 'node_modules/node-pty'
+    prebuilds = pty / 'prebuilds'
+    if not prebuilds.is_dir():
+        return root
+    native = prebuilds / 'darwin-arm64'
+    for name in ('pty.node', 'spawn-helper'):
+        required_file(native, name)
+    # node-pty ships its Linux, Windows and Intel builds in the same npm archive.
+    # Do not ignore foreign binaries elsewhere: they must still fail the Mach-O walk.
+    def skip(directory, names):
+        if Path(directory) == prebuilds:
+            return [name for name in names if name.startswith(('linux-', 'win32-', 'darwin-x64'))]
+        return ['conpty'] if Path(directory) == pty / 'third_party' else []
+    return shutil.copytree(root, work / 'host', symlinks=True, ignore=skip)
+
+
+def set_bundle_identity(contents):
+    # The default CMake plist uses com.yourcompany and drops the patch version.
+    path = contents / 'Info.plist'
+    if path.is_symlink():
+        raise ValueError('expected a local Contents/Info.plist')
+    info = plistlib.loads(path.read_bytes())
+    version = info.get('CFBundleVersion')
+    if not isinstance(version, str) or not version:
+        raise ValueError('missing CFBundleVersion in the desktop bundle')
+    info.update(CFBundleIdentifier='org.gxde.' + APP, CFBundleName='GXDE AIOS',
+                CFBundleDisplayName='GXDE AIOS', CFBundleShortVersionString=version)
+    path.write_bytes(plistlib.dumps(info))
+
+
+def stage_notices(source, contents):
+    destination = contents / 'Resources/licenses/third-party'
+    for item in sorted(source.rglob('*')):
+        if item.is_symlink() or not (item.is_dir() or item.is_file()):
+            raise ValueError(f'expected regular local notice: {item}')
+        if item.is_file():
+            text = item.read_text(encoding='utf-8')
+            if not text.strip() or '\0' in text:
+                raise ValueError(f'expected non-empty UTF-8 notice: {item}')
+    if destination.exists():
+        shutil.rmtree(destination)
+    shutil.copytree(source, destination)
+
+
 def configure_args(cmake, work, qt, icu, qr, runtime, toolkit):
     # Temporary discovery rpaths are confined to staging and removed before verification.
     libdirs = list(map(str, (qt / 'lib', *toolkit['library_dirs'], icu / 'lib', qr / 'lib'))) + ['/usr/lib']
@@ -305,9 +353,11 @@ def bundle_paths(contents, qt, run):
             anchor = {'@loader_path': path.parent, '@executable_path': path.parent}.get(token)
             if anchor is None or not inside(anchor / suffix, contents):
                 args += ['-delete_rpath', ref]
-        framework_path = FRAMEWORK_RUNPATH if path == main_dir / APP else relative_load(path, frameworks)
-        if image.kind == 'execute' and framework_path not in image.rpaths:
-            args += ['-add_rpath', framework_path]
+        # Standalone Node helpers (e.g. ripgrep) do not load Qt and may have no header padding.
+        if image.kind == 'execute' and not path.is_relative_to(contents / HOST_ROOT):
+            framework_path = FRAMEWORK_RUNPATH if path == main_dir / APP else relative_load(path, frameworks)
+            if framework_path not in image.rpaths:
+                args += ['-add_rpath', framework_path]
         if args:
             run(['/usr/bin/install_name_tool', *args, path])
     return images
@@ -332,6 +382,7 @@ def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ('prefix', 'qt', 'gxtk7-prefix', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
+    parser.add_argument('--notices', type=Path, help='additional redistribution notices (UTF-8 files)')
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
     parser.add_argument('--executable-sha256', help='required expected digest of the existing main executable')
@@ -358,10 +409,10 @@ def deploy(args):
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
     runtime = inspect_runtime(args.host_runtime, 'arm64')
-    bundle_images(runtime['root'])  # Reject invalid native code/links before CMake copies the payload.
+    third_party = args.notices.resolve(strict=True) if args.notices else None
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
-    require_separate_output(prefix, (SOURCE, qt, toolkit['root'], icu, qr, existing, qml_input, runtime['root']))
+    require_separate_output(prefix, (SOURCE, qt, toolkit['root'], icu, qr, existing, qml_input, runtime['root'], third_party))
     if existing and (existing.suffix != '.app' or not existing.is_dir()):
         raise ValueError('--existing-app must be a development .app directory')
     cmake = (shutil.which(args.cmake or 'cmake') if not existing else None)
@@ -388,6 +439,8 @@ def deploy(args):
             qt_version = subprocess.check_output([qtpaths, '--query', 'QT_VERSION'], cwd=work, env=env, text=True).strip()
             require_qt_version(qt_version, toolkit)
             result['qtVersion'] = qt_version
+            selected_host = select_host(runtime['root'], work)
+            bundle_images(selected_host)  # Reject invalid native code/links before CMake copies the payload.
             result['gxtk7InputFingerprint'] = toolkit['fingerprint']
             qml = work / 'source' / 'qml'
             result['qmlInputs'], fingerprint = snapshot_qml(qml_input, qml)
@@ -399,7 +452,7 @@ def deploy(args):
                 run(['/usr/bin/ditto', existing, app])
             else:
                 prepare_build_source(SOURCE, work, fingerprint, toolkit['fingerprint'])
-                run(configure_args(cmake, work, qt, icu, qr, runtime['root'], toolkit))
+                run(configure_args(cmake, work, qt, icu, qr, selected_host, toolkit))
                 run([cmake, '--build', work/'build', '--config', 'Release', '--target', APP, '--parallel', '2'])
                 run([cmake, '--install', work/'build', '--prefix', install, '--config', 'Release', '--component', 'Desktop'])
             images = bundle_images(contents)  # Check staged links before invoking any mutating tools.
@@ -423,12 +476,14 @@ def deploy(args):
                 elif host.exists():
                     shutil.rmtree(host)
                 host.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(runtime['root'], host, symlinks=True)
+                shutil.copytree(selected_host, host, symlinks=True)
                 # Existing development bundles bypass CMake's Desktop notice install.
                 notices = contents / 'Resources/licenses/alibaba-presets'
                 notices.mkdir(parents=True, exist_ok=True)
                 for name in ('LICENSE-alibaba-presets.txt', 'NOTICE-alibaba-presets-upstream.txt', 'NOTICE-alibaba-presets.txt'):
                     shutil.copy2(SOURCE.parent / 'gxde-aios-plugins/packages/workspace' / name, notices / name)
+            if third_party:
+                stage_notices(third_party, contents)
             staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
@@ -446,12 +501,17 @@ def deploy(args):
                                                + 'Item {}\n', encoding='utf-8')
             toolkit_binaries = [contents / bundle_path(toolkit['roles'][role]['path'], role)
                                 for role in ('plugin', 'backing', 'bernese')]
-            run([qt_tool, app, '-no-strip', '-verbose=1', '-qmldir=' + str(qml), '-qmldir=' + str(scan),
+            set_bundle_identity(contents)
+            run([qt_tool, app, '-no-strip', '-appstore-compliant', '-verbose=1',
+                 '-qmldir=' + str(qml), '-qmldir=' + str(scan),
                  # Gxde is installed from its bound SDK below, not as a separately sorted Qt import.
                  '-qmlimport=' + str(qt / 'qml'),
                  *['-libpath=' + str(path) for path in toolkit['library_dirs']], '-libpath=' + str(qt / 'lib'),
                  '-libpath=' + str(icu / 'lib'), '-libpath=' + str(qr / 'lib'),
                  *['-executable=' + str(path) for path in (svg_out, *toolkit_binaries)]])
+            # QML LocalStorage uses SQLite. Qt's app-store option excludes ODBC and
+            # PostgreSQL but still deploys Mimer, which requires /usr/local/lib/libmimerapi.
+            (contents / 'PlugIns/sqldrivers/libqsqlmimer.dylib').unlink(missing_ok=True)
             stage_toolkit_import(toolkit, contents)
             toolkit_edges(contents, toolkit, run)
             result['copiedThirdPartyInputs'].update(stage_libraries(contents, icu, qr, run))
