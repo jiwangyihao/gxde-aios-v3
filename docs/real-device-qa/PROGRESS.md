@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 87 张实机图（GXDE OS 65 张、Windows 14 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 90 张实机图（GXDE OS 68 张、Windows 14 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## GXTK7 外观窗口
 
@@ -211,14 +211,17 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 ## 窗口网格降级与切换
 
-**F031 功能在 GXDE OS 实机通过。** [受测版本 `3d9d5cbc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d9d5cbcab0beffc452f8be00951116ec9ee86c7)在没有窗口导航后端的 X11 环境中，两次进入跃迁区均显示“暂时无法切换窗口”，没有列出不存在的窗口。
+**F031 在 GXDE OS 的两个独立 KWin 会话中通过。** [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) 在无托盘的私有 X11 桌面上，用同一份文件连续取消一次、选中一次。两次运行都只操作测试窗口。
 
-在 KWin 下，网格列出了拖源和目标两个实际窗口。按 `Esc` 取消后，网格收起，焦点留在拖源。另一场中，保持拖动并停留在目标卡片上，目标窗口获焦，传送门隐藏。移到无接收端的空白区松手后，焦点仍在目标窗口。拖源返回未接收，源文件未变，重新打开传送门时暂存区仍为空。
+| 操作 | 实际结果 |
+| --- | --- |
+| 拖入[窗口跃迁区](images/current-portal-kwin-grid.png)，按 `Esc` | [网格收起](images/current-portal-kwin-cancel.png)，键盘焦点回到拖源，文件未投递。 |
+| 保持按住并停留在目标卡片上 | 目标窗口获焦，传送门隐藏。 |
+| 移到没有接收端的桌面空白处松手 | 目标继续持焦，收到 0 次投递；拖源返回未接收，原文件未变。 |
 
-| 实机场次 | 功能结果 | 退出清理 | 原驱动退出码 |
-| --- | --- | --- | ---: |
-| 取消 | 焦点回到拖源；追加切换未收到拖源结束回执 | 测试程序回收 | 1 |
-| 选中 | 目标持焦，空白区未投递，原件与暂存不变 | `Ctrl+W` 等待 8 秒超时，测试程序回收 | 1 |
+再次运行 `--portal`，[原窗口重新打开](images/current-portal-kwin-reopened.png)，暂存区仍为空。两次转发进程（PID 1118、1126）都已退出，`Ctrl+W` 实际送达的是各自原进程的传送门窗口。原进程 PID 201、199 分别在 **91.6 毫秒、96.1 毫秒**后退出，退出码均为 0。两次均沿用 8 秒上限，拖源、目标、测试程序和私有 KWin 会话均正常退出。常驻模式下，`Ctrl+W` 与窗口关闭动作相同，只隐藏传送门。
+
+**无导航后端的旧版实测：** [受测版本 `3d9d5cbc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d9d5cbcab0beffc452f8be00951116ec9ee86c7)在没有窗口导航后端的 X11 环境中，两次进入跃迁区均显示“暂时无法切换窗口”，没有列出不存在的窗口。
 
 ## 窗口导航不可用时继续聊天
 

@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **87 张**应用窗口截图，其中 GXDE OS 25.5 有 65 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **90 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -131,6 +131,12 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | --- | --- |
 | [![原生窗口跃迁](images/current-portal-native-selection.png)](images/current-portal-native-selection.png) | [![本地转写草稿](images/current-voice-transcribed-draft.png)](images/current-voice-transcribed-draft.png) |
 
+| 拖入跃迁区，列出两个窗口 | 按 Esc 取消，网格收起 | 切换目标后重开，暂存仍为空 |
+| --- | --- | --- |
+| [![KWin 下的两个窗口](images/current-portal-kwin-grid.png)](images/current-portal-kwin-grid.png) | [![取消后回到拖源](images/current-portal-kwin-cancel.png)](images/current-portal-kwin-cancel.png) | [![重开后等待关闭的传送门](images/current-portal-kwin-reopened.png)](images/current-portal-kwin-reopened.png) |
+
+[查看焦点、空白区松手和 Ctrl+W 退出结果](PROGRESS.md#窗口网格降级与切换)。
+
 | 逐文件确认去除纯色背景 | 预览本地转写文本 | 确认提取居中人声 |
 | --- | --- | --- |
 | [![逐文件确认去除纯色背景](images/linux-portal-background.png)](images/linux-portal-background.png) | [![预览本地转写文本](images/linux-portal-transcript.png)](images/linux-portal-transcript.png) | [![确认提取居中人声](images/linux-portal-vocals.png)](images/linux-portal-vocals.png) |
@@ -172,7 +178,10 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [逐文件确认去除纯色背景](images/linux-portal-background.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `9917aad6d171a95874b6a16c4e34c04270952e90b062c62242ec357492512be5` |
 | [预览本地转写文本](images/linux-portal-transcript.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
 | [确认提取居中人声](images/linux-portal-vocals.png) | [`896b2ad8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/896b2ad8a7bc4af762eea4b095854f41331a1c7a) | 404×183 | `494e68d78916c2bac7f3520e5f20b15455d2148c2a6561365a9ce11f477a98e8` |
-| [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
+| [手动打开传送门：零项](images/current-portal-empty.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 420×184 | `f575f54ece57c811afb91e4dfd16b37ad514ffc2628977e91c39b1109b8a2942` |
+| [拖动中：网格列出拖源和目标](images/current-portal-kwin-grid.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 584×480 | `560e417e03aecb4d7d4e9b41f94ce002f9b65ae6d6e89318243a11ebb13babba` |
+| [按 Esc 取消：网格收起](images/current-portal-kwin-cancel.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 584×480 | `ec412246a909c1fd8165d5086be13bfc6ca4813b56fadb9b4a4f6bf3bfb2dd25` |
+| [选中目标后重新打开：暂存仍为零项](images/current-portal-kwin-reopened.png) | [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) | 584×480 | `bdfe7853fd0a499ebaad618d107e8a2f7a44548a04853eac75451513ee9a51c4` |
 | [手动打开：无法保证置顶](images/current-portal-above-warning.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
 | [手动打开：KWin 支持置顶](images/current-portal-above-kwin.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `5ab2a493fa0099896bac1cc4f0738dedeb86226250b33a9eec9e18f9655894ed` |
 | [退出全屏后恢复的固定传送门](images/current-portal-fullscreen-restored.png) | [`89469232`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89469232f6221b20bcf07a2ee74a42795b2b6d48) | 420×184 | `ac186028da868416e203954bb6d0868a35d83a3ee403e6909dd3131c0cd034b8` |

@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T03:32:04Z",
+"as_of_utc": "2026-12-18T04:24:50Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T03:32:04Z",
+"evidence_as_of_utc": "2026-12-18T04:24:24Z",
 "features": [
 {
 "architecture": {
@@ -3987,8 +3987,8 @@
 "name": "X11/Wlr 窗口网格降级",
 "progress": {
 "acceptance": "不支持不伪列窗口",
-"as_of_utc": "2026-12-14T20:04:20Z",
-"boundary": "GXDE OS 实机 X11：无后端不虚列窗口；KWin 下取消恢复拖源焦点，另场选中后目标持焦。空白区松手返回未接收，原件及暂存不变。",
+"as_of_utc": "2026-12-18T04:24:50Z",
+"boundary": "GXDE OS 实机 X11：无后端不虚列窗口；KWin 下取消回拖源、选中目标持焦，空白区松手不投递。无托盘时重开传送门，Ctrl+W 关闭原进程；常驻模式按原策略隐藏窗口。",
 "closed": true,
 "device": true,
 "evidence": [
@@ -4051,9 +4051,24 @@
 "summary": "无窗口导航后端时，两次进入跃迁区都提示暂时无法切换窗口，窗口列表为空。KWin 下网格显示两个实际窗口，取消后焦点回到拖源，停留选择后目标窗口保持焦点。",
 "tested_at_utc": "2026-12-14T19:57:37Z",
 "timestamp_basis": "原机选中目标后松手、重新打开传送门并核对暂存区的结果文件落盘时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 私有 Xvfb 与 KWin，无托盘。常驻模式由独立窗口生命周期测试覆盖。",
+"commit": "f17c60422aefcf31df21b247e5d7cedf3e22b7ce",
+"evidence_digest": "95a3362d6f69f234415fdec8e25fbb6a6b1340c66a5b1fe8828335ed4c90579e",
+"id": "gxde-f031-reopen-close-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T04:24:24Z",
+"summary": "两场均验证取消回拖源、选中后目标持焦、空白区松手未投递。重开时转发进程先退出，原进程收到 Ctrl+W 后分别用时约 92 和 96 毫秒正常退出，原件和暂存不变。",
+"tested_at_utc": "2026-12-18T04:24:24Z",
+"timestamp_basis": "带图复验结果文件的写入时间和 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-14T19:57:37Z",
+"evidence_as_of_utc": "2026-12-18T04:24:24Z",
 "historical_boundary": "按原行签已有不支持时的降级与固定 X11、单输出 Labwc/foreign-toplevel v3 的窗口选择和恢复。不签 GXDE 服务实机、原生跨进程拖放、物理触屏、其他合成器或 F035 的数据投递。",
 "isolated": true,
 "lost_bindings": [],
@@ -4107,6 +4122,13 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/qml/WindowJumpGrid.qml",
 "path": "workspace/gxde-aios-desktop/qml/WindowJumpGrid.qml"
+},
+{
+"basis": "gxde-f031-reopen-close-1218",
+"blob": "bc6518e62709e873751802d44fd79f35654f56b5",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/f17c60422aefcf31df21b247e5d7cedf3e22b7ce/workspace/gxde-aios-desktop/qml/PortalWindow.qml",
+"path": "workspace/gxde-aios-desktop/qml/PortalWindow.qml"
 }
 ],
 "state": "accepted-in-scope"
@@ -23973,7 +23995,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T03:32:04Z",
+"as_of_utc": "2026-12-18T04:24:50Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24000,7 +24022,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T03:32:04Z",
+"evidence_as_of_utc": "2026-12-18T04:24:24Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26100,8 +26122,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T03:26:09Z",
-"product_head": "bf594e3ae8a42cb8b07f65843a4745227bf2741c",
+"product_committed_at_utc": "2026-12-18T04:24:50Z",
+"product_head": "f17c60422aefcf31df21b247e5d7cedf3e22b7ce",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,
