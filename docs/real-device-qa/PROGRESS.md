@@ -10,16 +10,16 @@
 
 ### Linux amd64 完整桌面 0.1.0
 
-**版本限制：** Linux `0.1.0` 的桌面 `.deb` 未带本地音视频转写、图片去背景和人声提取组件。下文 F127–F129 的带组件测试不代表这个下载包具备这三项能力。
+**当前版本 `0.1.0-r2`** 随包提供音视频转写、去除纯色背景和立体声人声提取。暂存区单选一个文件，展开「内容工厂 → 更多操作」并确认处理。旧版 `0.1.0` 不包含这三项处理器。
 
-Debian 13 / GXDE OS 25.5，Qt 6.8.2 起。下载[桌面包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-aios-desktop_0.1.0_amd64.deb)、[独立控制包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-computer-use_1.1.0_amd64.deb)、[GXTK7](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb) 和 [Bernese](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb)，以及[发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0)上各自的 `.sha256`，放入同一空目录。
+Debian 13 / GXDE OS 25.5，Qt 6.8.2 起。在空目录中下载[桌面包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/gxde-aios-desktop_0.1.0-r2_amd64.deb)、[独立控制包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/gxde-computer-use_1.1.0_amd64.deb)、[GXTK7](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb)、[Bernese](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb)，以及[发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)上对应的四个 `.deb.sha256` 文件。完整源码和许可文件的摘要见 [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/SHA256SUMS)。
 
 ```sh
 sha256sum -c ./*.deb.sha256
 sudo apt install --no-install-recommends ./*.deb
 ```
 
-从应用菜单启动聊天、传送门或待办。在「设置 → 引擎连接」启动本机引擎。使用[受测构建 `b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e)，普通用户从菜单启动随包 Node/DSH，完成本地合成回环收发。冷启动读回同一条回复，模型没有收到第二次请求。两轮使用菜单退出后，桌面和自启宿主均返回 0，监听端口释放。[实机图](GXDE-VISUAL-IMAGES.md#linux-桌面与六个扩展位) · [构建与卸载](../../workspace/gxde-aios-desktop/packaging/linux/README.md)。
+从应用菜单启动聊天、传送门或待办。在「设置 → 引擎连接」启动本机引擎。[r2 源码 `c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) 对应的桌面包在 Debian 13 上由普通用户完成本地回环收发。首次发送分别产生聊天和会话标题请求，冷开读回没有重发。两轮从菜单退出，桌面和自启宿主均已退出，监听端口释放。[构建与卸载](../../workspace/gxde-aios-desktop/packaging/linux/README.md)。
 
 安全中心由独立控制包提供，安装不等于授权。仅卸载桌面后，控制包的文件不变，仍可急停。星小火为[可选数据包](#星小火选装包)，不在上面四个安装包内。
 
