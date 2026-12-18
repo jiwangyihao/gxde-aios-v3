@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **201 张**截图（GXDE OS 133 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [r2 中文聊天思考展开](#普通聊天浅色无壁纸思考展开) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **204 张**截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -31,6 +31,7 @@
 | [深色首页，未启用背景](images/current-home-dark-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `12c474a9082ff358996f4610efd0516d22578dd9e04b011493e55bfb16a78023` |
 | [普通聊天：浅色、无壁纸、思考收起](images/current-chat-collapsed.png) | `34881735` | 900×620 | `7ff9af86790820f3554b1a3d0b8a0eb6705edeac2e097738e6bd62b6b1350bcc` |
 | [r2 中文普通聊天：浅色、无壁纸、思考展开（合成历史）](images/current-chat-reasoning-plain-light-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 956×756 | `f8b0631928bea8d6fe5364dcb88aee57238ed464f9404f1b1be8ca804464177d` |
+| [r2 中文普通聊天：深色、无壁纸、思考展开（合成历史）](images/current-chat-reasoning-plain-dark-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 956×756 | `d8575cbe40b9375e4ccd815c73aa463a63bfb4e9a7937efa68927a9193638c8d` |
 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
 | [r2 Code：两个子任务均收起](images/current-chat-code-both-collapsed-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `0e9b731cc2f3e12c449568069edd85179cb1296ada7587d5c4e3b3a8fb84fe00` |
 | [r2 Code：仅首卡展开，内部状态未知](images/current-chat-code-only-first-open-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `d1c4be52893ffc31a219fb4b1c844af2f995b730c0ae3948d0e801dd4580a763` |
@@ -49,7 +50,9 @@ Code 双开仍为 `81409ecf` 的历史帧；r2 新增双收与仅首卡展开原
 
 r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项动作及窗口边界完整；首项蓝色是键盘候选高亮，未触发动作。[旧 `81409ecf` 原图](https://github.com/jiwangyihao/gxde-aios-v3/blob/c4e0d1c5f508254a8d9729a863fb26f3b99971b2/docs/real-device-qa/images/current-menu-sidebar-more-right-81409.png)的主窗右下位置已不作为当前展示。不沿用 `54534a36` 或音频弹窗的接缝结论；本帧为 RGB，不作为原始 alpha、品红衬底或深色材质的证明。原版没有同名侧栏菜单，只参考其浅色标题菜单样式，不宣称同态像素一致。
 
-普通聊天思考展开、更多菜单、Code 双收/仅首卡展开、引擎连接、桌面集成、浅色模型账号列表和搜索授权（合成预置）均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)，源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。八张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、Code 和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，普通聊天和四张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
+浅深色普通聊天思考展开、更多菜单、Code 双收/仅首卡展开，以及设置中的引擎连接、桌面集成、社区扩展、浅色模型账号列表和浅深色搜索授权（合成预置），均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)。源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。
+
+这 11 张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、Code 和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，两张普通聊天和六张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
 
 ### 普通聊天：浅色无壁纸，思考展开
 
@@ -57,7 +60,15 @@ r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项�
 
 [![r2 中文聊天：浅色无壁纸，思考内容展开，工具卡收起，下方为两行合成清单](images/current-chat-reasoning-plain-light-r2.png)](images/current-chat-reasoning-plain-light-r2.png)
 
-同一原窗的屏幕取样和原生 RGBA 取样只计一张，仅展示实机回传的 RGB 原图，未使用服务器隔离图。上表的收起态来自另一版本 `34881735`；该帧与原版滚动位置不同，表格宽度分别为 527 和约 588 像素。摄影壁纸下的思考展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的「更多」展开态仍待实拍。
+上表的收起态来自另一版本 `34881735`；该帧与原版滚动位置不同，表格宽度分别为 527 和约 588 像素。
+
+### 普通聊天：深色无壁纸，思考展开
+
+同版深色原窗中，「整理本机样例」的提问和思考正文完整可见。「读取样例清单」工具卡收起，未打开分支菜单。「今日清单」显示晨光、午后两行。此次只展开合成历史的思考内容，未发起新推理或执行工具。
+
+[![r2 中文聊天：深色无壁纸，思考内容展开，工具卡收起，无菜单](images/current-chat-reasoning-plain-dark-r2.png)](images/current-chat-reasoning-plain-dark-r2.png)
+
+浅、深两场分别取景，不证明同窗切换主题。每场的屏幕取样和原生 RGBA 取样只计一张，均展示实机回传的 RGB 原图，未使用服务器隔离图。摄影壁纸下的思考展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的「更多」展开态仍待实拍。
 
 ## 聊天配色与背景
 
@@ -304,6 +315,18 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 
 本图取自实机独立回传的原件，未使用字节相同的服务器隔离图。此场未启动 Host，未操作设置开关，只记录「桌面集成」的可见状态。下方「远程设备」的未登录提示不算该节实拍，也不据此判定任何功能通过。
 
+## 设置：社区扩展（简体中文）
+
+Linux `0.1.0-r2` 在 GXDE OS 实机私有 X11 中的浅色原窗。八节侧栏选中「社区扩展」，页面提示「未找到扩展。连接服务器后再刷新。」网页地址栏只有占位提示，「允许在浏览器中打开网页扩展」和「显示所选形象」均关闭，底部显示「不使用形象包」。
+
+[![简体中文社区扩展：未连接服务器，网页扩展与形象显示均关闭](images/current-settings-community-zh-r2.png)](images/current-settings-community-zh-r2.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [社区扩展：简体中文，未连接服务器，网页扩展与形象显示均关闭](images/current-settings-community-zh-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×480 | `13d56362cbde0f51541b2215f832fde3c32cfa3d95daeedc03f0b24a83af927f` |
+
+形象包路径指向本场专用的临时空目录。本场只用键盘导航，未启动 Host，未填写表单或操作开关；不证明刷新、启用、授权或浏览器访问，也不覆盖扩展列表、`fr_CA` 回退或窄窗。
+
 ## 设置：模型账号列表与待补状态
 
 「连接代理」之后新增了第八节「MCP stdio」。原来的六张设置图都拍到了完整的七节侧栏，已从当前展示撤下。[七节版实拍、受测版本和图片摘要](https://github.com/jiwangyihao/gxde-aios-v3/blob/53b6d663831bdd7bf8886e256e9b4e7a880a8b48/docs/real-device-qa/GXDE-VISUAL-IMAGES.md#设置七节)仅供回看旧版。
@@ -324,17 +347,20 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 
 ## 设置：搜索授权（合成预置）
 
-Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中取景，使用新建的合成配置。八节侧栏选中「模型请求」，「搜索授权」已展开，显示「搜索服务：桌面宿主 · DeepSeek 消息搜索」和「搜索密钥已保存」。
+Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中分别取景，使用新建的合成配置。浅色和深色原窗均在八节侧栏选中「模型请求」，展开「搜索授权」，显示「搜索服务：桌面宿主 · DeepSeek 消息搜索」和「搜索密钥已保存」。
 
-[![模型请求 · 搜索授权：独立授权已配置（浅色，合成预置）](images/current-settings-model-search-saved-light-r2.png)](images/current-settings-model-search-saved-light-r2.png)
+| 浅色 · 独立授权已配置（合成预置） | 深色 · 独立授权已配置（合成预置） |
+| --- | --- |
+| [![模型请求 · 搜索授权：独立授权已配置（浅色，合成预置）](images/current-settings-model-search-saved-light-r2.png)](images/current-settings-model-search-saved-light-r2.png) | [![模型请求 · 搜索授权：独立授权已配置（深色，合成预置）](images/current-settings-model-search-saved-dark-r2.png)](images/current-settings-model-search-saved-dark-r2.png) |
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
 | [模型请求 · 搜索授权：独立授权已配置（浅色，合成预置）](images/current-settings-model-search-saved-light-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `32e8d0da2433534a1a5f8d734172f1b84a78dcf9754ed4f2a9135e0245671c73` |
+| [模型请求 · 搜索授权：独立授权已配置（深色，合成预置）](images/current-settings-model-search-saved-dark-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `fb162a4b1ee7739d37cfcda378fc8f78fdd06d148a5f82cc1ef6a78e5e341c10` |
 
-原窗四边完整，中文提示无遮挡。账号和模型均为合成资料，地址仅指向本机回环，密钥输入框只显示占位提示。**「已保存」来自预置，不是本次实际保存或授权的结果。** 取景时未操作密钥输入框，未写入账号、设置或凭据，也未发出模型请求。
+两张原窗四边完整，中文提示无遮挡。账号和模型均为合成资料，地址仅指向本机回环，密钥输入框只显示占位提示。**两场的「已保存」均来自合成预置，不是实际保存或授权的结果。** 取景时未操作密钥输入框，未写入账号、设置或凭据，也未发出模型请求。
 
-搜索授权的沿用、未配置、移除确认、深色同态和执行保存后的反馈仍缺实机图。[账号与搜索服务的操作记录](PROGRESS.md#切换账号套餐和搜索服务)另列；隔离桌面图、诊断图、退回图及结果未知的批次不作实机图。
+搜索授权的沿用、未配置、移除确认和执行保存后的反馈仍缺实机图。[账号与搜索服务的操作记录](PROGRESS.md#切换账号套餐和搜索服务)另列；隔离桌面图、诊断图、退回图及结果未知的批次不作实机图。
 
 ## 登录后保活与托盘退出
 
@@ -755,11 +781,11 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 
 ## 逐图替换清单
 
-首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。浅色无壁纸的[思考展开态](#普通聊天浅色无壁纸思考展开)改用 r2 原窗，未复用旧路径 `current-chat-expanded.png`。`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；新增的浅色账号列表和搜索授权合成预置都不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。无壁纸的思考展开态另列 r2 原窗（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)），未复用旧路径 `current-chat-expanded.png`。`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；浅色账号列表和浅深色搜索授权合成预置都不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
-本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 200 张。
+本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库。
 
 | 原文件 | 展示变更 | 新图或处置 |
 | --- | --- | --- |
@@ -870,7 +896,7 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | `f140-disabled-default-temperature.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f143-readonly-rollback.png` | 旧数据目录页已撤 | 新状态待原机补拍 |
-| `integrated-chat-table.png` | 旧图已撤；同页面新版展示 | 浅色无壁纸：[思考收起](images/current-chat-collapsed.png)、[r2 思考展开](images/current-chat-reasoning-plain-light-r2.png) |
+| `integrated-chat-table.png` | 旧图已撤；同页面新版展示 | 无壁纸：[浅色思考收起](images/current-chat-collapsed.png)、r2 思考展开（[浅色](images/current-chat-reasoning-plain-light-r2.png) / [深色](images/current-chat-reasoning-plain-dark-r2.png)） |
 | `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
 | `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
 | `lnx-001-after.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
@@ -880,7 +906,7 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | `lnx-003-fr-ca-community-page.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
 | `lnx-003-fr-ca-remote-bottom.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
 | `lnx-003-fr-ca-remote-header.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
-| `lnx-003-zh-cn-community-page.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `lnx-003-zh-cn-community-page.png` | 旧图已撤；同页面新版展示 | [r2 简体中文社区扩展：未连接，网页扩展与形象显示均关闭](images/current-settings-community-zh-r2.png)，不替代旧版已连接的扩展列表 |
 | `lnx-003-zh-cn-remote-bottom.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
 | `lnx-003-zh-cn-remote-header.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
 | `lnx-004-after-accepted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
@@ -962,7 +988,7 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | `windows-x64-todo.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
 | `xiaoai-acp-question.png` | 同页面新版展示 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) |
 | `xiaoai-background-menu.png` | 同页面新版展示 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) |
-| `xiaoai-chat-tools.png` | 旧图已撤；同页面新版展示，不证明工具执行 | [r2 合成历史：思考展开、工具卡收起](images/current-chat-reasoning-plain-light-r2.png) |
+| `xiaoai-chat-tools.png` | 旧图已撤；同页面新版展示，不证明工具执行 | r2 合成历史：思考展开、工具卡收起（[浅色](images/current-chat-reasoning-plain-light-r2.png) / [深色](images/current-chat-reasoning-plain-dark-r2.png)） |
 | `xiaoai-code-subtasks.png` | 同态换图 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) |
 | `xiaoai-home.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
 
