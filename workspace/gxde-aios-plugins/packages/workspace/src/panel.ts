@@ -166,7 +166,7 @@ export function mountWorkspacePanel(ctx: Context) {
         }
       }
       watch(stop, followPin(sessionId, stop.signal, pinned => {
-        label = pinned === undefined ? undefined : pinned ? 'Code workspace · 已置顶' : 'Code workspace';
+        label = pinned === undefined ? undefined : pinned ? 'Workspace · 已置顶' : 'Code workspace';
         publish();
       }), emit);
       watch(stop, readTurns(), emit);
