@@ -30,7 +30,8 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from macho import bundle_images, inspect
+from macho import MACOS_TARGET, bundle_images, inspect, version_string
+from require_builtin import BINARY, stage_require_builtin
 from verify import APP, HOST_ROOT, inspect_runtime, verify
 from qt_layout import REQUIRED_MODULES
 from gxtk7_layout import bundle_path, inspect_install, stage_toolkit_import, stage_toolkit_native
@@ -190,7 +191,7 @@ def set_bundle_identity(contents):
         raise ValueError('missing CFBundleVersion in the desktop bundle')
     info.update(CFBundleIdentifier='org.gxde.' + APP, CFBundleName='GXDE AIOS',
                 CFBundleDisplayName='GXDE AIOS', CFBundleShortVersionString=version,
-                CFBundleIconFile=ICON_FILE)
+                CFBundleIconFile=ICON_FILE, LSMinimumSystemVersion=version_string(MACOS_TARGET))
     path.write_bytes(plistlib.dumps(info))
 
 
@@ -216,7 +217,7 @@ def configure_args(cmake, work, qt, icu, qr, runtime, toolkit):
             '-DGXDE_CONTRACTS_DIR=' + str(SOURCE.parent / 'contracts'),
             '-DGXDE_DSH_RUNTIME_DIR=' + str(runtime),
             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_OSX_ARCHITECTURES=arm64',
-            '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0',
+            '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + version_string(MACOS_TARGET),
             '-DGXDE_GXTK7_QML_ROOT=' + str(toolkit['root'] / 'qml'),
             '-DGxdeBerneseQt6_DIR=' + str(toolkit['root'] / 'lib/cmake/GxdeBerneseQt6'),
             '-DCMAKE_PREFIX_PATH=' + ';'.join(map(str, (toolkit['root'], qt, icu, qr))), '-DICU_ROOT=' + str(icu),
@@ -370,6 +371,7 @@ def arguments(argv=None):
     for flag in ('prefix', 'qt', 'gxtk7-prefix', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
     parser.add_argument('--notices', type=Path, help='additional redistribution notices (UTF-8 files)')
+    parser.add_argument('--addon-inputs', type=Path, help='pinned macOS require-builtin sources (see require_builtin.py)')
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
     parser.add_argument('--executable-sha256', help='required expected digest of the existing main executable')
@@ -473,6 +475,8 @@ def deploy(args):
             staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
+            if args.addon_inputs:
+                result['requireBuiltin'] = stage_require_builtin(contents, args.addon_inputs, run)
             # macdeployqt only includes the SVG image handler when it sees a link to QtSvg.
             # GXDE loads its SVG resources dynamically: seed the real SDK handler as an additional binary.
             svg_out = contents/'PlugIns/imageformats'/svg.name
@@ -517,6 +521,8 @@ def deploy(args):
             result['audit'] = verify(relocated)
             run(['/usr/bin/codesign', '--verify', '--deep', '--strict', relocated])
             result['signatureVerifiedAfterRelocation'] = True
+            if args.addon_inputs:
+                result['requireBuiltin']['signedSha256'] = sha(relocated / 'Contents' / HOST_ROOT / BINARY)
             result['executableSha256'] = sha(relocated/'Contents/MacOS'/APP)
             relocated.rename(prefix/app.name); result.update(status='passed', bundle=app.name)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:

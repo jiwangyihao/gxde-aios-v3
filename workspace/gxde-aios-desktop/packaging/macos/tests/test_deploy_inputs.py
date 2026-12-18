@@ -65,6 +65,25 @@ class InputAdmission(TemporaryInputs):
         self.assertEqual(info['CFBundleShortVersionString'], '1.2.3')
         self.assertEqual(info['CFBundleExecutable'], deployment.APP)
         self.assertEqual(info['CFBundleIconFile'], deployment.ICON_FILE)
+        self.assertEqual(info['LSMinimumSystemVersion'], '14.0')
+
+    def test_legacy_minimum_is_not_the_sdk_and_conflicting_targets_are_invalid(self):
+        image = self.root / 'addon.node'
+        legacy = struct.pack('<4I', 0x24, 16, 0x000d0501, 0x001b0000)
+        modern = struct.pack('<6I', 0x32, 24, 1, 0x000e0000, 0x001b0000, 0)
+        def write_commands(*commands):
+            table = b''.join(commands)
+            image.write_bytes(struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 8, len(commands), len(table), 0, 0) + table)
+        write_commands(legacy)
+        self.assertEqual(deployment.version_string(deployment.inspect(image).minos), '13.5.1')
+        write_commands(modern)
+        self.assertEqual(deployment.version_string(deployment.inspect(image).minos), '14.0')
+        write_commands(legacy, modern)
+        with self.assertRaisesRegex(ValueError, 'one nonzero macOS'):
+            deployment.inspect(image)
+        write_commands(struct.pack('<6I', 0x32, 24, 1, 0x000e0000, 0x001b0000, 1))
+        with self.assertRaisesRegex(ValueError, 'tool table'):
+            deployment.inspect(image)
 
     def test_stage_icon_copies_valid_icns(self):
         contents = self.root / 'Contents'

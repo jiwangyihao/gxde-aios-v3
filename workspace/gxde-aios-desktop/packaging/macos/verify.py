@@ -13,7 +13,7 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from macho import audit_links, inspect
+from macho import MACOS_TARGET, audit_links, inspect, version_string
 from qt_layout import audit_qt, local
 from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
 
@@ -152,6 +152,11 @@ def verify(bundle):
         metadata = plistlib.load(stream)
     if not isinstance(metadata, dict) or metadata.get('CFBundlePackageType') != 'APPL' or metadata.get('CFBundleExecutable') != APP:
         raise ValueError('Info.plist must identify the GXDE APPL executable: ' + APP)
+    target = version_string(MACOS_TARGET)
+    overrides = metadata.get('LSMinimumSystemVersionByArchitecture', {})
+    if (metadata.get('LSMinimumSystemVersion') != target or not isinstance(overrides, dict)
+            or overrides.get('arm64', target) != target):
+        raise ValueError(f'Info.plist must declare LSMinimumSystemVersion {target} for arm64')
     icon_name = metadata.get('CFBundleIconFile')
     if (not isinstance(icon_name, str) or not icon_name.strip()
             or '/' in icon_name or '\\' in icon_name or icon_name in ('.', '..')):
