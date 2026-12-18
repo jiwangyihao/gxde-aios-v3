@@ -32,6 +32,8 @@ Native.GXMainWindow {
     required property var appHost
     required property var appWindowLifetime
     property TodoWindow todo: null
+    readonly property var settings: settingsLoader.item
+    readonly property bool settingsVisible: settings !== null && settings.visible
     property Window extensionPanelOwner: root
     onActiveChanged: if (active && !root.appExtensions.panelVisible) extensionPanelOwner = root
     readonly property bool canRestartSelectedCore: appChatHosts.currentTransport === appTransport && appOwnedEngine.canRestart
@@ -206,14 +208,22 @@ Native.GXMainWindow {
         if (fromChatConnection && hostViews.selectedPage && !hostViews.selectedPage.connected) hostViews.selectedPage.focusConnectionButton()
         else root.titlebar.optionButton.forceActiveFocus(Qt.BacktabFocusReason)
     }
-    function openSettings(section, opener) {
-        settings.openSection(section, opener || root.activeFocusItem)
+    function openSettings(section, opener, chatConnection = false) {
+        if (!settings) {
+            settingsLoader.setSource(Qt.resolvedUrl("WorkbenchSettings.qml"), {
+                shell: root,
+                selectedPage: Qt.binding(() => hostViews.selectedPage),
+                composerSettings: Qt.binding(() => hostViews.selectedPage?.composer.settingsControl ?? null),
+                portalGate: portal.autoPopup
+            })
+        }
+        settings.openSection(section, opener || root.activeFocusItem, chatConnection)
     }
     Shortcut {
         // Qt maps the portable Ctrl modifier to Command on macOS.
         sequence: "Ctrl+,"
         context: Qt.WindowShortcut
-        enabled: !settings.visible && !desktopMenu.visible
+        enabled: !root.settingsVisible && !desktopMenu.visible
         autoRepeat: false
         onActivated: root.openSettings("engine")
     }
@@ -361,18 +371,18 @@ Native.GXMainWindow {
         workArea: root.workArea
         pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
-        onSettingsRequested: opener => settings.openSection("engine", opener, true)
+        onSettingsRequested: opener => root.openSettings("engine", opener, true)
         onExternalLinkRequested: address => root.confirmUrl(address)
         onPortalRequested: root.activate("portal")
         onTodoRequested: root.activate("todo")
         KitPanel {
             host: hostPage.extensions; selectedSessionId: hostPage.engine.selectedSessionId
-            transientParent: hostPage.hostIndex === 0 ? root.extensionPanelOwner : (settings.visible ? settings : root)
+            transientParent: hostPage.hostIndex === 0 ? root.extensionPanelOwner : (root.settingsVisible ? settings : root)
         }
         Connections {
             target: hostPage.notices
             function onNavigationRequested(sessionId, eventId, epoch) {
-                if (settings.visible) settings.close()
+                if (root.settingsVisible) settings.close()
                 root.appChatHosts.select(hostPage.hostIndex)
                 if (hostPage.openNotifiedApproval(sessionId, eventId, epoch)) root.activate("chat")
             }
@@ -383,7 +393,7 @@ Native.GXMainWindow {
             function onCopyRequested(text) { root.appPlatform.copyText(text) }
             function onNoticeRequested(text) { root.notify(text) }
             function onPageRequested(page) {
-                if (page === "sessions") { settings.close(); root.appChatHosts.select(hostPage.hostIndex); root.activate("chat") }
+                if (page === "sessions") { if (root.settingsVisible) settings.close(); root.appChatHosts.select(hostPage.hostIndex); root.activate("chat") }
                 else root.openSettings(page === "plugins" ? "extensions" : "engine")
             }
             function onInsertRequested(sessionId, text) {
@@ -448,15 +458,13 @@ Native.GXMainWindow {
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
-    WorkbenchSettings {
-        id: settings
-        shell: root
-        selectedPage: hostViews.selectedPage
-        composerSettings: hostViews.selectedPage?.composer.settingsControl ?? null
-        portalGate: portal.autoPopup
-        onVisibleChanged: {
-            if (visible && !root.appExtensions.panelVisible) root.extensionPanelOwner = settings
-            else if (!visible && root.extensionPanelOwner === settings) root.extensionPanelOwner = root
+    // The settings page tree is not part of the first chat frame. Load it once on demand.
+    Loader { id: settingsLoader }
+    Connections {
+        target: settingsLoader.item
+        function onVisibleChanged() {
+            if (root.settingsVisible && !root.appExtensions.panelVisible) root.extensionPanelOwner = settings
+            else if (!root.settingsVisible && root.extensionPanelOwner === settings) root.extensionPanelOwner = root
         }
     }
     WorkbenchDialog {
@@ -478,7 +486,7 @@ Native.GXMainWindow {
         }
     }
     LegacyHistoryDialog {
-        id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: settings.visible ? settings : root
+        id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: root.settingsVisible ? settings : root
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
