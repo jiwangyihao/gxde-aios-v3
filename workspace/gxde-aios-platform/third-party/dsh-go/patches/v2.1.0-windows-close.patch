@@ -1,0 +1,26 @@
+Subject: [PATCH] Windows: tear down the Flutter window before leaving wWinMain
+Upstream: https://github.com/ccch1mneyyy/dsh-Go/tree/v2.1.0
+Base: 605d8742fd3441e8242e39ae1f65b8e4abe0f572 (v2.1.0)
+SPDX-License-Identifier: AGPL-3.0-only
+
+window_manager 0.5.2 posts WM_QUIT without destroying the HWND. Implicit
+member destruction can then dispatch child-window messages back through
+FlutterWindow while its view controller is being deleted (0xC000041D).
+Run the existing OnDestroy path while the window and COM are still live:
+it clears the controller pointer before deleting the controller.
+
+Apply from the upstream root with git apply <path-to-this-patch>.
+
+diff --git a/app/windows/runner/main.cpp b/app/windows/runner/main.cpp
+--- a/app/windows/runner/main.cpp
++++ b/app/windows/runner/main.cpp
+@@ -102,6 +102,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+     ::DispatchMessage(&msg);
+   }
+ 
++  // window_manager can post WM_QUIT without WM_DESTROY. Detach the controller
++  // before destroying its child HWND can re-enter the window procedure.
++  window.Destroy();
+   ::CoUninitialize();
+   ::CloseHandle(instance_mutex);
+   return EXIT_SUCCESS;
