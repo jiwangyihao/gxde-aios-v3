@@ -18,6 +18,9 @@
 namespace gxde::platform {
 namespace {
 constexpr auto preferenceKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+// Windows 11 22H2 DWM ABI, also usable with the Qt MinGW 13 kit's older headers.
+constexpr DWORD backdropAttribute = 38; // DWMWA_SYSTEMBACKDROP_TYPE
+constexpr int backdropNone = 1, backdropMain = 2, backdropTransient = 3;
 
 bool preference(const wchar_t *name, bool fallback)
 {
@@ -238,17 +241,16 @@ public:
             return {Code::Failed, QStringLiteral("Qt has not created a native HWND")};
         // These are documented Windows 11 22H2 SDK values. Older Windows returns
         // E_INVALIDARG: no undocumented accent policy or fake blur fallback.
-        const DWM_SYSTEMBACKDROP_TYPE material = backdrop == Backdrop::Mica
-            ? DWMSBT_MAINWINDOW : DWMSBT_TRANSIENTWINDOW;
-        HRESULT error = DwmSetWindowAttribute(state->native, DWMWA_SYSTEMBACKDROP_TYPE, &material, sizeof(material));
+        const int material = backdrop == Backdrop::Mica ? backdropMain : backdropTransient;
+        HRESULT error = DwmSetWindowAttribute(state->native, backdropAttribute, &material, sizeof(material));
         if (FAILED(error))
             return dwmError(error, QStringLiteral("This Windows version does not accept the requested system backdrop"));
         const MARGINS glass{-1, -1, -1, -1};
         error = DwmExtendFrameIntoClientArea(state->native, &glass);
         if (FAILED(error)) {
-            const DWM_SYSTEMBACKDROP_TYPE previous = state->materialApplied
-                ? state->backdrop == Backdrop::Mica ? DWMSBT_MAINWINDOW : DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
-            DwmSetWindowAttribute(state->native, DWMWA_SYSTEMBACKDROP_TYPE, &previous, sizeof(previous));
+            const int previous = state->materialApplied
+                ? state->backdrop == Backdrop::Mica ? backdropMain : backdropTransient : backdropNone;
+            DwmSetWindowAttribute(state->native, backdropAttribute, &previous, sizeof(previous));
             return dwmError(error, QStringLiteral("DWM could not extend the material into the client area"));
         }
         state->backdrop = backdrop;
@@ -356,8 +358,7 @@ private:
     }
     static Status clearMaterial(WindowState &state)
     {
-        const DWM_SYSTEMBACKDROP_TYPE none = DWMSBT_NONE;
-        HRESULT error = DwmSetWindowAttribute(state.native, DWMWA_SYSTEMBACKDROP_TYPE, &none, sizeof(none));
+        HRESULT error = DwmSetWindowAttribute(state.native, backdropAttribute, &backdropNone, sizeof(backdropNone));
         if (FAILED(error))
             return dwmError(error, QStringLiteral("Cannot remove the system backdrop"));
         const MARGINS normal{};

@@ -60,6 +60,9 @@ include(cmake/DesktopAbout.cmake)
 qt_add_executable(gxde-aios-desktop WIN32 MACOSX_BUNDLE app/main.cpp)
 # The deployment consumer checks this definition after Discover.cmake validates the SDK.
 target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_DESKTOP_GXTK7)
+if(WIN32 AND GXDE_DSH_MANAGED_RUNTIME)
+    target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_WINDOWS_MANAGED_HOST)
+endif()
 get_target_property(qt_library_type Qt6::Core TYPE)
 if(qt_library_type STREQUAL "SHARED_LIBRARY")
     # System QML plugins load dynamically; the application modules are imported in UiImports.h.

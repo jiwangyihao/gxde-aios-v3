@@ -94,8 +94,10 @@ int main(int argc, char **argv) {
     const auto launch = qEnvironmentVariable("GXDE_DSH_LAUNCH_URL");
     qunsetenv("GXDE_DSH_LAUNCH_URL");
     if (!launch.isEmpty()) window.transport.login(QUrl(launch, QUrl::StrictMode));
-    // Only an explicit local opt-in restarts our own installed Host. A supplied
-    // external connection never grants lifecycle authority or starts a second Host.
+#ifdef GXDE_WINDOWS_MANAGED_HOST
+    // The portable desktop owns one loopback Host across all three interactive entries.
+    else if (intent != "daemon") window.ownedEngine.start();
+#endif
     else if (window.keepalive.enabled() && window.keepalive.available()) window.ownedEngine.start();
     window.activate(intent);
     return app.exec();

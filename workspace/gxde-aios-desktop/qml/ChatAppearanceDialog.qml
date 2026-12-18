@@ -65,7 +65,7 @@ WorkbenchDialog {
         materialWanted = savedMaterial === true || savedMaterial === "true"
         const savedMotion = preferences.value("reduceMotion", false)
         reduceMotion = savedMotion === true || savedMotion === "true"
-        platform.configureChatBackdrop(chatWindow, materialWanted)
+        if (Qt.platform.os !== "windows") platform.configureChatBackdrop(chatWindow, materialWanted)
     }
     function choose(mode) {
         if (scheme === mode) return
@@ -78,7 +78,7 @@ WorkbenchDialog {
         preferences.setValue("useBackdrop", wanted)
         preferences.sync()
         materialWanted = wanted
-        platform.configureChatBackdrop(chatWindow, wanted)
+        if (Qt.platform.os !== "windows") platform.configureChatBackdrop(chatWindow, wanted)
     }
 
     ScrollView {
@@ -176,7 +176,10 @@ WorkbenchDialog {
                     border.color: GX.GxdePalette.highlight
                     radius: Metrics.radiusS
                 }
-                text: dialog.platform.chatBackdropStatus; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                text: Qt.platform.os !== "windows" ? dialog.platform.chatBackdropStatus
+                      : !dialog.materialWanted ? qsTr("已关闭系统背景材质。")
+                      : dialog.chatWindow.blurActive ? qsTr("已请求系统模糊。") : qsTr("当前使用不透明背景。")
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
             }
         }
     }
