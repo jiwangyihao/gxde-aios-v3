@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **199 张**截图（GXDE OS 131 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **200 张**截图（GXDE OS 132 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -50,7 +50,7 @@ Code 双开仍为 `81409ecf` 的历史帧；r2 新增双收与仅首卡展开原
 
 r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项动作及窗口边界完整；首项蓝色是键盘候选高亮，未触发动作。[旧 `81409ecf` 原图](https://github.com/jiwangyihao/gxde-aios-v3/blob/c4e0d1c5f508254a8d9729a863fb26f3b99971b2/docs/real-device-qa/images/current-menu-sidebar-more-right-81409.png)的主窗右下位置已不作为当前展示。不沿用 `54534a36` 或音频弹窗的接缝结论；本帧为 RGB，不作为原始 alpha、品红衬底或深色材质的证明。原版没有同名侧栏菜单，只参考其浅色标题菜单样式，不宣称同态像素一致。
 
-更多菜单、Code 双收/仅首卡展开、引擎连接、桌面集成和模型账号浅色列表均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)，源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。六张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、Code 和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，三张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
+更多菜单、Code 双收/仅首卡展开、引擎连接、桌面集成、浅色模型账号列表和搜索授权（合成预置）均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)，源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。七张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、Code 和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，四张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
 
 ## 聊天配色与背景
 
@@ -313,7 +313,21 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 
 既有同名替换后的取消、保存和 Tab／Shift+Tab 焦点结果是另批功能记录，不由这张列表图代签。仍需补拍深色列表、浅深色完整编辑动作、保存反馈及刷新后的列表；密钥栏不得采集，并分别核原窗、品红衬底和 4× 接缝。
 
-百炼套餐及地区切换、模型发现成功与失败后重试、账号初读失败时的重读焦点，以及搜索授权的沿用、未配置、已保存和移除确认四态仍缺图。[隔离桌面结果](PROGRESS.md#切换账号套餐和搜索服务)不作实机图片；诊断图、退回图及结果未知的批次不进入本页。
+百炼套餐及地区切换、模型发现成功与失败后重试、账号初读失败时的重读焦点仍缺图。
+
+## 设置：搜索授权（合成预置）
+
+Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中取景，使用新建的合成配置。八节侧栏选中「模型请求」，「搜索授权」已展开，显示「搜索服务：桌面宿主 · DeepSeek 消息搜索」和「搜索密钥已保存」。
+
+[![模型请求 · 搜索授权：独立授权已配置（浅色，合成预置）](images/current-settings-model-search-saved-light-r2.png)](images/current-settings-model-search-saved-light-r2.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [模型请求 · 搜索授权：独立授权已配置（浅色，合成预置）](images/current-settings-model-search-saved-light-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×640 | `32e8d0da2433534a1a5f8d734172f1b84a78dcf9754ed4f2a9135e0245671c73` |
+
+原窗四边完整，中文提示无遮挡。账号和模型均为合成资料，地址仅指向本机回环，密钥输入框只显示占位提示。**「已保存」来自预置，不是本次实际保存或授权的结果。** 取景时未操作密钥输入框，未写入账号、设置或凭据，也未发出模型请求。
+
+搜索授权的沿用、未配置、移除确认、深色同态和执行保存后的反馈仍缺实机图。[账号与搜索服务的操作记录](PROGRESS.md#切换账号套餐和搜索服务)另列；隔离桌面图、诊断图、退回图及结果未知的批次不作实机图。
 
 ## 登录后保活与托盘退出
 
@@ -565,7 +579,7 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 [![非输入桌面上的只读暂存区](images/r126-n07win-inactive-guard.png)](images/r126-n07win-inactive-guard.png)
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
-| --- | --- | --- |
+| --- | --- | --- | --- |
 | [未开放选窗](images/r126-n07win-inactive-guard.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 735×322 | `e3e0e8efa8fa005a8c883c163c2ace1c21d4da9e4ab33a2f56a2706f33587145` |
 
 ## Windows x64 传送门
@@ -734,11 +748,11 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 
 ## 逐图替换清单
 
-首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；新增的浅色账号列表不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；新增的浅色账号列表和搜索授权合成预置都不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
-本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 199 张。
+本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 200 张。
 
 | 原文件 | 展示变更 | 新图或处置 |
 | --- | --- | --- |
