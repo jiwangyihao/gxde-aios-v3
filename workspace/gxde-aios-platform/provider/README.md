@@ -116,6 +116,33 @@ an application-name list; the bridge refuses to translate one into grants.
 Only when the official adapter is absent can the bridge suggest the pinned
 community alternatives `dsh-computer-use-windows` or `dsh-codex-computer-use`.
 Pass explicit application names instead of `--patch` to prepare their disabled
-rows. Discovery does not load an SDK, bootstrap software or change permissions.
-None of these routes supplies GXDE's local stop and window lease. Do not use them
-for managed GXDE control or remote operation.
+rows. Discovery does not import an SDK, bootstrap software or change permissions.
+
+Windows uses the `gxde-dsh-windows-consent@1.0.0` bundle in the sibling
+`windows-consent` directory. The disabled Windows overlay selects that guard,
+not the unguarded official adapter. Install it with the pinned official peers
+in the same private local runtime. Never enable the official adapter alongside
+it: the guard loads that adapter itself and shares its exclusive registry.
+macOS and the community alternatives do not supply GXDE's local stop/window
+lease; do not use those routes for managed GXDE control or remote operation.
+
+### N06 Windows acceptance
+
+Windows does not require an OS grant/revoke transition. `check_permissions`
+is diagnostic only. A local native owner must approve one exact HWND/PID for
+1–300000 ms; observation cannot input. No answer, expiry, revocation, destroyed
+or recreated target, dead safety channel and another Agent all deny. A new
+lifecycle session cannot restore a lease. Only bounded background window
+inspection/click/text are supported; desktop scope and foreground fallback
+are rejected, not silently widened. The native local UI owns grant and revoke;
+tool arguments and configuration cannot approve or reset it.
+
+`Ctrl+Alt+Shift+Escape` or the native emergency button latches the provider
+stopped and aborts the official SDK's in-flight operation. Hotkey registration
+failure denies permission. Stop never replays input or automatically resumes;
+already delivered text is not rolled back. Verify target output and quiescence,
+not just a successful tool receipt. `end_session` and process termination are
+not emergency-stop evidence. Real owner consent and a physical key press are
+manual acceptance steps, never automated clicks or injected hotkeys. Use only
+owned synthetic windows and private profiles. See `windows-consent/test` for
+the regression and device entry points; no daily desktop capture is required.

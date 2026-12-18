@@ -12,7 +12,7 @@ const targets = [
     requirements: ['Absolute installed helperPath', 'Local window consent; every input requires separate confirmation'] },
   { platform: 'win32', arches: ['x64', 'arm64'], version, official: true,
     name: '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', route: 'cua-driver-native',
-    requirements: ['@trycua/cua-driver@0.28.0 and matching Windows native SDK', 'Interactive unlocked Windows session'] },
+    requirements: ['@trycua/cua-driver@0.28.0 and matching Windows native SDK', 'gxde-dsh-windows-consent@1.0.0 local permission and stop UI', 'Interactive unlocked Windows session'] },
   { platform: 'darwin', arches: ['arm64', 'x64'], version, official: true,
     name: '@deepseek-ai/dsh-experimental-cua-macos', route: 'dsh-cua',
     requirements: ['@deepseek-ai/dsh-cua-bundle@0.2.2-rc.1 for the full permission UI', 'Accessibility, Screen Recording and DSH application grants'] },
@@ -92,7 +92,8 @@ export function bridgeConfiguration(detection, allowedApps) {
     if (allowedApps !== undefined) throw Error('This official provider cannot enforce an allowedApps name list')
     return [{ insert: [
       { id: 'cua-provider-registry', name: registry },
-      { id: 'cua', name, disabled: true, config: platform === 'darwin' ? { agentPreset: 'ptc' } : {} },
+      { id: 'cua', name: platform === 'win32' ? 'gxde-dsh-windows-consent' : name,
+        disabled: true, config: platform === 'darwin' ? { agentPreset: 'ptc' } : {} },
     ] }]
   }
   if (!Array.isArray(allowedApps) || !allowedApps.length || !allowedApps.every(app =>
