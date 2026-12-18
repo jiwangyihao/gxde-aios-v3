@@ -2,9 +2,9 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 197 张截图（GXDE OS 129 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
+**当前图库收录 198 张截图（GXDE OS 130 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
-Linux `0.1.0-r2`（`c6029449`）的更多菜单、Code 双收/仅首卡展开和浅色账号列表现有 GXDE OS 私有 X11 原尺寸实拍。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权；账号列表只展示两条合成账号已读取。提问已选待提交、保存、重试、搜索授权、深色和批删等缺态不因此销项，功能通过数不变。
+Linux `0.1.0-r2`（`c6029449`）的更多菜单、Code 双收/仅首卡展开、中文引擎连接和浅色账号列表现有 GXDE OS 私有 X11 原尺寸实拍。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权。引擎连接原窗显示已登录 DSH、本机引擎已连接，不覆盖其余七节、`fr_CA` 回退或窄窗。账号列表只展示两条合成账号已读取。提问已选待提交、保存、重试、搜索授权、深色和批删等缺态不因此销项，功能通过数不变。
 
 ## 跨平台完整桌面（0.1.0）
 
