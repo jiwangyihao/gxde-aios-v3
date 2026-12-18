@@ -14,7 +14,7 @@ import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './n
 import { requireWindowsPE } from './windows-runtime.mjs';
 import { computerUseFiles, computerUseHelper as computerUseHelperFile, computerUseHelperVersion, computerUsePackage,
   computerUseTargets, consentFiles, macAdapter, macBundle, macUI, readComputerUsePackage, requireComputerUseHelper,
-  windowsAdapter, windowsConsent } from './computer-use-runtime.mjs';
+  windowsAdapter, windowsConsent, windowsToolPeers } from './computer-use-runtime.mjs';
 import { fileSha256 } from './host-preparation.mjs';
 import { copyInstalledDependencies, inspectInstalledInput } from './installed-host-input.mjs';
 import { prepareTerminal, terminalPackage } from './terminal-release.mjs';
@@ -304,7 +304,7 @@ async function prepareComputerUse(staging, input, versions) {
     for (const name of consentFiles) {
       await copyFile(runtimeFile({ root: source }, name, 'Windows consent layer'), join(directory, name), constants.COPYFILE_EXCL);
     }
-    versions['@deepseek-ai/dsh-tools'] = versions['@deepseek-ai/dsh-computer-use'];
+    Object.assign(versions, windowsToolPeers);
   } else {
     const other = process.arch === 'arm64' ? 'x64' : 'arm64';
     await rm(join(modules, macAdapter, 'native/bin/darwin-' + other), { recursive: true, force: true });

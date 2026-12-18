@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { installedRuntime, requireInstalledHost, requireInstalledNode, requireInstalledComputerUse } from './runtime-manifest.mjs';
-import { guardNativeComputerUse } from './computer-use-runtime.mjs';
+import { guardNativeComputerUse, requireWindowsConsent } from './computer-use-runtime.mjs';
 
 /** Start the stock web profile; user overlays precede the installation-owned helper binding. */
 export async function startHost({ browserUse = false, computerUse = false, restrictedExtensions = false, args = [], patchFiles = [] } = {}) {
@@ -62,14 +62,15 @@ export async function startHost({ browserUse = false, computerUse = false, restr
       patchFiles: [overlay, ...patchFiles, ...(computerUsePatches.length ? [binding] : [])],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
-    if (restrictedExtensions) {
-      try {
+    try {
+      if (computerUse && process.platform === 'win32') requireWindowsConsent(host.ctx);
+      if (restrictedExtensions) {
         const {attachRestrictedControl} = await import('./restricted-control.mjs');
         await attachRestrictedControl(host.ctx);
-      } catch (cause) {
-        await host.shutdown.shutdown(1);
-        throw cause;
       }
+    } catch (cause) {
+      await host.shutdown.shutdown(1);
+      throw cause;
     }
     return host;
   } finally {

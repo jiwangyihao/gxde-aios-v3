@@ -21,6 +21,10 @@ export const computerUsePeers = Object.freeze({
   '@deepseek-ai/cordis': '4.1.0',
   '@deepseek-ai/dsh-computer-use': dshVersion,
 });
+export const windowsToolPeers = Object.freeze({
+  '@deepseek-ai/dsh-tools': dshVersion,
+  '@deepseek-ai/dsh-system-prompt': dshVersion,
+});
 const driver = '@trycua/cua-driver', nativeDriver = '@trycua/cua-driver-win32-x64-msvc';
 const nativeBridge = '@ubjs/node-win32-x64-msvc';
 export const computerUseTargets = {
@@ -57,17 +61,30 @@ export function guardNativeComputerUse(root) {
 }
 
 export const name = 'gxde-native-computer-use';
+// An awaited Cordis child can still be pending when an injection is absent.
+export const inject = process.platform === 'win32' ? ['tools', 'computerUse', 'systemPrompt'] : [];
 export async function apply(ctx, config = {}) {
   const choice = ctx.root.get('launchEnvironment')?.gxdeComputerUse;
   if (!Object.isFrozen(choice) || choice?.version !== 1 || choice.enabled !== true
     || choice.provider !== computerUseTargets[process.platform]?.provider || Object.keys(config).length) {
     throw new Error('Native Computer Use requires the local Host selection without configuration overrides');
   }
-  if (process.platform === 'win32') await ctx.plugin(await import(windowsConsent), {});
-  else if (process.platform === 'darwin') await ctx.plugin(await import(macAdapter), { agentPreset: 'ptc' });
+  if (process.platform === 'win32') {
+    await ctx.plugin(await import(windowsConsent), {});
+    requireWindowsConsent(ctx);
+  } else if (process.platform === 'darwin') await ctx.plugin(await import(macAdapter), { agentPreset: 'ptc' });
   else throw new Error('Native Computer Use entry is only available on Windows and macOS');
 }
 
+export function requireWindowsConsent(ctx) {
+  const tools = ctx.get('tools');
+  if (ctx.get('computerUse')?.providerName !== computerUseTargets.win32.provider
+    || ctx.get('gxdeWindowsSafety')?.snapshot().state !== 'idle'
+    || !tools?.get('gxde_windows_request_permission')
+    || !['get_window_state', 'click', 'type_text'].every(method => tools.get('cua_driver_native__' + method))) {
+    throw new Error('Windows Computer Use requires active local consent and guarded native tools');
+  }
+}
 
 /** Resolve only the official binary selected by this SDK release, not a sibling installation. */
 export function nativeComputerUseFiles(platform, arch) {

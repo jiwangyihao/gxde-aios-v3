@@ -232,7 +232,10 @@ class PackageDesktopTests(unittest.TestCase):
     def test_rewritten_capability_manifest_cannot_bless_substitutions(self):
         host = self._build_host()
         original = package_desktop.read_json(host / 'gxde-host-runtime.json')
-        for member in ('node_modules/gxde-dsh-windows-consent/gate.mjs',
+        for member in ('node_modules/gxde-dsh-windows-consent/index.mjs',
+                       'node_modules/gxde-dsh-windows-consent/local.mjs',
+                       'node_modules/gxde-dsh-windows-consent/local-safety.ps1',
+                       'node_modules/gxde-dsh-windows-consent/gate.mjs',
                        'node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_sdk.dll'):
             with self.subTest(member=member):
                 path = host / member

@@ -132,10 +132,18 @@ function nativeComputerUsePatches(runtime, binding, selected) {
     throw new Error('Native Computer Use requires a single installation-owned registry and provider.');
   }
   const guarded = runtimeFile(runtime, 'scripts/computer-use-runtime.mjs', 'local computer-use entry');
-  if (process.platform === 'win32') return [{ insert: [
-    entry('computer-use', '@deepseek-ai/dsh-computer-use', {}, runtime),
-    { id: 'gxde-windows-local-consent', name: guarded },
-  ] }];
+  if (process.platform === 'win32') {
+    // DSH warns about optional plugin failures. Its required webserver must not
+    // listen or announce readiness before the local consent fiber is active.
+    const servers = selected.rows.filter(({ row }) => row.id === 'webserver');
+    if (servers.length !== 1 || servers[0].disabled) throw new Error('Windows Computer Use requires one enabled Host webserver');
+    const { inject } = servers[0].row;
+    return [{ insert: [
+      entry('computer-use', '@deepseek-ai/dsh-computer-use', {}, runtime),
+      { id: 'gxde-windows-local-consent', name: guarded },
+    ] }, { id: 'webserver', inject: Array.isArray(inject)
+      ? [...inject, 'gxdeWindowsSafety'] : { ...inject, gxdeWindowsSafety: null } }];
+  }
   // The stock bundle's only conditional is its Darwin check. Materialize it here, before JSON serialization.
   const rows = composeEntries([bundleLayer(macBundle, runtime, binding.patchPath)]);
   const required = ['@deepseek-ai/dsh-computer-use', macAdapter, macUI];

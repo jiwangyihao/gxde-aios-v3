@@ -51,7 +51,8 @@ export class LocalSafety {
       this.#retired.add(id)
       this.#pending.get(id)?.reject(signal?.reason ?? new Error('Windows local safety request timed out'))
     }
-    const timer = setTimeout(abort, method === 'request' ? 35000 : 3000)
+    // Cold PowerShell startup compiles the local form before it can answer.
+    const timer = setTimeout(abort, method === 'ready' ? 15000 : method === 'request' ? 35000 : 3000)
     signal?.addEventListener('abort', abort, { once: true })
     try {
       const value = await new Promise((resolve, reject) => {

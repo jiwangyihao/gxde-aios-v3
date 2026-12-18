@@ -130,6 +130,7 @@ $timer.Add_Tick({
     if($raw.Length -gt 8192) { Emergency 'invalid channel'; return }
     $msg = $raw | ConvertFrom-Json
     switch($msg.method) {
+      'ready' { Send @{id=$msg.id;ready=(!$script:stopped -and $form.Bound)} }
       'request' {
         if($script:stopped -or !$form.Bound -or $script:lease -or $script:request) { Send @{id=$msg.id;approved=$false;reason='stopped, hotkey unavailable or already busy'}; break }
         if($msg.level -notin @('observe','control') -or $msg.ttlMs -lt 1 -or $msg.ttlMs -gt 300000 -or $msg.pid -le 0 -or $msg.window_id -le 0 -or !$form.Watch([long]$msg.window_id,[uint32]$msg.pid)) { Send @{id=$msg.id;approved=$false;reason='invalid window or lease bounds'}; break }
@@ -140,7 +141,7 @@ $timer.Add_Tick({
       }
       'check' { Send @{id=$msg.id;valid=(!$script:stopped -and $script:lease -and $msg.identity -eq $script:lease.identity -and $form.Valid() -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $script:lease.expiresAt)} }
       'cancel' { Revoke 'revoked' }
-      default { Send @{id=$msg.id;error='Only request, check and cancel are accepted. Remote approval/reset is forbidden.'} }
+      default { Send @{id=$msg.id;error='Only ready, request, check and cancel are accepted. Remote approval/reset is forbidden.'} }
     }
   } catch { Emergency 'safety channel error'; $script:closing=$true; $form.Close() }
 })

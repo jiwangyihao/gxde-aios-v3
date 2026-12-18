@@ -7,7 +7,7 @@ import { requireWindowsPE, requireWindowsDependencies } from './windows-runtime.
 import { isDeepStrictEqual } from 'node:util';
 import { computerUseFiles, computerUseHelper, computerUseHelperVersion, computerUsePackage, computerUsePeers,
   computerUseTargets, consentFiles, macAdapter, macBundle, macUI, nativeComputerUseFiles, readComputerUsePackage,
-  requireSystemComputerUse, windowsAdapter, windowsConsent } from './computer-use-runtime.mjs';
+  requireSystemComputerUse, windowsAdapter, windowsConsent, windowsToolPeers } from './computer-use-runtime.mjs';
 
 export const runtimeManifestName = 'gxde-host-runtime.json';
 const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -215,8 +215,7 @@ function nativeProvider(runtime, target) {
 function requireComputerUsePeers(runtime, target) {
   const { manifest } = runtime;
   const canonical = new Map();
-  const peers = process.platform === 'win32'
-    ? { ...computerUsePeers, '@deepseek-ai/dsh-tools': computerUsePeers['@deepseek-ai/dsh-computer-use'] } : computerUsePeers;
+  const peers = process.platform === 'win32' ? { ...computerUsePeers, ...windowsToolPeers } : computerUsePeers;
   for (const [name, version] of Object.entries(peers)) {
     const path = runtimeFile(runtime, `node_modules/${name}/package.json`, `computer-use peer ${name}`);
     const peer = JSON.parse(readFileSync(path, 'utf8'));
