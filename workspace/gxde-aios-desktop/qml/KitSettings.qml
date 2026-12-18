@@ -137,6 +137,7 @@ Item {
         SettingsSwitch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         LiveComboBox {
             id: packChoice
+            objectName: "mascotPackChoice"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             sourceModel: root.packs
@@ -169,7 +170,13 @@ Item {
                 Accessible.selectable: enabled
                 Accessible.selected: index === packChoice.currentIndex
                 highlighted: packChoice.highlightedIndex === index
-                contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                contentItem: GX.Label {
+                    text: packOption.text
+                    // GXTK7 paints the highlight for the active row, not the saved choice.
+                    color: packOption.selected && GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
             }
             onChosen: row => { root.host.selectMascot(row.id); if (row.id === "") root.host.mascotEnabled = false }
             Accessible.name: qsTr("当前形象包") + (qualified ? " · " + displayText : "")
@@ -188,20 +195,41 @@ Item {
     }
     WorkbenchDialog {
         id: licenseDialog
+        objectName: "artworkLicenseDialog"
+        readonly property var artwork: root.host.mascotArtwork
+        // Two different works can share the same notice text.
+        onArtworkChanged: if (visible) Qt.callLater(rewind)
         transientParent: root.Window.window
+        modality: Qt.WindowModal
         title: qsTr("作品许可")
         frameWidth: Math.min(560, transientParent ? transientParent.width - 48 : 560)
         frameHeight: Math.min(480, transientParent ? transientParent.height - 48 : 480)
         standardButtons: DialogButtonBox.Close
-        onOpened: {
+        function rewind() {
             licenseText.deselect()
             licenseText.cursorPosition = 0
-            licenseText.forceActiveFocus(Qt.OtherFocusReason)
             licenseScroll.contentItem.contentY = licenseScroll.contentItem.originY
         }
+        onOpened: {
+            const close = standardButton(DialogButtonBox.Close)
+            if (close) {
+                close.objectName = "artworkLicenseClose"
+                close.text = qsTranslate("MascotLicenseDialog", "关闭")
+                close.Accessible.name = Qt.binding(() => close.text)
+            }
+            rewind()
+            licenseText.forceActiveFocus(Qt.OtherFocusReason)
+        }
         onClosed: {
-            if (transientParent) transientParent.requestActivate()
-            artworkLicenseButton.forceActiveFocus(Qt.OtherFocusReason)
+            const owner = transientParent
+            const target = artworkLicenseButton
+            Qt.callLater(() => {
+                if (!licenseDialog.visible && owner && owner.visible && target && target.visible && target.enabled
+                        && target.Window.window === owner) {
+                    owner.requestActivate()
+                    target.forceActiveFocus(Qt.OtherFocusReason)
+                }
+            })
         }
         ColumnLayout {
             anchors.fill: parent
@@ -235,7 +263,7 @@ Item {
                         Accessible.role: Accessible.Heading
                         Accessible.name: text
                         text: {
-                            const a = root.host.mascotArtwork
+                            const a = licenseDialog.artwork
                             if (!a || !a.name) return ""
                             const name = root.host.darkTheme
                                 ? qsTranslate("MascotLicenseDialog", "深色形象：%1").arg(a.name)
