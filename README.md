@@ -173,15 +173,15 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 
 ## Windows 上的 GXTK7 外观窗口
 
-**[下载 Windows x64 预览版 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-0.1.0-source.tar.gz)
+**[下载 Windows x64 预览版 0.1.1](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-x64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-x64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-0.1.1-source.tar.gz)
 
 完整解压后运行 `bin/gx7-window.exe`。这是独立外观窗口，不含聊天和传送门。
 
-**前台开启毛玻璃时，请打开“小圆角”切到 8 DIP。** 实机上，底图换色后窗内的柔和色带随之反转，关闭毛玻璃后窗内保持白色。12 DIP 前台仍不透明，且圆角卡片外可见矩形边框。窗口在后台时也会回退为不透明背景。[前后台实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-外观窗口) · [校验与运行](docs/real-device-qa/PROGRESS.md#windows-x64-外观窗口)
+**默认 12 DIP 和小圆角 8 DIP 都能使用前台毛玻璃。** 在所测 Windows 11 设备上，反转窗后的色带，窗内色彩随之交换，白色斜纹被模糊。关闭毛玻璃或将窗口切到后台时，背景恢复不透明。[前后台实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-外观窗口) · [校验与运行](docs/real-device-qa/PROGRESS.md#windows-x64-外观窗口)
 
-| 8 DIP，前台毛玻璃 | 同一窗口，反转底板色带 |
+| 12 DIP，前台毛玻璃 | 同一窗口，反转底板色带 |
 | --- | --- |
-| ![前台毛玻璃，左青右紫](docs/real-device-qa/images/windows-gx7-foreground-glass-before.png) | ![底板换色后，左紫右青](docs/real-device-qa/images/windows-gx7-foreground-glass-after.png) |
+| ![前台毛玻璃，左青右紫](docs/real-device-qa/images/windows-gx7-foreground-requested-12.png) | ![底板换色后，左紫右青](docs/real-device-qa/images/windows-gx7-foreground-glass-12-after.png) |
 
 ## macOS 上的 GXTK7 外观窗口
 
@@ -217,8 +217,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 | N03 · 无损多模态与本地/模型能力标识 | **通过（限定范围）**：隔离 Linux/X11 原图跨窗、重开、草稿与显式发送；接收字节、类型、次序和来源已核对。 | 既定本地图文范围已通过；公网模型、其他 OS、通用 OCR/文档解析不在此结论内。 |
 | N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 Linux 用量面板中，复制按钮滚出视口后按回车不会复制；Tab 回到按钮再按回车，只复制一次。 换会话后，旧置顶按钮失效；新按钮只置顶当前会话。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
-| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。[发现本地后端](workspace/gxde-aios-platform/provider/README.md#install-and-discover)不会启动程序。显式选择后先核实后端可用性，操作仍须本机确认。停止和冷启均拒绝旧租约；断开 DSH 仍可打开本机安全中心。 | 物理急停时延、原生 Wayland 授权及其他目标平台待验。 |
-| N07 · 独立平台层与三端一致性 | 部分实现：[GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)可单独安装。Linux 已验明暗切换和不透明回退。Mac 独立窗口已验原生毛玻璃、圆角和冲突恢复。Windows 独立窗口已验 8 DIP 前台毛玻璃和后台不透明回退。Windows 三窗可见，Portal 保存和待办勾选已冷读；正式 Chat 的回复与宿主历史一致。 macOS 同包自检退出 0，AppKit 已创建原生聊天窗并加载 GXTK7 和 Bernese。 三个入口均激活同一主进程，从主托盘退出后，三次转发及原进程退出码均为 0。 Mac 正式聊天窗绘出可读内容，两次标准 Cmd-Q 都正常退出。 | Windows 12 DIP 前台额外外框、Mac 前台点按及三端外观对照。 |
+| N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。[发现本地后端](workspace/gxde-aios-platform/provider/README.md#install-and-discover)不会启动程序。显式选择后先核实后端可用性，操作仍须本机确认。停止和冷启均拒绝旧租约；断开 DSH 仍可打开本机安全中心。[独立社区仓与安装说明](https://github.com/jiwangyihao/dsh-computer-use-gxde/blob/main/README.zh.md)。 | 物理急停时延、原生 Wayland 授权及其他目标平台待验。 |
+| N07 · 独立平台层与三端一致性 | 部分实现：[GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)可单独安装。Linux 已验明暗切换和不透明回退。Mac 独立窗口已验原生毛玻璃、圆角和冲突恢复。Windows 独立窗口已验 12 DIP 和 8 DIP 前台毛玻璃、圆角切换和后台不透明回退。Windows 三窗可见，Portal 保存和待办勾选已冷读；正式 Chat 的回复与宿主历史一致。 macOS 同包自检退出 0，AppKit 已创建原生聊天窗并加载 GXTK7 和 Bernese。 三个入口均激活同一主进程，从主托盘退出后，三次转发及原进程退出码均为 0。 Mac 正式聊天窗绘出可读内容，两次标准 Cmd-Q 都正常退出。 | Mac 前台点按及三端外观对照。 |
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 

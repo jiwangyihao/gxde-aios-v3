@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 90 张实机图（GXDE OS 68 张、Windows 14 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 94 张实机图（GXDE OS 68 张、Windows 18 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## GXTK7 外观窗口
 
@@ -17,7 +17,7 @@
 
 ### Windows x64 外观窗口
 
-将 [0.1.0 预览版 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip) 和[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-x64.zip.sha256)放在一起，在该目录打开 PowerShell。校验通过后，完整解压到新目录，不要单独移动 EXE：
+将 [0.1.1 预览版 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-x64.zip) 和[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-x64.zip.sha256)放在一起，在该目录打开 PowerShell。校验通过后，完整解压到新目录，不要单独移动 EXE：
 
 ```powershell
 $zip = 'gx7-window-windows-x64.zip'
@@ -27,13 +27,13 @@ Expand-Archive -LiteralPath $zip -DestinationPath .\gx7-demo
 & .\gx7-demo\bin\gx7-window.exe
 ```
 
-[实测版本 `7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) 在 Windows x64（系统版本 10.0.26340、Qt 6.10.2、175% 缩放）从解压目录加载 Qt、GXTK7 和 Bernese。窗口为 980 × 595 像素，可切换明暗和 12/8 DIP 圆角。此预览版只包含独立窗口。
+[实测版本 `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) 在 Windows x64（系统版本 10.0.26340、Qt 6.10.2、175% 缩放）从解压目录加载 Qt、GXTK7 和 Bernese。窗口为 980 × 595 像素，可切换明暗和 12/8 DIP 圆角。此预览版只包含独立窗口。
 
-**前台 8 DIP 毛玻璃实拍通过。** 打开“小圆角”和“毛玻璃”后，反转窗口下方的色带，窗内左、右两处随之从青、紫交换为紫、青，窗外的白色斜纹在窗内被模糊。关闭毛玻璃再换色，两处始终是白色。[六张前台实拍与后台对照](GXDE-VISUAL-IMAGES.md#windows-x64-外观窗口)中，前台六帧的系统前台句柄都指向同一受测窗口；8 DIP 开启时 DWM 背景类型为 3，关闭后为 0。窗口正常退出，底板已释放。
+**默认 12 DIP 无需切换“小圆角”即可使用毛玻璃。** 在 175% 缩放下，同一窗口从 12 DIP 切到 8 DIP 再切回，实测圆角半径依次为 21、14、21 像素。浅色和深色下均未见旧版蓝灰色外框或切换后残留的灰边。
 
-**12 DIP 和后台限制。** 前台 12 DIP 开启毛玻璃后仍显示“当前使用不透明背景”，圆角卡片外还可见一圈蓝灰色矩形边框。此前后台实拍切回 12 DIP 时没有这圈外框。后台两档圆角都保持不透明。
+**前台与后台。** 前台开启毛玻璃时，反转底板色带，窗内左、右两处从青、紫交换为紫、青，白色斜纹被模糊。关闭毛玻璃或将窗口切到后台，浅色背景不再随色带变化；深色模式切到后台同样恢复不透明。[明暗与前后台实拍](GXDE-VISUAL-IMAGES.md#windows-x64-外观窗口)。
 
-[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.0/gx7-window-windows-0.1.0-source.tar.gz)包含[窗口源码与补丁](https://github.com/jiwangyihao/gxde-aios-v3/tree/7c7511199ab9dded462d748cb5961f05685477eb/workspace/gxde-aios-platform/gxtk7-cross/gx7)、[打包脚本](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c7511199ab9dded462d748cb5961f05685477eb/workspace/gxde-aios-desktop/packaging/windows/package_gx7_window.py)、固定版本的上游构建源码和运行库声明。许可和署名见解压后的 `share/doc/`。
+[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-windows-x64-v0.1.1/gx7-window-windows-0.1.1-source.tar.gz)包含[窗口源码与补丁](https://github.com/jiwangyihao/gxde-aios-v3/tree/d585949dd4b022102ec4255700edf515088a90ff/workspace/gxde-aios-platform/gxtk7-cross/gx7)、[打包脚本](https://github.com/jiwangyihao/gxde-aios-v3/blob/d585949dd4b022102ec4255700edf515088a90ff/workspace/gxde-aios-desktop/packaging/windows/package_gx7_window.py)、固定版本的上游构建源码和运行库声明。许可和署名见解压后的 `share/doc/`。
 
 ### macOS arm64 外观窗口
 

@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T04:41:35Z",
+"as_of_utc": "2026-12-18T04:47:41Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T04:41:18Z",
+"evidence_as_of_utc": "2026-12-18T04:46:43Z",
 "features": [
 {
 "architecture": {
@@ -22913,8 +22913,8 @@
 "name": "独立平台层与三端一致性",
 "progress": {
 "acceptance": "Linux/GXDE、macOS、Windows 分别真实构建运行：样式、无抢焦拖动、窗口选择、显示变化和降级。",
-"as_of_utc": "2026-12-09T11:25:59Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。本工位仅 Linux；其他两端至少需目标工具链、桌面环境及显卡/输入实测。 最新证据：Qt 6.10.3、原应用 36d38115、重编 SDK 05763088。只看 on-screen 窗口的列表中未列入该窗，三点物理命中均未返回其进程；前台点按仍待证。",
+"as_of_utc": "2026-12-18T04:47:41Z",
+"boundary": "Windows x64 独立外观窗口 0.1.1 已验前后台材质、缩放与圆角切换。此前 macOS 试验只看 on-screen 窗口时未列出目标，三点物理命中均未返回其进程；Mac 前台点按及完整三端一致性仍待验。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -23573,9 +23573,24 @@
 "kind": "device-subcase",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c/docs/real-device-qa/PROGRESS.md",
 "summary": "原机记录仅签明确操作：F050 回车新增两项；F001/F055 冷启中文标题；F054 旧版本材质开关和隐藏后唤起；N05 列表布局与两页文案。首图入栈伴随006出屏；005仍开放。Windows/macOS 构建不计 GUI。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "仅 Windows x64 外观窗口 0.1.1，Qt 6.10.2，175% 缩放，不代表三端整项验收。",
+"commit": "d585949dd4b022102ec4255700edf515088a90ff",
+"evidence_digest": "d10557238814d98cdaad546b183e54f6868c4bac28d6f35284fe10cc47bdd143",
+"id": "gx7-windows-foreground-corners-011",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T04:46:43Z",
+"summary": "12→8→12 DIP 实测圆角为 21→14→21 像素，切回无外框或灰边。前台反转底板色带，明暗两种模式下窗内颜色均随之交换；关闭或失焦后不透明。七场有效采集均正常退出，另一次因遮挡保护拒拍，未计通过。",
+"tested_at_utc": "2026-12-18T04:46:43Z",
+"timestamp_basis": "最后一场有效前台记录的写入时间，摘要覆盖各帧的窗口状态和换色采样表。"
 }
 ],
-"evidence_as_of_utc": "2026-12-09T11:25:59Z",
+"evidence_as_of_utc": "2026-12-18T04:46:43Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
@@ -23754,6 +23769,13 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/tests/frame_edges.cpp",
 "path": "workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/tests/frame_edges.cpp"
+},
+{
+"basis": "gx7-windows-foreground-corners-011",
+"blob": "4a39aa14da9eec801e17279aaf3f6ce918d72474",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/d585949dd4b022102ec4255700edf515088a90ff/workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/windows_bernese.cpp",
+"path": "workspace/gxde-aios-platform/gxtk7-cross/gx7/win32/windows_bernese.cpp"
 }
 ],
 "state": "evidence-invalidated"
@@ -24017,7 +24039,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T04:41:35Z",
+"as_of_utc": "2026-12-18T04:47:41Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24044,7 +24066,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T04:41:18Z",
+"evidence_as_of_utc": "2026-12-18T04:46:43Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26144,8 +26166,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T04:41:35Z",
-"product_head": "44d5613a0b9cb9c53c93f8d3aed2580c8e014ef1",
+"product_committed_at_utc": "2026-12-18T04:47:41Z",
+"product_head": "d585949dd4b022102ec4255700edf515088a90ff",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,

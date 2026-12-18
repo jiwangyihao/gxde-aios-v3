@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **90 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **94 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 18 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -246,7 +246,15 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## Windows x64 外观窗口
 
-在 175% 缩放下，**前台 8 DIP 圆角支持毛玻璃**。反转窗口下方的色带，窗内颜色跟着交换，斜纹被模糊；关闭后，窗内始终是白色。前台 12 DIP 仍使用不透明背景，圆角卡片外可见蓝灰色矩形边框。[下载、校验和运行](PROGRESS.md#windows-x64-外观窗口)。
+Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻璃后，窗内颜色跟随底板交换，白色斜纹被模糊；关闭后窗内不再换色。[下载、校验和运行](PROGRESS.md#windows-x64-外观窗口)。
+
+| 前台 12 DIP，开启毛玻璃 | 前台 12 DIP，反转底板色带 |
+| --- | --- |
+| [![前台 12 DIP，开启毛玻璃](images/windows-gx7-foreground-requested-12.png)](images/windows-gx7-foreground-requested-12.png) | [![前台 12 DIP，反转底板色带](images/windows-gx7-foreground-glass-12-after.png)](images/windows-gx7-foreground-glass-12-after.png) |
+
+| 前台 12 DIP，关闭毛玻璃 | 前台 12 DIP，关闭后反转色带 |
+| --- | --- |
+| [![前台 12 DIP，关闭毛玻璃](images/windows-gx7-foreground-initial.png)](images/windows-gx7-foreground-initial.png) | [![前台 12 DIP，关闭后反转色带](images/windows-gx7-foreground-off-12-after.png)](images/windows-gx7-foreground-off-12-after.png) |
 
 | 前台 8 DIP，开启毛玻璃 | 前台 8 DIP，反转底板色带 |
 | --- | --- |
@@ -256,35 +264,39 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | --- | --- |
 | [![前台 8 DIP，关闭毛玻璃](images/windows-gx7-foreground-off-before.png)](images/windows-gx7-foreground-off-before.png) | [![前台 8 DIP，关闭后反转色带](images/windows-gx7-foreground-off-after.png)](images/windows-gx7-foreground-off-after.png) |
 
-| 前台 12 DIP，初始状态 | 前台 12 DIP，开启后仍不透明 |
+| 前台 12 DIP，深色，开启毛玻璃 | 前台 12 DIP，深色，反转底板色带 |
 | --- | --- |
-| [![前台 12 DIP，初始状态](images/windows-gx7-foreground-initial.png)](images/windows-gx7-foreground-initial.png) | [![前台 12 DIP，开启后仍不透明](images/windows-gx7-foreground-requested-12.png)](images/windows-gx7-foreground-requested-12.png) |
+| [![前台 12 DIP，深色，开启毛玻璃](images/windows-gx7-foreground-dark-12.png)](images/windows-gx7-foreground-dark-12.png) | [![前台 12 DIP，深色，反转底板色带](images/windows-gx7-foreground-dark-12-after.png)](images/windows-gx7-foreground-dark-12-after.png) |
 
-**后台对照。** 同一安装包切到后台时，两档圆角均回退为不透明背景。下图的 12 DIP 后台窗口没有出现前台的额外外框。
+**后台对照。** 两档圆角在失去焦点后均回退为不透明背景。毛玻璃开关表示用户请求，旁边的文字显示当前是否回退。
 
-| 12 DIP，关闭毛玻璃 | 12 DIP，开启后回退为不透明背景 |
+| 后台 12 DIP，关闭毛玻璃 | 后台 12 DIP，浅色，开启后回退为不透明背景 |
 | --- | --- |
-| [![12 DIP，关闭毛玻璃](images/windows-gx7-initial.png)](images/windows-gx7-initial.png) | [![12 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-12.png)](images/windows-gx7-fallback-12.png) |
+| [![后台 12 DIP，关闭毛玻璃](images/windows-gx7-initial.png)](images/windows-gx7-initial.png) | [![后台 12 DIP，浅色，开启后回退为不透明背景](images/windows-gx7-fallback-12.png)](images/windows-gx7-fallback-12.png) |
 
-| 8 DIP，后台窗口保持不透明 | 8 DIP，深色，关闭毛玻璃 |
+| 后台 8 DIP，开启后回退为不透明背景 | 前台 8 DIP，深色，关闭毛玻璃 |
 | --- | --- |
-| [![8 DIP，后台窗口保持不透明](images/windows-gx7-fallback-8.png)](images/windows-gx7-fallback-8.png) | [![8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png)](images/windows-gx7-dark-off-8.png) |
+| [![后台 8 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-8.png)](images/windows-gx7-fallback-8.png) | [![前台 8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png)](images/windows-gx7-dark-off-8.png) |
 
-[![切回 12 DIP，深色，无蓝色双框](images/windows-gx7-dark-fallback-12.png)](images/windows-gx7-dark-fallback-12.png)
+[![后台 12 DIP，深色，开启后回退为不透明背景](images/windows-gx7-dark-fallback-12.png)](images/windows-gx7-dark-fallback-12.png)
 
 | 原尺寸图片与状态 | 客户端版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
-| [12 DIP，关闭毛玻璃](images/windows-gx7-initial.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `3041bee3a3b2b826b97524d1fcd3d6efc858deb17e378ba7c54d44e7e9029aa6` |
-| [12 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `7a291d0ef0832554c1b15abb5268e01051abed668fb7bb396327c1a78bf4d7f8` |
-| [8 DIP，后台窗口保持不透明](images/windows-gx7-fallback-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `8282e5e986c2d7bc599c26f81aedec4fa8176b299d44e11fc7a943560679be8b` |
-| [8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `986a11552756ecfb9469436c9887dc426d561685dc0fa71ba701780da3ecad23` |
-| [切回 12 DIP，深色，无蓝色双框](images/windows-gx7-dark-fallback-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `a931e087cf96c1dcbb48ccf44ffbc01dd1e4b91b7c99360901c339d23cdd0edd` |
-| [前台 8 DIP，开启毛玻璃](images/windows-gx7-foreground-glass-before.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `4c3afeddbc043abc5393c5f401e13fc4894eb018be934afef4821b89c382df80` |
-| [前台 8 DIP，反转底板色带](images/windows-gx7-foreground-glass-after.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `e00db06bd16089b49cc2c24443b904812817c73938dc7262eb9b1fbe349b02a6` |
-| [前台 8 DIP，关闭毛玻璃](images/windows-gx7-foreground-off-before.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `dbc471bcc9483ea69811c68ed473c62378b099b463782989415bc27bb03dd9f9` |
-| [前台 8 DIP，关闭后反转色带](images/windows-gx7-foreground-off-after.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `f8cdea984e4635b47cf2c7731c07b1cebe89c66b510a320781f5cae09e118cd9` |
-| [前台 12 DIP，初始状态](images/windows-gx7-foreground-initial.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `6e2b352ea343c561de30decd3f641bc7b3dbe4897b55a1eeeba4edbb7b873adb` |
-| [前台 12 DIP，开启后仍不透明](images/windows-gx7-foreground-requested-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `e48017ddeb948b9adf65be9bc287c49a06f4c1104730ceb10cf76f5c848ce3ae` |
+| [前台 12 DIP，关闭毛玻璃](images/windows-gx7-foreground-initial.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `f8152325a894d59b6477b3e1193e245c41b4f18b7050013700b2ef6db3030422` |
+| [前台 12 DIP，开启毛玻璃](images/windows-gx7-foreground-requested-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `b873485a536bf1fb8f897a26e9b506d509be7723f7db9a7b4f427e4a568e0436` |
+| [前台 12 DIP，反转底板色带](images/windows-gx7-foreground-glass-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `6259cb046f7e10e774a2f159b393cb45f80ff01ae65ef4ab6638d9013a0d0d6d` |
+| [前台 12 DIP，关闭后反转色带](images/windows-gx7-foreground-off-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `48ed9b2433ca5d2f885dc9180b86b435d12bc307c265ffb2a5c677c7d152ef60` |
+| [前台 8 DIP，开启毛玻璃](images/windows-gx7-foreground-glass-before.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `485c474564b90e4c1b93aaccf20310f0136a0e8e1d84f31dcedbcb512e07e725` |
+| [前台 8 DIP，反转底板色带](images/windows-gx7-foreground-glass-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `15383ba8e306e5b0fda392cb70f358d4cf9fc74df384dad5d977a900dfc385c6` |
+| [前台 8 DIP，关闭毛玻璃](images/windows-gx7-foreground-off-before.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `10b1c81b7c1c8a6f36b05f129caea0fe7c54e8ad75fc09cadffb74644a9b1dd3` |
+| [前台 8 DIP，关闭后反转色带](images/windows-gx7-foreground-off-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `7af79aed37443428b531a1f2860f546e1854ab3e4cd037367c4696eb9a7d6de3` |
+| [后台 12 DIP，关闭毛玻璃](images/windows-gx7-initial.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `771b8eabc062f1a00e2a89e6c70dcf8b1100a3593fece56504e35dc4cd259bd3` |
+| [后台 12 DIP，浅色，开启后回退为不透明背景](images/windows-gx7-fallback-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `c75e02821d1319e31133c553b6ef821b9513a3bd8e7bd21b53f2dd2bd73122a1` |
+| [后台 8 DIP，开启后回退为不透明背景](images/windows-gx7-fallback-8.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `619b3061b040160fc5c0473f07ffd2ca65d0c31d6e6eb974c153d91fad7fae02` |
+| [前台 8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `473824cd8d7abd84c3b4394627c5d15f224a16d4782039876eebf9464501bdf2` |
+| [后台 12 DIP，深色，开启后回退为不透明背景](images/windows-gx7-dark-fallback-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `d1021f0718cc66f50a3411d7bc8b22d9cda6b3baed5ac0c98db3d1834f338b93` |
+| [前台 12 DIP，深色，开启毛玻璃](images/windows-gx7-foreground-dark-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `4a228e45c97ab8165a5925bcc2508891d6d76d196039651070934e1b9b2825d3` |
+| [前台 12 DIP，深色，反转底板色带](images/windows-gx7-foreground-dark-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `e389005df0a8aa8e7385ce59b777416a6d894058357a7ee7f3f352dc0a9ea432` |
 
 ## macOS arm64 外观窗口
 
