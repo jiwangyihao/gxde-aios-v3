@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-16T08:28:55Z",
+"as_of_utc": "2026-12-18T03:26:09Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -33,11 +33,11 @@
 "total": 57
 },
 "workspace/gxde-aios-platform": {
-"closed": 9,
-"device": 9,
+"closed": 10,
+"device": 10,
 "isolated_only": 0,
 "merged": 10,
-"remaining": 1,
+"remaining": 0,
 "total": 10
 },
 "workspace/gxde-aios-plugins": {
@@ -50,12 +50,12 @@
 }
 },
 "denominator": 144,
-"device": 142,
-"fraction": "142/144",
+"device": 143,
+"fraction": "143/144",
 "isolated_only": 1,
-"remaining": 1
+"remaining": 0
 },
-"evidence_as_of_utc": "2026-12-16T07:29:47Z",
+"evidence_as_of_utc": "2026-12-18T03:25:48Z",
 "features": [
 {
 "architecture": {
@@ -19000,10 +19000,10 @@
 "name": "Portal 跨屏完整跃迁",
 "progress": {
 "acceptance": "多屏/DPI/服务缺席逐项验收",
-"as_of_utc": "2026-12-13T17:11:28Z",
-"boundary": "隔离 Wayland 双输出。先在 1× 主屏打开原生网格，再持拖移到 2× 副屏时，网格未随指针切换输出。直接在副屏打开网格的投递及取消对照通过。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-18T03:25:48Z",
+"boundary": "GXDE OS 实机私有 Wayland 双输出，使用配套补丁构建的 gxde-wlcom 2.3.9-gxde3。原版及同源码未修版先开网格再跨屏仍不提供目标；不含物理双屏、日用 X11 会话或未打补丁的发行包。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -19124,20 +19124,35 @@
 "summary": "两次跨屏后，副屏目标均已映射且仍在 ListWindows 中，但每次 11 个 GetLayout 样本都没有该目标。目标未收到拖入、读取或投递，取消后暂存内容及修订不变。",
 "tested_at_utc": "2026-12-13T17:11:28Z",
 "timestamp_basis": "取本项安装版测试与退出记录中最晚的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机私有 Wayland 双输出，使用配套补丁构建的 gxde-wlcom 2.3.9-gxde3。原版及同源码未修版先开网格再跨屏仍不提供目标；不含物理双屏、日用 X11 会话或未打补丁的发行包。",
+"commit": "bf594e3ae8a42cb8b07f65843a4745227bf2741c",
+"evidence_digest": "a71c8a263cb2148d32bbd4284641b0a4e9329da44d2d84f7b8988f97a07de28f",
+"id": "gxde-f132-native-grid-output-1218",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T03:25:48Z",
+"summary": "主屏先开原生网格，保持同一按压和一次授权移到副屏，在原窗口外的缩略图松手。1×→2× 两次各收 120 字节，等倍率一次收 114 字节，均唯一收件且与源字节一致。选中后取消零读取、零投递；服务缺席时两种倍率均未调用 Portal 或误切目标。",
+"tested_at_utc": "2026-12-18T03:25:48Z",
+"timestamp_basis": "最后一场同拖取消审计的写入时间。摘要按场次目录名排序，依次连接 11 份 scenario.json 和两份服务缺席 result.json 的原始字节。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T17:11:28Z",
+"evidence_as_of_utc": "2026-12-18T03:25:48Z",
 "historical_boundary": "等 DPI 先开网格仍未跟随；混合 DPI 先开网格及物理多屏未证。不外推一般 Wayland，服务缺席也不是服务在线明确拒绝。",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "原生合成器尚不能在保留同一次拖动授权时跨输出更新网格布局和命中区域。",
-"device": "跨屏投递尚未在 GXDE OS 实机通过。",
-"isolated": "先在主屏打开网格再移到副屏时，目标始终未出现在布局中。副屏内投递和取消不能代替此路径。",
-"merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
+"closed": "配套合成器下实机通过。",
+"device": "主屏先开原生网格，保持同一按压和一次授权移到副屏，在原窗口外的缩略图松手。1×→2× 两次各收 120 字节，等倍率一次收 114 字节，均唯一收件且与源字节一致。选中后取消零读取、零投递；服务缺席时两种倍率均未调用 Portal 或误切目标。",
+"isolated": "早期隔离测试使用原版合成器，先打开网格后跨屏未过。",
+"merged": "已合入 gxde-wlcom 跨屏重排补丁；仅更新桌面客户端不会更新系统合成器。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -19180,13 +19195,20 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/src/platform/PlatformBridge.cpp",
 "path": "workspace/gxde-aios-desktop/src/platform/PlatformBridge.cpp"
+},
+{
+"basis": "gxde-f132-native-grid-output-1218",
+"blob": "73d4e3438dcfaa7f781c67c419af0c50de3ac713",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/bf594e3ae8a42cb8b07f65843a4745227bf2741c/workspace/gxde-aios-platform/portal-backend/linux/patches/gxde-wlcom-2.3.9-portal-output.patch",
+"path": "workspace/gxde-aios-platform/portal-backend/linux/patches/gxde-wlcom-2.3.9-portal-output.patch"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-platform",
 "source_row": 201,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -23929,14 +23951,14 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-16T08:28:55Z",
+"as_of_utc": "2026-12-18T03:26:09Z",
 "by_disposition": {
 "desktop_product": {
-"closed": 42,
-"device": 42,
+"closed": 43,
+"device": 43,
 "isolated_only": 0,
 "merged": 43,
-"remaining": 1,
+"remaining": 0,
 "total": 43
 },
 "dsh_with_desktop": {
@@ -23956,7 +23978,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-16T07:29:47Z",
+"evidence_as_of_utc": "2026-12-18T03:25:48Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26056,15 +26078,15 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-16T08:28:55Z",
-"product_head": "3c7ce13cc0c270f5a98347c92361921de6b75d6d",
+"product_committed_at_utc": "2026-12-18T03:26:09Z",
+"product_head": "bf594e3ae8a42cb8b07f65843a4745227bf2741c",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
-"closed": 143,
-"device": 142,
+"closed": 144,
+"device": 143,
 "isolated_only": 1,
 "merged": 144,
-"remaining": 1,
+"remaining": 0,
 "total": 144
 },
 "workstreams": [

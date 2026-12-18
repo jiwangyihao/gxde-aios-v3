@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **83 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **87 张**应用窗口截图，其中 GXDE OS 25.5 有 65 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -197,6 +197,25 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 384×164 | `da68697dcd9dd4568d84040f1ab5070ef308b6d88217943295e64942fd02fafd` |
 
 「更多」展开后，现在会显示 OCR、语音与翻译服务是否可用。旧的未勾选 PNG 展开图没有这行说明，已撤下；须按同一拖入、未勾选、展开状态补拍。上面的已勾选文本图没有展开「更多」，朗读预览图也不证明实际播放。
+
+## 原生网格跨屏
+
+在 GXDE OS 实机的两个嵌套 Wayland 输出中，先在主屏打开系统网格，再按住原拖动移向副屏。绿色接收窗在网格中居中，松手后回到原位。四帧来自同一场次的独立测试窗口，不是两台物理显示器。需要安装[带跨屏补丁的合成器](PROGRESS.md#跨屏拖放账号撤销和文件恢复)。
+
+| 1× 主屏先打开网格 | 2× 副屏的原始接收窗 |
+| --- | --- |
+| [![1× 主屏先打开网格](images/portal-cross-primary-open.png)](images/portal-cross-primary-open.png) | [![2× 副屏的原始接收窗](images/portal-cross-secondary-before.png)](images/portal-cross-secondary-before.png) |
+
+| 同次拖动，2× 副屏选中缩略图 | 松手后网格关闭，指针在原窗外 |
+| --- | --- |
+| [![同次拖动，2× 副屏选中缩略图](images/portal-cross-secondary-selected.png)](images/portal-cross-secondary-selected.png) | [![松手后网格关闭，指针在原窗外](images/portal-cross-secondary-released.png)](images/portal-cross-secondary-released.png) |
+
+| 原尺寸图片与状态 | 受测补丁 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [1× 主屏先打开网格](images/portal-cross-primary-open.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `64c6f8fd065fccb93421c109f866b1e45858927a9e1362aa82a179e2733b6f93` |
+| [2× 副屏的原始接收窗](images/portal-cross-secondary-before.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `469b169beaadad5a68736f51fe6bdfba8b5eaa1d4c955f00c409da55afd1ab8a` |
+| [同次拖动，2× 副屏选中缩略图](images/portal-cross-secondary-selected.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `46701c3f63bf4f246a96cf7d788f22889ef44dfc8648804646f7e5900abc47ae` |
+| [松手后网格关闭，指针在原窗外](images/portal-cross-secondary-released.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `f5c97f5e34f0bafb6b3008e104b86daaa04a23352c77778eff86bd0ef80eeba3` |
 
 ## Windows x64 传送门
 

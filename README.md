@@ -6,14 +6,14 @@ GXDE 桌面使用 DSH 内核，完整应用尚未正式发版。[Windows 外观�
 
 <!-- progress:start -->
 
-**实机通过 142/144 项，仅隔离通过 1 项，未过 1 项。**
+**实机通过 143/144 项，仅隔离通过 1 项，未过 0 项。**
 
 | 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 36 | 0 | 0 | 36 |
 | DSH + 桌面接入 | 65 | 64 | 1 | 0 | 65 |
-| GXDE 桌面产品 | 43 | 42 | 0 | 1 | 43 |
-| **合计** | 144 | 142 | 1 | 1 | 144 |
+| GXDE 桌面产品 | 43 | 43 | 0 | 0 | 43 |
+| **合计** | 144 | 143 | 1 | 0 | 144 |
 
 已取消的 F111 不计入统计。
 
@@ -124,6 +124,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 > [Windows 窗口缩放边缘](https://github.com/jiwangyihao/gxde-aios-v3/commit/cda4a05bcabe8ea437f2b1f173dba7bcb9deafb8)已修正左右、上下宽度不对称；服务器 66 项边界检查和 Win64 交叉构建通过，真实窗口命中待验。
 > [传送门全屏恢复](https://github.com/jiwangyihao/gxde-aios-v3/commit/91ae134631fff365340bdf92da518960031b9199)：此前在隔离 X11 和嵌套 GXDE Wayland 测到面板恢复可见，原前台保持焦点。手动隐藏的面板只在明确打开时取焦。[全屏退回最大化时](https://github.com/jiwangyihao/gxde-aios-v3/commit/36ffa6f30fdfbab9f302cff2a1705d6ef1d8288f)，传送门被动显示时保留原前台的键盘焦点；显式打开才接收键盘输入。已在隔离 GXDE Wayland 窗口验证。
 > [传送门跨屏](https://github.com/jiwangyihao/gxde-aios-v3/commit/f722a650433af23f3dc629e3602662baf41a077e)：在隔离 X11 上，窗口移过 1×、2× 输出再移回，仍为 520×368 逻辑像素。在 2× 屏保存后，原屏仍在就恢复选位；撤下原屏则在剩余 1× 屏内重开。另在同一 Wayland 输出原地切换 1×/2×，窗口保持 520×268 逻辑像素，两次换倍率后均有新的帧回调。物理显示另验。
+
+> **拖动中跨屏选窗**：在 GXDE OS 的两个 Wayland 输出上，先打开网格再按住拖到副屏，需要配套的 [gxde-wlcom 2.3.9-gxde3 补丁](workspace/gxde-aios-platform/portal-backend/linux/patches/gxde-wlcom-2.3.9-portal-output.patch)。原版只显示起始屏的窗口；仅更新桌面客户端不会改变这个行为。[适用条件与实测](docs/real-device-qa/PROGRESS.md#跨屏拖放账号撤销和文件恢复) · [四张原图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#原生网格跨屏)
 > [传送门记住用户选位](https://github.com/jiwangyihao/gxde-aios-v3/commit/ac5005ef5c91eb9e14172db93298d54f92dcc8a6)：撤下原屏后，传送门在剩余屏幕展开，但不改写用户选定的位置和尺寸。接回原屏并重新打开，已在隔离 Linux/X11 安装窗验证恢复原位。
 > **本次 Linux 安装窗对照：**[传送门空窗](https://github.com/jiwangyihao/gxde-aios-v3/commit/0ca8995d41a1a5e5e7ced6a48168f7f53d2852e8)恢复到 420×184；[待办空窗](https://github.com/jiwangyihao/gxde-aios-v3/commit/e6767687e2c25451143c1f726977002a5a5f3262)收至 320×136，默认只显示标题和列表，新增、筛选按需打开。[传送门收到 PNG 后](https://github.com/jiwangyihao/gxde-aios-v3/commit/885b644deb7a0a412ed4e9d39e27ff07a6c1887b)，指针在窗内保持 420×260，移出后收至 320×116；拖源单独退出不会触发收窄，菜单、预览和在途拖动也不会收成闲置窄窗。已与原版两态对照，计数和按钮样式仍有差异。[新增窗与两项列表](https://github.com/jiwangyihao/gxde-aios-v3/commit/a7a5b104869df2b2b43d7d0571bfb38f93997486)已在隔离 Linux/X11 与原版逐态对照：新增窗同为 320×82，两项列表同为 320×144，行距 40 像素。原版新增窗浅色，当前版深色；完成勾和顶栏菜单也有差异。
 > [聊天侧栏键盘导航](https://github.com/jiwangyihao/gxde-aios-v3/commit/5b31c8c4d156f50db6a51e5b96ffee8df49f8f08)：在 Linux 安装窗的 34 个会话中，按 End 可聚焦屏外末项，按空格才打开；切到 Code 再返回，仍显示原来选中的会话。[重命名会话](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ce1f8cb96ab2752ed6c065a86c9e106060bcbe6)时，即使两个同名会话交换了位置，确认或取消后，焦点都回到原会话；再按空格只打开它的菜单。
