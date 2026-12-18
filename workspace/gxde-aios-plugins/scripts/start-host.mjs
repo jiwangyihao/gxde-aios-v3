@@ -32,6 +32,8 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   // Diagnose visible unselected entries before Remote provisioning can write the user's profile.
   // Include/reload admission is enforced by the provider against the root snapshot, not this scan.
   if (!computerUse) prepareComputerUseProfile(prepared, runtime, { overlays: [...homeOverlays, ...userOverlays] });
+  // Supply functions receive launch layers only to avoid duplicate registrations;
+  // only profile-owned selections/rows may become a durable reuse decision.
   const providers = prepareModelScopeProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
   const remote = prepareRemoteCompanionProfile(providers, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
   const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion });
