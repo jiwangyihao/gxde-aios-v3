@@ -1,8 +1,8 @@
 # GXDE AIOS 实机图库
 
-本页展示 **210 张**截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **211 张**截图（GXDE OS 137 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
-图片仅含自有应用窗口和合成资料。
+图片仅含自有应用和合成资料，部分全帧截图保留私有显示区的窗外黑边。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
@@ -36,6 +36,7 @@
 | [r2 Code：两个子任务均收起](images/current-chat-code-both-collapsed-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `0e9b731cc2f3e12c449568069edd85179cb1296ada7587d5c4e3b3a8fb84fe00` |
 | [r2 Code：仅首卡展开，内部状态未知](images/current-chat-code-only-first-open-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `d1c4be52893ffc31a219fb4b1c844af2f995b730c0ae3948d0e801dd4580a763` |
 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
+| [r2 Code 提问卡：「自然观察」已选，待提交](images/current-chat-code-question-selected-pending-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `5e437c833581deb21f9a27fcab84d0660c025a036f0605173cf1869e0856547a` |
 | [A 的回复晚到，B 仍保留自己的草稿](images/current-chat-reconnect-bravo.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `3811aa14fa7f96a4a257ae8cf7b32ed83acf41a61526509e288905a0d1209cec` |
 | [切回 A，原草稿与回复都在](images/current-chat-reconnect-alpha.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `cb8cf3a152b47e49c3392f46e2edb36b0a2692aa0306b02a13a46ae0bf89ebbc` |
 | [浅色标题菜单：外观子菜单](images/current-menu-light-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `9e6312cbd0dbb3bf83820dca2aac1da3eb7a2c5bb0cf4c9068b6897740e025cf` |
@@ -46,13 +47,21 @@
 | [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
 | [r2 侧栏「更多」：五项动作贴左下开关上方](images/current-menu-sidebar-more-left-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 1280×900 | `e9cef38cc483d6c691398c4caf29c924366b1db4c4675b150879b3cd8ac26964` |
 
-Code 双开仍为 `81409ecf` 的历史帧；r2 新增双收与仅首卡展开原窗，两卡头均为进行中。仅首卡展开图的内部事件显示“状态未知”，不能写成子任务结算、业务完成或真实授权；合成回环不是用户操作的预授权。提问卡仍只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切；已选待提交只有 `ee6aa931` 旧图，批量删除的选择、确认和结果仍缺新图。
+Code 双开仍为 `81409ecf` 的历史帧；r2 另列双收与仅首卡展开两张全帧图，两卡头均为进行中。仅首卡展开图的内部事件显示“状态未知”，不能写成子任务结算、业务完成或真实授权；合成回环不是用户操作的预授权。`81409ecf` 的提问卡两项未选、提交禁用，操作栏上方状态字有局部裁切；r2 的[已选待提交](#code-提问卡已选待提交)另列。批量删除的选择、确认和结果仍缺新图。
 
 r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项动作及窗口边界完整；首项蓝色是键盘候选高亮，未触发动作。[旧 `81409ecf` 原图](https://github.com/jiwangyihao/gxde-aios-v3/blob/c4e0d1c5f508254a8d9729a863fb26f3b99971b2/docs/real-device-qa/images/current-menu-sidebar-more-right-81409.png)的主窗右下位置已不作为当前展示。不沿用 `54534a36` 或音频弹窗的接缝结论；本帧为 RGB，不作为原始 alpha、品红衬底或深色材质的证明。原版没有同名侧栏菜单，只参考其浅色标题菜单样式，不宣称同态像素一致。
 
-浅深色普通聊天思考展开、更多菜单、Code 双收/仅首卡展开，以及设置中的引擎连接、桌面集成、社区扩展、浅色模型账号列表和浅深色搜索授权（合成预置），均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)。源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。
+浅深色普通聊天思考展开、更多菜单、Code 双收/仅首卡展开、提问卡已选待提交，以及设置中的引擎连接、桌面集成、社区扩展、浅色模型账号列表和浅深色搜索授权（合成预置），均来自 [Linux `0.1.0-r2` 发行包](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)。源码为 `c6029449`，桌面包 SHA-256 为 `df21558216289b5283eec698785bbbb71f118efecb824f55d910ee10137dc310`。
 
-这 11 张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、Code 和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和两张 Code 图保留完整私有显示区及黑色窗外背景，两张普通聊天和六张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。Code 两张原窗是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
+这 12 张均在 GXDE OS 独立私有 X11 中取景，仅含合成资料，不是日用桌面截图。其中更多菜单、两张 Code 子任务图和账号列表的采集环境为 GXDE OS 25.5 / Qt 6.8.2。更多菜单和三张 Code 图保留完整私有显示区及黑色窗外背景，两张普通聊天和六张设置图保留完整原窗；均直接复制原件，未裁剪、缩放、遮盖、拼接或修图。两张 Code 子任务图是已回传的历史取景，不据此描述当前会话运行状态，也未重放中断批次。
+
+### Code 提问卡：已选待提交
+
+「周末阅读清单」中的「阅读偏好」是一道普通的合成单选题。只点选了一次「自然观察」。左侧蓝色圆点表示已选，行底色是悬停效果。「城市漫步」未选，「其他回答」为空。提示从「待回答」变为「待提交」，「提交回答」按钮变为可用。**仅本地草稿变化，未提交答案、未授权，也未调用模型或执行工具。**
+
+[![r2 Code 提问卡：「自然观察」已选，「城市漫步」未选，状态为待提交，取消和提交回答按钮均可见](images/current-chat-code-question-selected-pending-r2.png)](images/current-chat-code-question-selected-pending-r2.png)
+
+原图为私有 X11 显示区的 1280×900 全帧，左上角主窗为 1180×780，右侧和底部的黑边未裁切。上表中 `81409ecf` 的未选图不是本次点选前的画面。
 
 ### 普通聊天：浅色无壁纸，思考展开
 
@@ -827,6 +836,8 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 | `linux-portal-vocals.png` | 旧居中人声确认退出当前展示 | [Demucs 逐文件确认](images/mediajoin-vocals-confirm.png)，另列菜单、结果与字节超限；不沿用旧立体声居中提取结论 |
 
 Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双开历史帧；本轮新增 r2 [双收](images/current-chat-code-both-collapsed-r2.png)和[仅首卡展开](images/current-chat-code-only-first-open-r2.png)，是补充不同可见状态，不把旧双开图冒充 r2 同态复验。首卡内部“状态未知”原样保留，不写成业务完成。
+
+[r2 Code 提问卡：已选待提交](images/current-chat-code-question-selected-pending-r2.png)补充单选草稿状态，保留 `81409ecf` 的[两项未选图](images/current-chat-question-unselected.png)。两图均不作为已提交或授权的证据。
 
 
 <details>
