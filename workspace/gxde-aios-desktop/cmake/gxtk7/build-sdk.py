@@ -203,6 +203,14 @@ def publish(stage, prefix):
     return files
 
 
+def default_jobs():
+    try:
+        available = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        available = os.cpu_count()
+    return max(1, available or 1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gxtk7-source", required=True, type=Path, help="Read-only GXTK7 Git checkout")
@@ -210,8 +218,10 @@ def main():
     parser.add_argument("--prefix", required=True, type=user_path, help="New private SDK prefix; must not already exist")
     parser.add_argument("--work-dir", required=True, type=user_path, help="Private directory for fresh build runs and receipts")
     parser.add_argument("--qt-private-deb", action="append", default=[], type=Path, help="Original matching private-header .deb; repeat for base and declarative")
-    parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
+    parser.add_argument("--jobs", type=int, help="Parallel build jobs (default: available CPUs, at least 1)")
     args = parser.parse_args()
+    if args.jobs is None:
+        args.jobs = default_jobs()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     prefix, work = args.prefix, args.work_dir
