@@ -151,7 +151,7 @@ Item {
             valueRole: "id"
             contentItem: GX.Label {
                 text: packChoice.displayText
-                color: packChoice.labelColor
+                color: !GX.GxdePalette.dark && packChoice.enabled ? GX.GxdePalette.buttonText : packChoice.labelColor
                 textFormat: Text.PlainText
                 wrapMode: packChoice.qualified ? Text.Wrap : Text.NoWrap
                 elide: packChoice.qualified ? Text.ElideNone : Text.ElideRight
