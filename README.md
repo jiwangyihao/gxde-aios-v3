@@ -166,11 +166,15 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 ## 跨平台完整桌面（0.1.0）
 
 - **Windows x64 完整桌面 0.1.0：** **[下载便携 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64-source.tar.gz)（未签名，含聊天/传送门/待办与随包 Node/DSH 宿主，[实测与校验](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) · [20 张实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010)）
-- **macOS arm64 完整桌面 0.1.0：** **[下载归档 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)** · [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS) · [匹配源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)（ad hoc 本地签名、未公证、最低 macOS 27.2，含三入口与随包 Node/DSH 宿主，[M5 实测与人工点击边界](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)）
+- **macOS arm64 完整桌面 0.1.0：** **[下载归档 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)** · [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS) · [匹配源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)（最低 macOS 14.0、含 `.icns` 图标、ad hoc 本地签名、未公证，含三入口与随包 Node/DSH 宿主，[M5 实测与人工点击边界](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010) · [2 张实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010)）
 
 | Windows 完整桌面：12 DIP 前台毛玻璃 | 同包离线回环：本地 DSH 助手回复 |
 | --- | --- |
 | ![Windows 完整桌面浅色前台毛玻璃](docs/real-device-qa/images/windows-desktop-chat-light-glass-before.png) | ![Windows 完整桌面回环收发](docs/real-device-qa/images/windows-desktop-chat-loopback-reply.png) |
+
+| macOS 完整桌面：主聊天窗（Metal） | macOS 完整桌面：传送门（Metal） |
+| --- | --- |
+| ![macOS 完整桌面主聊天窗](docs/real-device-qa/images/macos-desktop-chat.png) | ![macOS 完整桌面传送门](docs/real-device-qa/images/macos-desktop-portal.png) |
 
 ## Windows 传送门
 
@@ -227,7 +231,7 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 | N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 Linux 用量面板中，复制按钮滚出视口后按回车不会复制；Tab 回到按钮再按回车，只复制一次。 换会话后，旧置顶按钮失效；新按钮只置顶当前会话。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
 | N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | Linux 发行 Host 默认关闭电脑控制。独立社区仓 [`dsh-computer-use-gxde v1.1.0`](https://github.com/jiwangyihao/dsh-computer-use-gxde/releases/tag/v1.1.0)（MPL-2.0）已发布预编译 `.deb` 与可发布 npm `.tgz`，在 GXDE OS 实机通过 X11 组合键（`Ctrl+C`/`Ctrl+V`/`Alt+Tab` 切窗撤权）、默认 KWin 急停降级、真实 KDE Wayland 单窗授权/取消/撤销及 AT-SPI GTK 控制与 20 次拒绝；macOS 与 Windows 仅走 DSH 官方后端。 | macOS 与 Windows 官方 DSH Computer Use 实机 OS 授权未验。 |
-| N07 · 独立平台层与三端一致性 | 部分实现：已交付完整跨平台桌面 `0.1.0`（[Windows x64](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) 与 [macOS arm64](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)）及独立 [GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)。Windows 完整包实机通过三入口、随包宿主回环冷读、12 DIP 明暗前台毛玻璃与失焦回退及菜单退出；macOS 完整包在 M5 通过三入口、单实例转发、随包宿主回环冷读、WindowServer 上屏与 AppKit 原生命中及自然退出 0。 | M5 人工真实点按（TCC/Automation Mode 受限）、macOS Developer ID 签名公证及三端完整视觉对照。 |
+| N07 · 独立平台层与三端一致性 | 部分实现：已交付完整跨平台桌面 `0.1.0`（[Windows x64](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) 与 [macOS arm64 14.0+](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)）及独立 [GXTK7 外观窗口](docs/real-device-qa/PROGRESS.md#gxtk7-外观窗口)。Windows 完整包实机通过三入口、随包宿主回环冷读、12 DIP 明暗前台毛玻璃与失焦回退及菜单退出；macOS 完整包在 M5 通过 `macOS 14.0` 部署目标、`.icns`、长 `TMPDIR` 104B `sun_path` 回退、三入口、单实例转发、随包宿主回环冷读、Metal 上屏、AppKit 原生命中、自有窗口渲染实拍及自然退出 0。 | M5 人工真实点按（TCC/Automation Mode 受限）、macOS Developer ID 签名公证及三端完整视觉对照。 |
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 

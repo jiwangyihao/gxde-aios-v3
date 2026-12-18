@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **111 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 35 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **113 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 35 张，macOS arm64 有 10 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -345,6 +345,19 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 | [后台 12 DIP，深色，开启后回退为不透明背景](images/windows-gx7-dark-fallback-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `d1021f0718cc66f50a3411d7bc8b22d9cda6b3baed5ac0c98db3d1834f338b93` |
 | [前台 12 DIP，深色，开启毛玻璃](images/windows-gx7-foreground-dark-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `4a228e45c97ab8165a5925bcc2508891d6d76d196039651070934e1b9b2825d3` |
 | [前台 12 DIP，深色，反转底板色带](images/windows-gx7-foreground-dark-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `e389005df0a8aa8e7385ce59b777416a6d894058357a7ee7f3f352dc0a9ea432` |
+
+## macOS arm64 完整桌面（0.1.0）
+
+Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese）脱离 `QML2_IMPORT_PATH` 与开发 PATH 实测完整桌面 0.1.0（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低部署目标 `macOS 14.0`，含正式 `.icns` 图标）。因 M5 当前会话 TCC `captureAccess=0`，以下两张由自有 Cocoa+Metal+GXTK7 进程调用 `QQuickWindow::grabWindow()` 直接输出，未绕过系统权限。[下载与实测范围](PROGRESS.md#macos-arm64-完整桌面-010)。
+
+| macOS 完整桌面：主聊天窗（2360×1560） | macOS 完整桌面：传送门空态（840×436） |
+| --- | --- |
+| [![macOS 完整桌面主聊天窗](images/macos-desktop-chat.png)](images/macos-desktop-chat.png) | [![macOS 完整桌面传送门](images/macos-desktop-portal.png)](images/macos-desktop-portal.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [macOS 完整桌面主聊天窗（Metal 自有渲染）](images/macos-desktop-chat.png) | [`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) | 2360×1560 | `827b9cca9447a126c9abfc1251731a5a1e6ce98f540653edd6b017b6f9d13777` |
+| [macOS 完整桌面传送门空态（Metal 自有渲染）](images/macos-desktop-portal.png) | [`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) | 840×436 | `906a28750ac6106c8009a0f016aa4b735912050eb263f72b72b30e2c516d035c` |
 
 ## macOS arm64 外观窗口
 

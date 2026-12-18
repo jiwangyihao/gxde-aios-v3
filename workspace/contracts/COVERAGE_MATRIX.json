@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T10:31:34Z",
+"as_of_utc": "2026-12-18T11:27:16Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T10:31:00Z",
+"evidence_as_of_utc": "2026-12-18T11:26:53Z",
 "features": [
 {
 "architecture": {
@@ -22928,8 +22928,8 @@
 "name": "独立平台层与三端一致性",
 "progress": {
 "acceptance": "Linux/GXDE、macOS、Windows 分别真实构建运行：样式、无抢焦拖动、窗口选择、显示变化和降级。",
-"as_of_utc": "2026-12-18T10:31:34Z",
-"boundary": "Windows x64 与 macOS arm64 完整桌面 0.1.0 均已原机解包实测（含随包宿主、三入口与 M5 WindowServer 上屏命中）。M5 非人工点按受 TCC/Automation Mode 阻塞；Mac 人工点按、公证及三端完整视觉对照仍待验。",
+"as_of_utc": "2026-12-18T11:27:16Z",
+"boundary": "Windows x64 与 macOS arm64（14.0+）完整桌面 0.1.0 均已原机解包实测（含随包宿主、三入口、长 TMPDIR 套接字回退、自有窗口实拍与 M5 上屏命中）。M5 非人工点按受 TCC/Automation Mode 阻塞；Mac 人工点按、公证及三端完整视觉对照仍待验。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -23633,9 +23633,24 @@
 "summary": "脱离开发 PATH 解包通过：120 单架构 arm64 Mach-O、17 QML 模块与搬移深验签名；--chat/--portal/--todo 独立与单实例转发三窗可见退出 0；Metal 上屏与 AppKit 原生命中含侧栏按钮；随包宿主回环聊天与冷开零重发同摘要。",
 "tested_at_utc": "2026-12-18T10:30:39Z",
 "timestamp_basis": "取 M5 最终 pack04 实机前台复验时间，摘要取自随包回环实证 e2e06-loopback.json。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Apple M5 macOS 27.2.1 实测 macOS 14.0+ 完整桌面 0.1.0（ad hoc 签名、未公证）；非人工点击与系统截屏受 TCC/Automation Mode 阻塞。",
+"commit": "fdd89eb54e14ca8af0bea4463617bc2a720dd325",
+"evidence_digest": "a26dd81b7eba9f8652bbea2a891ed6330746637a2ff04ae3f3a79765bb5046dd",
+"id": "macos-desktop-010-arm64-14-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T11:26:53Z",
+"summary": "deploy.py 全核构建、14.0 部署目标、正式 .icns、去除 3 段 __TEXT 节；ShellHost.cpp 修复 104B sun_path。脱离 QML2_IMPORT_PATH 与开发 PATH 实证 126B TMPDIR 转发、三入口、随包宿主回环冷读与 2 张 Metal 自有渲染实拍。",
+"tested_at_utc": "2026-12-18T11:26:08Z",
+"timestamp_basis": "取 M5 最终 live-e2e.json 与自有窗口实拍时间，摘要取自 live-e2e.json。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T10:31:00Z",
+"evidence_as_of_utc": "2026-12-18T11:26:53Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
@@ -23834,6 +23849,20 @@
 "blob": "a25ceab5f497d3327bdda5626790cef43ab752b3",
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/194cfe3c617373cc17bd2ca25a45db56030a433b/workspace/gxde-aios-desktop/packaging/macos/deploy.py",
+"path": "workspace/gxde-aios-desktop/packaging/macos/deploy.py"
+},
+{
+"basis": "macos-desktop-010-arm64-14-1218",
+"blob": "b957e8f0cc94de91d873f85fd799c4b323efcfab",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/fdd89eb54e14ca8af0bea4463617bc2a720dd325/workspace/gxde-aios-desktop/src/platform/ShellHost.cpp",
+"path": "workspace/gxde-aios-desktop/src/platform/ShellHost.cpp"
+},
+{
+"basis": "macos-desktop-010-arm64-14-1218",
+"blob": "2c78b3e2e78f497f81d80214dfbd043ceee8f313",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/fdd89eb54e14ca8af0bea4463617bc2a720dd325/workspace/gxde-aios-desktop/packaging/macos/deploy.py",
 "path": "workspace/gxde-aios-desktop/packaging/macos/deploy.py"
 }
 ],
@@ -24098,7 +24127,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T10:31:34Z",
+"as_of_utc": "2026-12-18T11:27:16Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24125,7 +24154,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T10:31:00Z",
+"evidence_as_of_utc": "2026-12-18T11:26:53Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26225,8 +26254,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T10:31:34Z",
-"product_head": "d59e2729006022c29cc932ec6d7575d3ffe32d11",
+"product_committed_at_utc": "2026-12-18T11:27:16Z",
+"product_head": "fdd89eb54e14ca8af0bea4463617bc2a720dd325",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,

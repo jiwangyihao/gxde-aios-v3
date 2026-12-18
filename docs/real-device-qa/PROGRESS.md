@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 111 张实机图（GXDE OS 68 张、Windows 35 张、macOS 8 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 113 张实机图（GXDE OS 68 张、Windows 35 张、macOS 10 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 跨平台完整桌面（0.1.0）
 
@@ -16,9 +16,9 @@
 
 ### macOS arm64 完整桌面 0.1.0
 
-下载 [macOS arm64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)、[`SHA256SUMS`](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS)、[匹配源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)与[补充第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/THIRD-PARTY-LICENSES-ADDENDUM.txt)。此包仅作本地临时签名（ad hoc `-`，`org.gxde.gxde-aios-desktop`），未经 Developer ID 签名或 Apple 公证，最低系统声明 `macOS 27.2`。
+下载 [macOS arm64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)、[`SHA256SUMS`](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS)、[匹配源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)与[补充第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/THIRD-PARTY-LICENSES-ADDENDUM.txt)。此包设置 `-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0`（`LSMinimumSystemVersion=14.0`），内置 1024×1024 正式 `.icns` 应用图标（`org.gxde.gxde-aios-desktop`），仅作本地临时签名（ad hoc `-`），未经 Developer ID 签名或 Apple 公证。
 
-[实测版本 `194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b) 在 Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese 与随包 Node 24.12.0 + DSH 0.2.2-rc.1）脱离开发机 PATH 解包验通：120 个原生镜像均为单架构 arm64、17 个 QML 模块齐全、搬移后 `codesign --verify --deep --strict` 通过；`--chat`/`--portal`/`--todo` 独立与单实例转发三窗同显且退出 0；默认多线程 Metal 渲染，WindowServer 仅上屏列表可见且 AppKit 原生命中（含侧栏按钮）；随包宿主完成合成回环发题与冷重开零重发读回（同 `eventDigest`，17 次认证请求与 1 次 WebSocket 升级）。**边界：** M5 当前会话非人工点按与系统截屏均受限于 macOS TCC 及未开启 Automation Mode（`postAccess=0`、`captureAccess=0`、`axTrusted=0`），已备无注入人工复验脚本，不把未发生的人工点击计为通过。macOS Computer Use 沿用 DSH 官方 `@deepseek-ai/dsh-cua-bundle`。
+[实测版本 `fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) 在 Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese 与随包 Node 24.12.0 + DSH 0.2.2-rc.1）脱离 `QML2_IMPORT_PATH` 与开发机 PATH 解包验通：120 个单架构 arm64 镜像、17 个 QML 模块与 `.icns` 齐全，已移除 3 段冗余自定义 Mach-O `__TEXT` 节并改为全核构建，搬移后 `codesign --verify --deep --strict` 通过；`ShellHost.cpp` 修复长 `TMPDIR` 超过 104B `sun_path` 限制，实测 126B `TMPDIR` 自动回退 `/tmp/gx-<uid>-<12hex>` 并通过单实例转发与退出清锁；`--chat`/`--portal`/`--todo` 三入口上屏退出 0；随包宿主完成合成回环发题与冷重开零重发读回（同 `eventDigest`）；[2 张自有窗口渲染实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010)已目审。**边界：** M5 当前会话非人工点按与系统截屏均受限于 macOS TCC 及未开启 Automation Mode（`postAccess=0`、`captureAccess=0`、`axTrusted=0`），已备无注入人工复验脚本，不把未发生的人工点击计为通过。macOS Computer Use 沿用 DSH 官方 `@deepseek-ai/dsh-cua-bundle`。
 
 ### Linux Computer Use 独立社区版 v1.1.0
 
@@ -1218,11 +1218,11 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
 | Windows 11 · x64 · build 26340 | 完整便携桌面 `0.1.0`（[`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9)），Qt 6.10.2 x64 + 随包 Node/DSH + GXTK7/Bernese。 | 脱离开发机 PATH 解压验通三入口、主聊天 12 DIP 明暗前台毛玻璃与关闭/失焦回退、合成回环收发、待办与独立桌面传送门冷开读回、菜单退出 `desktop=0 host=0`。[完整桌面 0.1.0](#windows-x64-完整桌面-010) · [20 张实拍](GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010) |
-| macOS 27.2.1 · arm64 · Qt 6.10.3 | 完整桌面 `0.1.0`（[`194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b)），单架构 arm64 + 随包 Node/DSH + 正版 GXTK7/Bernese（ad hoc 签名，未公证）。 | 脱离开发机 PATH 验通三入口、单实例转发、随包宿主回环与冷读、Metal 上屏与 AppKit 原生命中（含侧栏按钮）、自然退出 0。非人工点按受 M5 TCC/Automation Mode 阻塞。[完整桌面 0.1.0](#macos-arm64-完整桌面-010) |
+| macOS 27.2.1 · arm64 · Qt 6.10.3 | 完整桌面 `0.1.0`（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低 `macOS 14.0`，含 `.icns`），单架构 arm64 + 随包 Node/DSH + 正版 GXTK7/Bernese（ad hoc 签名，未公证）。 | 脱离 `QML2_IMPORT_PATH` 与开发机 PATH 验通 126B 长 `TMPDIR` 转发、三入口、随包宿主回环冷读、Metal 上屏、AppKit 原生命中与自有窗口渲染实拍，自然退出 0。非人工点按受 M5 TCC 阻塞。[完整桌面 0.1.0](#macos-arm64-完整桌面-010) · [2 张实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010) |
 
 ### macOS 原生首窗与完整桌面复验
 
-旧试验中 `WindowServer` 仅上屏列表缺窗与 `0/6` 未命中已由同版 A/B 对照定位为旧 `qa-launch` 沙箱上下文所致；正常入口启动同版与完整桌面 `0.1.0`（[`194cfe3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/194cfe3c617373cc17bd2ca25a45db56030a433b)）在默认多线程 Metal（Apple M5，2360×1560）下均持续 `onScreen=listed=active=front=1`，AppKit 原生命中侧栏按钮及主窗坐标，自然退出 0。M5 当前会话的 `CGPreflightPostEventAccess`、`CGPreflightScreenCaptureAccess`、`AXIsProcessTrusted`、AppleEvents 与 `automationmodetool` 均无非人工授权，真实点击需设备所有人于前台执行，不将非人工阻塞或内部对照计为通过。
+旧试验中 `WindowServer` 仅上屏列表缺窗与 `0/6` 未命中已由同版 A/B 对照定位为旧 `qa-launch` 沙箱上下文所致；正常入口启动完整桌面 `0.1.0`（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低 `macOS 14.0`，修复长 `TMPDIR` 104B `sun_path` 回退）在默认多线程 Metal（Apple M5，2360×1560）下均持续 `onScreen=listed=active=front=1`，AppKit 原生命中侧栏按钮及主窗坐标，自然退出 0。M5 当前会话的 `CGPreflightPostEventAccess`、`CGPreflightScreenCaptureAccess`、`AXIsProcessTrusted`、AppleEvents 与 `automationmodetool` 均无非人工授权，真实点击需设备所有人于前台执行，不将非人工阻塞或内部对照计为通过。
 
 ## 按功能点逐项实机验收展示
 
