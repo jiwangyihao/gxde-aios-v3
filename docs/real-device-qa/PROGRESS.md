@@ -688,9 +688,18 @@ Linux 服务器上，三种连接分别发现并调用了同一个只读示例�
 
 Qt 端在独立 Xvfb 显示中操作并拍图；Windows 端在非活动桌面用原生辅助功能接口读回控件、按钮和提示，并核对同一进程的请求。Windows 截图是白帧，不作为成像证据。以下历史记录中的 Java、Node、Web 和 SDK 调用方不算第二个原生宿主。
 
-**Windows 退出修复。** [DSH Go v2.1.0 原版](https://github.com/ccch1mneyyy/dsh-Go/tree/605d8742fd3441e8242e39ae1f65b8e4abe0f572)和未修改的重编版在非活动桌面关窗时都返回 `0xC000041D`。窗口销毁过程中，回调再次访问了正在释放的 Flutter 控制器。请在该版本源码根目录用 `git apply` 应用[独立补丁](../../workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch)，再按上游流程重新构建 Windows 启动程序。只更新 GXDE Qt 不会修复原版 DSH Go。
+**Windows 退出修复。** [DSH Go v2.1.0 原版](https://github.com/ccch1mneyyy/dsh-Go/tree/605d8742fd3441e8242e39ae1f65b8e4abe0f572)和未修改的重编版在非活动桌面关窗时都返回 `0xC000041D`。窗口销毁过程中，回调再次访问了正在释放的 Flutter 控制器。只更新 GXDE Qt 不会修复原版 DSH Go。
 
 在同一台 Windows x64 设备上，除启动程序外，三个版本的 399 个文件逐一相同。修复版在引导页和会话置顶面板分别用标题栏关闭按钮与 `WM_CLOSE` 退出，四次应用自身的退出码均为 0，未留下应用窗口。面板两场分别完成置顶和取消置顶，状态与服务端读回一致。
+
+**本地重编 Windows x64 启动程序。** 在本仓库根目录运行以下命令。第一步需要联网、Git 和 Python 3.11+；[构建脚本](../../workspace/gxde-aios-platform/third-party/dsh-go/build-windows.py)会获取固定版本的上游源码和编译依赖，自动应用[退出补丁](../../workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch)。第二步需要 Windows x64、Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载和 Windows SDK。也可以把第一步生成的整个 `runner` 目录复制到编译机。
+
+```powershell
+python workspace/gxde-aios-platform/third-party/dsh-go/build-windows.py --prepare runner
+.\runner\build.cmd
+```
+
+将[上游 Windows x64 2.1.0 压缩包](https://github.com/ccch1mneyyy/dsh-Go/releases/tag/v2.1.0)解压到新目录，仅在这份副本中用 `runner\dsh_go.exe` 替换同名文件。不要覆盖原安装或混用其他版本。上述两步生成的程序已在 Windows 实机打开欢迎页，收到 `WM_CLOSE` 后应用进程返回 0，未遗留窗口。此方法供本地自用，修改版再分发须遵守[上游品牌和素材条款](https://github.com/ccch1mneyyy/dsh-Go/blob/v2.1.0/ASSETS.md)。
 
 ## 第四批：旧 Java 客户端能连接，但部分方法不兼容
 
