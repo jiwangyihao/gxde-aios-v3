@@ -1,6 +1,6 @@
 # GXDE AIOS
 
-GXDE 桌面使用 DSH 内核，完整应用尚未正式发版。[Windows 外观窗口预览版](#windows-上的-gxtk7-外观窗口) · [Mac 外观窗口预览版](#macos-上的-gxtk7-外观窗口) · [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项进度](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
+GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下载完整桌面](#跨平台完整桌面010) · [从源码运行](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项进度](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
 ## 总体进度
 
@@ -218,8 +218,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
    - [待办写源回归：只改测试；未提交草稿跨进程恢复未承诺 · `4c59615`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c596156a03ac4fbf0d1bc96dc4e3db04ce4c885)。
 4. **三端打包：**
    - **Linux：** Linux 打包源码已合入；W5 已独立复核候选；`5c8318b` 合并态源码专测同为 **47/47**。解包后三入口隔离 X11 冷启 **3/3** 的实包仍来自 `9cc6a1b`（Ubuntu 26.04.1 / Qt 6.10.2），不表示当前代码已重建发行包；没有原生安装/升级/卸载结论，二进制不在源码仓、未发布。 同源控件库在私有 Linux SDK 上清点和操作均通过（2/2）。 安装态控件、支撑库和 Bernese 的平台/切片检查已通过（Linux 3/3；Windows 交叉静态 1/1）。 新版打包专测 56/56；本机缺三项正版依赖，打包在 CMake 前停止，未生成新版正式包。
-   - **Windows：** [早期原机三窗实测](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)覆盖聊天、暂存、待办和主托盘退出。本次 Windows x64 实测通过两代随包 Host 启停、不可用入口隐藏及窗口暂存冷读。[原生网格正向选择和激活尚未实测](docs/real-device-qa/PROGRESS.md#windows-传送门与窗口跃迁)。
-   - **macOS：** arm64 原机用原正式应用和修订后的 GXTK7 SDK 绘出聊天正文，两次标准 Cmd-Q 均退出 0。三个屏幕点均未命中应用，前台交互待验。[正式窗口实拍](docs/real-device-qa/PROGRESS.md#macos-原生首窗)
+   - **Windows：** [x64 便携包](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010)已验证随包宿主、聊天与冷读、传送门、待办和退出。[原生网格正向选择和激活](docs/real-device-qa/PROGRESS.md#windows-传送门与窗口跃迁)尚未实测。
+   - **macOS：** [Apple 芯片完整桌面](docs/real-device-qa/PROGRESS.md#macos-原生首窗与完整桌面复验)在 M5 上能正常上屏，原生命中测试及三入口转发通过。前台真实点按、Developer ID 签名和公证待验。
 5. **官方 DSH + 浏览器：** 模型、账号、会话、审批与代理任务交给官方 DSH；个人 Todo 仍由专用插件单写。`dsh-base` 与两个官方浏览器插件均为 **0.2.2-rc.1**，Playwright MCP **0.0.80**；浏览器默认关闭、显式启用隔离无头 Chromium，不接管已有浏览器，导航/快照不逐次弹审批。F111 取消的是独立浏览器子代理，不是官方工具。
 6. **8 项新增能力（N01–N08，不计入上表）：**
 

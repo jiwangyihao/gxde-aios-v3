@@ -67,7 +67,7 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 [对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gx7-window-macos-arm64-v0.1.0/gx7-window-0.1.0-source.tar.gz)包含[窗口源码和补丁](https://github.com/jiwangyihao/gxde-aios-v3/tree/39542691bf30fd6dd92440eefa9e715c8b8ad936/workspace/gxde-aios-platform/gxtk7-cross/gx7)、[打包脚本](https://github.com/jiwangyihao/gxde-aios-v3/blob/39542691bf30fd6dd92440eefa9e715c8b8ad936/workspace/gxde-aios-desktop/packaging/macos/deploy_window.py)及固定版本的 GXTK7、Bernese 和 QWindowKit 构建源码。许可和署名见 `gx7-window.app/Contents/Resources/share/doc/gxde-gxtk7-cross/`。
 
-[同窗实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-外观窗口)显示了色带反转、深色外观、12 与 8 DIP 圆角，以及遮罩冲突时的不透明回退。移除冲突后，毛玻璃恢复。测试通过包外 Qt 工具操作自有窗口，关窗后应用正常退出。正式聊天窗的[前台交互](#macos-原生首窗)仍待验证。
+[同窗实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-外观窗口)显示了色带反转、深色外观、12 与 8 DIP 圆角，以及遮罩冲突时的不透明回退。移除冲突后，毛玻璃恢复。测试通过包外 Qt 工具操作自有窗口，关窗后应用正常退出。正式聊天窗的[前台交互](#macos-原生首窗与完整桌面复验)仍待验证。
 
 ## 回执丢失与跨会话重连
 
@@ -1354,7 +1354,7 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 
 2026-12-03，GXDE OS 25.5 / KWin X11、Qt 6.10.1、168 DPI。`564556cdface` 用独立的 `zh_CN` 和 `fr_CA` 资料分别启动正式 `--chat`，接入同版隔离回环宿主后进入两页设置。**003 通过，限实际显示的文案。** 中文标题、按钮、说明和三个第一方名称正确；`fr_CA` 下目标应用文案回退英文，包 ID 和 `ok` 保持原样。[两种语言的实测记录](#w9-lnx-003设置页双语实拍)。未操作配对、远控或插件启停。
 
-**其他平台。** 分别见[Windows 三窗的实测范围](#windows-11-x64三个原生窗口)和[macOS 原生首窗记录](#macos-原生首窗)。
+**其他平台。** 分别见[Windows 三窗的实测范围](#windows-11-x64三个原生窗口)和[macOS 原生首窗记录](#macos-原生首窗与完整桌面复验)。
 
 ## 缺陷修复与复验
 
