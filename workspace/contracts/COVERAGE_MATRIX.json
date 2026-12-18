@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T04:24:50Z",
+"as_of_utc": "2026-12-18T04:41:35Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T04:24:24Z",
+"evidence_as_of_utc": "2026-12-18T04:41:18Z",
 "features": [
 {
 "architecture": {
@@ -17547,8 +17547,8 @@
 "name": "可复用测试与协议样例",
 "progress": {
 "acceptance": "按输入、事件、可见效果或错误验收，不以源码文本匹配替代",
-"as_of_utc": "2026-12-18T03:32:04Z",
-"boundary": "GXDE OS 上的 GXDE Qt 6.8.2 与 Windows x64 上独立发行的 DSH Go 2.1.0 Flutter 分别装载原生面板。两端共享一套正式 Cordis 插件后端、使用不同合成会话，不代表两个独立后端。Windows 验原生控件与请求，不验截图。功能调用完成后，DSH Go 在该非活动桌面关闭时返回 0xC000041D，不计正常退出。",
+"as_of_utc": "2026-12-18T04:41:35Z",
+"boundary": "GXDE Qt 和 DSH Go 2.1.0 Windows 两个原生界面共享同一正式插件后端，使用不同合成会话。Windows 以控件和请求读回核验。原版关闭异常；应用配套补丁后单独复验引导页和插件面板，四场均正常退出。",
 "closed": true,
 "device": true,
 "evidence": [
@@ -17695,9 +17695,24 @@
 "summary": "两端分别读取相同的 gxde-plugin-workspace 0.1.0 原生声明，session-pin 均已就绪。各从面板置顶、取消并刷新，登记状态依次为一项和零项。第三次请求到达插件前归档本会话，两个面板均提示须选择未归档的会话，未重新置顶。",
 "tested_at_utc": "2026-12-18T03:32:04Z",
 "timestamp_basis": "取 Windows 原生面板归档拒绝后最后一次视图读回时间，摘要覆盖从正式宿主启动至此次读回的 20 条事件。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64 非活动测试桌面。修复需要给上游 v2.1.0 应用独立补丁并重建启动程序，未改变上游原版。",
+"commit": "44d5613a0b9cb9c53c93f8d3aed2580c8e014ef1",
+"evidence_digest": "1a1ef403374d41a5267a0620253e53a4f3dd7be6595256ec037b6f26a0506092",
+"id": "dsh-go-windows-native-exit-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/44d5613a0b9cb9c53c93f8d3aed2580c8e014ef1",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T04:41:18Z",
+"summary": "原版和未修重编版均返回 0xC000041D。修复版在引导页、插件面板分别以标题栏关闭和 WM_CLOSE 退出，应用自身四次均返回 0。面板置顶和取消置顶均生效，十个测试服务进程全部正常退出。",
+"tested_at_utc": "2026-12-18T04:31:03Z",
+"timestamp_basis": "最后一场插件面板关闭的退出码记录时间；核验时间和摘要取自六组应用退出、服务及清理的复核日志。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T03:32:04Z",
+"evidence_as_of_utc": "2026-12-18T04:41:18Z",
 "historical_boundary": "仍需证明旧 ACP 样例与目标两宿主的完整兼容边界，夹具本身不记分。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -17792,6 +17807,13 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/71b9b51f6dbee8e792268cb91080c15e7007850c/workspace/gxde-aios-plugins/packages/workspace/src/panel.ts",
 "path": "workspace/gxde-aios-plugins/packages/workspace/src/panel.ts"
+},
+{
+"basis": "dsh-go-windows-native-exit-1218",
+"blob": "92caf4cc5ce54c3a9c8aaf3ace8f037880c3c54f",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/44d5613a0b9cb9c53c93f8d3aed2580c8e014ef1/workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch",
+"path": "workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch"
 }
 ],
 "state": "accepted-in-scope"
@@ -23995,7 +24017,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T04:24:50Z",
+"as_of_utc": "2026-12-18T04:41:35Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24022,7 +24044,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T04:24:24Z",
+"evidence_as_of_utc": "2026-12-18T04:41:18Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26122,8 +26144,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T04:24:50Z",
-"product_head": "f17c60422aefcf31df21b247e5d7cedf3e22b7ce",
+"product_committed_at_utc": "2026-12-18T04:41:35Z",
+"product_head": "44d5613a0b9cb9c53c93f8d3aed2580c8e014ef1",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,

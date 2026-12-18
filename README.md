@@ -21,7 +21,7 @@ GXDE 桌面使用 DSH 内核，完整应用尚未正式发版。[Windows 外观�
 
 按实机通过、仅隔离通过、未过三类统计，每项只计一次。代码合入单列，不代表验收通过。
 
-**通过范围：** [跨屏跃迁](docs/real-device-qa/PROGRESS.md#跨屏拖放账号撤销和文件恢复)使用带补丁的 gxde-wlcom 和实机上的两个嵌套 Wayland 输出，不代表原版合成器或物理双屏通过。[双原生宿主](docs/real-device-qa/PROGRESS.md#同一插件在两个原生宿主上如何工作)验证 GXDE Qt 与 DSH Go Windows 共用插件后端时的面板交互，不涵盖 DSH Go 退出异常。
+**通过范围：** [跨屏跃迁](docs/real-device-qa/PROGRESS.md#跨屏拖放账号撤销和文件恢复)使用带补丁的 gxde-wlcom 和实机上的两个嵌套 Wayland 输出，不代表原版合成器或物理双屏通过。[双原生宿主](docs/real-device-qa/PROGRESS.md#同一插件在两个原生宿主上如何工作)验证 GXDE Qt 与 DSH Go Windows 共用插件后端时的面板交互。DSH Go 2.1.0 的 Windows 退出修复需要[单独打补丁](workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch)并重新构建。
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
