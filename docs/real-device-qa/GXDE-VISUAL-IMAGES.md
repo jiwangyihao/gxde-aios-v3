@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **161 张**应用窗口截图，其中 GXDE OS 25.5 有 116 张，Windows x64 有 35 张，macOS arm64 有 10 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **173 张**截图，其中 GXDE OS 25.5 有 124 张，Windows x64 有 36 张，macOS arm64 有 10 张，另有 Linux 隔离组件图 3 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -81,6 +81,53 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [A veth up 后原待决审批恢复，cedar 草稿未发送](images/n02-real-link-a-original-approval-recovered.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `bacda1e3a77f15921fbdcb08af150b90a02fa795127f577d637b68ae330f812e` |
 | [A 明确拒绝后两宿主均终态，审批按钮不可再次操作](images/n02-real-link-both-owned-terminal.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `bd0e65a319dcba1c70ec667d61cec4b3123bab96f2b841e2d4fb15a3cab6d47d` |
 | [终态二次 down/up 后 A 历史、拒绝与草稿保持](images/n02-real-link-terminal-history-and-drafts-recovered.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `20c177597e999cbc600da22072aa26b5169591c218ee1238d2aadcfe066f7fcd` |
+
+## 双宿主分别重启
+
+GXDE OS 25.5 私有 X11 显示。保持桌面窗口不变，分别终止两个宿主再用原数据启动。未完成的审批和问答不会在恢复后自动执行。[持久记录与复验方法](PROGRESS.md#双宿主分别重启)。
+
+| 四个不同内容回合同时待决；当前 B-b 问答尚未选择 | B-b 明确提交 green ribbon，原生问答结算一次 |
+| --- | --- |
+| [![四个不同内容回合同时待决；当前 B-b 问答尚未选择](images/n02-host-01-four-pending-B-question.png)](images/n02-host-01-four-pending-B-question.png) | [![B-b 明确提交 green ribbon，原生问答结算一次](images/n02-host-02-B-answer-settled.png)](images/n02-host-02-B-answer-settled.png) |
+
+| A Host 停止前：原 A-b 问答待决 | 仅 A Host 被 SIGKILL；桌面进程与原会话保留，旧请求不可操作 |
+| --- | --- |
+| [![A Host 停止前：原 A-b 问答待决](images/n02-host-03-A-before-host-stop.png)](images/n02-host-03-A-before-host-stop.png) | [![仅 A Host 被 SIGKILL；桌面进程与原会话保留，旧请求不可操作](images/n02-host-04-A-host-stopped-same-desktop.png)](images/n02-host-04-A-host-stopped-same-desktop.png) |
+
+| A Host 重启后恢复原 A-b 对话；工具安全中断，不重发 | B Host 停止前：原 B-a read 审批待决 |
+| --- | --- |
+| [![A Host 重启后恢复原 A-b 对话；工具安全中断，不重发](images/n02-host-05-A-recovered-original-history.png)](images/n02-host-05-A-recovered-original-history.png) | [![B Host 停止前：原 B-a read 审批待决](images/n02-host-03-B-before-host-stop.png)](images/n02-host-03-B-before-host-stop.png) |
+
+| 仅 B Host 被 SIGKILL；桌面保持，旧审批不可操作 | B Host 重启后恢复原 B-a 对话；read 未获批准且未执行 |
+| --- | --- |
+| [![仅 B Host 被 SIGKILL；桌面保持，旧审批不可操作](images/n02-host-04-B-host-stopped-same-desktop.png)](images/n02-host-04-B-host-stopped-same-desktop.png) | [![B Host 重启后恢复原 B-a 对话；read 未获批准且未执行](images/n02-host-05-B-recovered-original-history.png)](images/n02-host-05-B-recovered-original-history.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [四个不同内容回合同时待决；当前 B-b 问答尚未选择](images/n02-host-01-four-pending-B-question.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `6426d015bdb3ef054c49f2e740d52f91cb511cca307550d73a4e28edf4751daf` |
+| [B-b 明确提交 green ribbon，原生问答结算一次](images/n02-host-02-B-answer-settled.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `99d7bf7ea41120e29912eac9eaa779cf7b3f063f9f2d975c1a3d4195338a6a61` |
+| [A Host 停止前：原 A-b 问答待决](images/n02-host-03-A-before-host-stop.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `2d2eda240638b77f1cbaffe6d7e3adc2f39029f42990697a70d72a90f1248d71` |
+| [仅 A Host 被 SIGKILL；桌面进程与原会话保留，旧请求不可操作](images/n02-host-04-A-host-stopped-same-desktop.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `dbf238d162196e6c5db7398ab1ac6a5529500f68457942234432f6ebb8cf9652` |
+| [A Host 重启后恢复原 A-b 对话；工具安全中断，不重发](images/n02-host-05-A-recovered-original-history.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `1f47fc958d33c44684471dcc7410b85a75f252a0ab7edc758da01c79a14a05e9` |
+| [B Host 停止前：原 B-a read 审批待决](images/n02-host-03-B-before-host-stop.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `ae80df25fd802f54a062adadddc8a2b8a04e1b0849fa570c02b57dd223e6d675` |
+| [仅 B Host 被 SIGKILL；桌面保持，旧审批不可操作](images/n02-host-04-B-host-stopped-same-desktop.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `d9a665eea296165ec67f79966d3f7a8cc444cae6db45a7d6eaf582261747449f` |
+| [B Host 重启后恢复原 B-a 对话；read 未获批准且未执行](images/n02-host-05-B-recovered-original-history.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1800×1200 | `d5b0daceeb86700d2feb775f84b3e8371e60b2bea7db91aa45e794384c47ec47` |
+
+## 可选 MCP 服务故障与恢复
+
+Linux 独立 X11 窗口中的正式设置组件，使用真实托管引擎；不是整包主窗实拍。故障提示只出现在受影响的服务下。修复程序后需明确重启。[启动与恢复结果](PROGRESS.md#可选-mcp-服务故障与恢复)。
+
+| 程序不可用，另一项仍可用 | 服务启动失败，配置保留 |
+| --- | --- |
+| [![程序不可用，另一项仍可用](images/R127-mcp-unavailable.png)](images/R127-mcp-unavailable.png) | [![服务启动失败，配置保留](images/R127-mcp-activation-failed.png)](images/R127-mcp-activation-failed.png) |
+
+[![修复后两项均可用](images/R127-mcp-recovered.png)](images/R127-mcp-recovered.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [程序不可用，另一项仍可用](images/R127-mcp-unavailable.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `544e5d3f3fc8472c8923d2dace558ae7aef11414123d0fc8b0f545434e307421` |
+| [服务启动失败，配置保留](images/R127-mcp-activation-failed.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `a6f014160e15e2ea1a0bb9e5f7ad81e4a2d10fd3a7ca38328eff728c0879ec6f` |
+| [修好原路径并重启后恢复](images/R127-mcp-recovered.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 960×720 | `a663672a3b8ff70fe8a9d78016556275df455b9983750c79e055f8568a24c73b` |
 
 ## Linux 桌面与六个扩展位
 
@@ -354,6 +401,16 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [2× 副屏的原始接收窗](images/portal-cross-secondary-before.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `469b169beaadad5a68736f51fe6bdfba8b5eaa1d4c955f00c409da55afd1ab8a` |
 | [同次拖动，2× 副屏选中缩略图](images/portal-cross-secondary-selected.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `46701c3f63bf4f246a96cf7d788f22889ef44dfc8648804646f7e5900abc47ae` |
 | [松手后网格关闭，指针在原窗外](images/portal-cross-secondary-released.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `f5c97f5e34f0bafb6b3008e104b86daaa04a23352c77778eff86bd0ef80eeba3` |
+
+## Windows 非输入桌面
+
+在 Windows 11 的独立非输入桌面运行正式图形组件，经 `--daemon` 和 `--portal` 打开传送门。未切换输入桌面，未发送输入。窗口未展示目标卡片，暂存区只读。这是拒绝路径，不是正向选窗、激活或投递证明。[受测文件与环境](R126-N07Win.json)。
+
+[![非输入桌面上的只读暂存区](images/r126-n07win-inactive-guard.png)](images/r126-n07win-inactive-guard.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- |
+| [未开放选窗](images/r126-n07win-inactive-guard.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 735×322 | `e3e0e8efa8fa005a8c883c163c2ace1c21d4da9e4ab33a2f56a2706f33587145` |
 
 ## Windows x64 传送门
 

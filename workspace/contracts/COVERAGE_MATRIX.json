@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T13:34:06Z",
+"as_of_utc": "2026-12-18T14:26:05Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T13:34:06Z",
+"evidence_as_of_utc": "2026-12-18T14:26:03Z",
 "features": [
 {
 "architecture": {
@@ -22053,8 +22053,8 @@
 "name": "多会话并发与断线恢复",
 "progress": {
 "acceptance": "两个 Host/工作区并行发起不同内容，断开物理 WS 重连，持久序列、工具/问答归属和去重均正确。",
-"as_of_utc": "2026-12-18T13:22:02Z",
-"boundary": "GXDE OS 实机私有网络命名空间；实际关闭、恢复专用网络接口，未断开日用网络。该场未重启宿主。",
+"as_of_utc": "2026-12-18T14:26:03Z",
+"boundary": "分场验证独立网卡断开与宿主进程终止恢复。仅验证 GXDE OS；未恢复旧的未决操作，不外推跨平台。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22189,16 +22189,31 @@
 "summary": "同一桌面两宿主经两条专用 veth 并行，切断 A 后 B 的拒绝只结算 B；恢复后 A 待决卡和草稿保留。两个会话各 25 条持久事件、各一问一决，无补发。",
 "tested_at_utc": "2026-12-18T13:10:09Z",
 "timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "分场验证独立网卡断开与宿主进程终止恢复。仅验证 GXDE OS；未恢复旧的未决操作，不外推跨平台。",
+"commit": "5d64590b615002ded8e974398b041df80d839057",
+"evidence_digest": "109983f61b780f3171ac27e33ae7b5f3982249eb2af8391305796efb1a76ab84",
+"id": "gxde-independent-host-restarts-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T14:26:03Z",
+"summary": "GXDE OS 两宿主四会话分别重启，桌面进程及窗口保持，历史前缀一致，已结算操作不重复，未决操作中断。",
+"tested_at_utc": "2026-12-18T13:48:39Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T13:22:02Z",
+"evidence_as_of_utc": "2026-12-18T14:26:03Z",
 "historical_boundary": "真实模型并发、Qt 可见隔离、无 mux 读者时完成并经新快照无重复恢复均已验；尚未在同一物理断开期间检验真实未决工具/问答的跨代重投与不可双结算。",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "同一桌面两宿主经两条专用 veth 并行，切断 A 后 B 的拒绝只结算 B；恢复后 A 待决卡和草稿保留。两个会话各 25 条持久事件、各一问一决，无补发。",
+"device": "GXDE OS 两宿主四会话分别重启，桌面进程及窗口保持，历史前缀一致，已结算操作不重复，未决操作中断。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -24309,7 +24324,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T13:34:06Z",
+"as_of_utc": "2026-12-18T14:26:05Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24336,7 +24351,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T13:34:06Z",
+"evidence_as_of_utc": "2026-12-18T14:26:03Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26436,8 +26451,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T13:14:17Z",
-"product_head": "5cacb233967353f0e9a112cfce6a14cd2df8e4d4",
+"product_committed_at_utc": "2026-12-18T14:21:28Z",
+"product_head": "b26ad7f1920423a6e5681a3c7c56bf5ad3881f21",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,
