@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **196 张**截图（GXDE OS 129 张、Windows 36 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **197 张**截图（GXDE OS 129 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -518,6 +518,22 @@ Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 De
 | [同次拖动，2× 副屏选中缩略图](images/portal-cross-secondary-selected.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `46701c3f63bf4f246a96cf7d788f22889ef44dfc8648804646f7e5900abc47ae` |
 | [松手后网格关闭，指针在原窗外](images/portal-cross-secondary-released.png) | [`bf594e3a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bf594e3ae8a42cb8b07f65843a4745227bf2741c) | 1280×720 | `f5c97f5e34f0bafb6b3008e104b86daaa04a23352c77778eff86bd0ef80eeba3` |
 
+## Windows 本地限窗同意窗
+
+受测提交为 [`eeefed88`](https://github.com/jiwangyihao/gxde-aios-v3/commit/eeefed8851e895d0369a176690940aca7e4df19d)。GXDE 本地限窗同意层保护 DSH 官方 Windows 后端 `cua-driver-native`（适配器 `0.2.2-rc.1`、SDK `0.28.0`），不是替换官方后端。本批只在独立私有 Win32 桌面运行自有合成目标 `R130 WinConsent - OWNED SYNTHETIC WINDOW`，**未切换至该私有桌面、未改变系统权限、未派发输入，默认拒绝**；不据此扩大已发布完整桌面包的能力范围。
+
+[![Windows 本地限窗同意窗：默认拒绝，自有合成目标](images/windows-local-window-consent-default-deny.png)](images/windows-local-window-consent-default-deny.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [本地限窗请求：只读、1000 ms、默认拒绝](images/windows-local-window-consent-default-deny.png) | [`eeefed88`](https://github.com/jiwangyihao/gxde-aios-v3/commit/eeefed8851e895d0369a176690940aca7e4df19d) | 666×289 | `c9ff4228d9d76d44631a293a66b2350d8a8ac700ad2b5ad801df6746a69385a1` |
+
+原图为自有 HWND 的 `PrintWindow` 取景，直接复制 `owned-safety.png`，完整保留窗口边界与黑色窗外区域，未裁剪、缩放、遮盖、拼接或修图。逐图目检仅见自有程序标题、合成目标名及临时 PID/HWND，没有私人桌面、账号、路径、凭据或私人正文；PNG 不含文本类元数据。
+
+`result.json` 与 `device-run-final.log` 只支持未回答请求返回 `revoked`、目标窗口销毁重建后返回 `destroyed` 的拒绝路径。画面中的 Allow、Deny / Revoke、EMERGENCY STOP 仅证明控件可见；**未观察到本人授权、授权后的读取与租约到期、在途主动撤销或物理急停**，不以会话结束或杀进程代替急停证明，不新增功能实机通过。
+
+同批的 `owned-before.png`、`owned-after.png` 均已目检：两张都是输入区空白的自有合成测具，不是产品图，未入公开图片目录，也不计入图库。
+
 ## Windows 非输入桌面
 
 在 Windows 11 的独立非输入桌面运行正式图形组件，经 `--daemon` 和 `--portal` 打开传送门。未切换输入桌面，未发送输入。窗口未展示目标卡片，暂存区只读。这是拒绝路径，不是正向选窗、激活或投递证明。[受测文件与环境](R126-N07Win.json)。
@@ -698,7 +714,7 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
-本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 196 张。
+本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库的 197 张。
 
 | 原文件 | 展示变更 | 新图或处置 |
 | --- | --- | --- |
