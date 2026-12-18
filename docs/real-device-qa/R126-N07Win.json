@@ -1,0 +1,33 @@
+{
+  "version": "0.1.0",
+  "platform": "windows-x64",
+  "commit": "9f72eb92c1e392ca39146cbfcc9858fb29ae19a9",
+  "packageSha256": "b62bb63c07c26624bc27a6005321a4f5bde7d1179b0b23f4a827238d4d84bcf4",
+  "desktopExeSha256": "3b98987a74984f029441fe68aa8e80e29d5dcf7090fd63eded3bbc3c92f9d0b3",
+  "sourceSha256": "5108918c06d64863709909f23a9a499a6497241529abc4c1dd6e2939aa0c5efd",
+  "componentSha256": "f7706338fb2d042ad6fead3e47b6628b93e3834ebd068d535cf2fe24feda573c",
+  "scope": "原样图形组件，正式 --daemon 与 --portal 入口；不含随包宿主验收",
+  "probe": {
+    "source": "workspace/gxde-aios-desktop/tests/windows_grid/WindowsGridProbe.cs",
+    "sourceSha256": "8d90483a381dd020a663285270ded76c8ace490cdd1369098da0e4c6f4736b64",
+    "exeSha256": "f068736ab39d076b0d92d5ddafec33c6bcdc71b45f2a75500904cdaaecbb20d5"
+  },
+  "images": [
+    {
+      "path": "docs/real-device-qa/images/r126-n07win-inactive-guard.png",
+      "source": "R126/N07Win/raw/inactive/inactive-04/scale-1/inactive-guard.png",
+      "entry": "daemon → portal",
+      "width": 735,
+      "height": 322,
+      "sha256": "e3e0e8efa8fa005a8c883c163c2ace1c21d4da9e4ab33a2f56a2706f33587145",
+      "state": "非输入 Win32 桌面：未开放窗口选择，暂存区只读",
+      "foreground": false,
+      "os": "Windows 11 x64 10.0.26340.0",
+      "desktopPixels": [2560, 1600],
+      "windowDpi": 168,
+      "qtScaleFactor": 1,
+      "capture": "Win32 PrintWindow，未裁剪、未改像素",
+      "coverage": "仅非输入桌面的拒绝路径；不是正向选窗、激活或投递证据"
+    }
+  ]
+}
