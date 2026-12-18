@@ -104,9 +104,8 @@ void Navigation::appearance()
     auto *opener = main->findChild<QQuickItem *>("desktopMenuButton");
     QVERIFY(opener);
     QVERIFY(openMenuAction(main, "settingsMenuItem"));
-    auto *settings = main->findChild<QQuickWindow *>("settingsDialog");
-    QVERIFY(settings);
-    QTRY_VERIFY(settings->isExposed());
+    QQuickWindow *settings = nullptr;
+    QTRY_VERIFY((settings = main->findChild<QQuickWindow *>("settingsDialog")) && settings->isExposed());
     QTest::keyClick(settings, Qt::Key_Escape);
     QTRY_VERIFY(!settings->isVisible() && QGuiApplication::focusWindow() == main && opener->hasActiveFocus());
     QVERIFY(openMenuAction(main, "chatAppearanceButton"));

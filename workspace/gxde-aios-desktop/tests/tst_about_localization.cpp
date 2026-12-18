@@ -326,14 +326,16 @@ private slots:
         QTRY_VERIFY(win->isExposed());
         auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
         auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
-        auto *dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
-        QVERIFY(menu && settings && dialog && dialog != win);
+        QQuickWindow *dialog = nullptr;
+        QVERIFY(menu && settings);
+        QVERIFY(!win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")));
         menu->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(win, Qt::Key_Space);
         QTRY_VERIFY(settings->hasActiveFocus());
         QVERIFY(settings->window());
         QTest::keyClick(settings->window(), Qt::Key_Return);
-        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
+        QTRY_VERIFY((dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")))
+                    && dialog != win && dialog->isVisible() && dialog->isExposed());
 
         // An authenticated external engine is usable, but the local Stop and Restart controls cannot act on it.
         app.transport.login(peer.launch());
@@ -435,10 +437,9 @@ private slots:
         QTRY_VERIFY(win->isExposed());
         auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
         auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
-        auto *dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
-        QVERIFY(menu && settings && dialog && dialog != win);
-        QCOMPARE(dialog->transientParent(), win);
-        QCOMPARE(dialog->modality(), Qt::WindowModal);
+        QQuickWindow *dialog = nullptr;
+        QVERIFY(menu && settings);
+        QVERIFY(!win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")));
         menu->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(win, Qt::Key_Space);
         QTRY_VERIFY(settings->hasActiveFocus());
@@ -448,9 +449,13 @@ private slots:
         QVERIFY(menuAccessibility->state().focused && !menuAccessibility->state().disabled);
         QVERIFY(settings->window());
         QTest::keyClick(settings->window(), Qt::Key_Return);
-        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
-        auto *navigation = windowItem(dialog, QStringLiteral("settingsNavigation"));
-        QVERIFY(navigation && navigation->window() == dialog);
+        QTRY_VERIFY((dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")))
+                    && dialog != win && dialog->isVisible() && dialog->isExposed());
+        QCOMPARE(dialog->transientParent(), win);
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
+        QQuickItem *navigation = nullptr;
+        QTRY_VERIFY((navigation = windowItem(dialog, QStringLiteral("settingsNavigation")))
+                    && navigation->window() == dialog);
         auto *list = QAccessible::queryAccessibleInterface(navigation);
         QVERIFY(list && list->role() == QAccessible::List);
         QCOMPARE(list->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", "设置分区"));
@@ -640,8 +645,9 @@ private slots:
         auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
         QTRY_VERIFY(main && main->isExposed());
         emit app.extensions.pageRequested(QStringLiteral("plugins"));
-        auto *dialog = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
-        QTRY_VERIFY(dialog && dialog->isExposed());
+        QQuickWindow *dialog = nullptr;
+        QTRY_VERIFY((dialog = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog")))
+                    && dialog->isExposed());
         auto *section = windowItem(dialog, QStringLiteral("settingsSection_extensions"));
         QVERIFY(section);
         auto row = [](const char *pkg, const QString &title) {

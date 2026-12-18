@@ -21,12 +21,23 @@ class MigrationTest : public QObject {
     QString source;
     const QString panelKey = QStringLiteral("panel/hideOnFullscreen");
 
-    void preview(AppEnvironment &app) {
+    void preview(AppEnvironment &app, bool fromSettings = false) {
         QVERIFY(app.load());
         app.activate("chat");
         auto *window = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
         QVERIFY(window); QTRY_VERIFY(window->isExposed());
-        app.preferenceMigration.choose(window);
+        QVERIFY(!window->findChild<QQuickWindow *>("settingsDialog"));
+        auto *migration = window->findChild<QQuickWindow *>("preferenceMigrationDialog");
+        QVERIFY(migration);
+        QCOMPARE(migration->transientParent(), window);
+        QQuickWindow *owner = window;
+        if (fromSettings) {
+            QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+            QTRY_VERIFY((owner = window->findChild<QQuickWindow *>("settingsDialog"))
+                        && owner->isActive() && owner->isExposed());
+            QTRY_COMPARE(migration->transientParent(), owner);
+        }
+        app.preferenceMigration.choose(owner);
         QFileDialog *dialog = nullptr;
         QTRY_VERIFY((dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) && dialog->isVisible());
         QCOMPARE(dialog->fileMode(), QFileDialog::ExistingFile);
@@ -36,6 +47,8 @@ class MigrationTest : public QObject {
         QTRY_VERIFY(open->isEnabled()); QTest::mouseClick(open, Qt::LeftButton);
         QTRY_VERIFY(!app.preferenceMigration.choosing());
         QVERIFY(app.preferenceMigration.capacityNotice());
+        QTRY_VERIFY(migration->isExposed());
+        QCOMPARE(migration->transientParent(), owner);
     }
 private slots:
     void initTestCase() {
@@ -82,6 +95,23 @@ private slots:
         QCOMPARE(app.preferenceMigration.todoReason(), QStringLiteral("已迁移"));
         QVERIFY(!QSettings().contains(panelKey)); QCOMPARE(QSettings().value("unrelated/keep").toString(), QStringLiteral("unchanged"));
         QVERIFY(!DeskStore().todoOnTop());
+    }
+    void previewFromSettingsReturnsToItsOwner() {
+        auto host = createShellHost(); AppEnvironment app(*host);
+        preview(app, true);
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
+        auto *settings = main->findChild<QQuickWindow *>("settingsDialog");
+        auto *migration = main->findChild<QQuickWindow *>("preferenceMigrationDialog");
+        QVERIFY(settings && migration);
+        QCOMPARE(migration->transientParent(), settings);
+        auto *cancel = migration->findChild<QQuickItem *>("cancelPreferenceMigration");
+        QTRY_VERIFY(cancel && cancel->hasActiveFocus());
+        QTest::keyClick(migration, Qt::Key_Space);
+        QTRY_VERIFY(!migration->isVisible() && settings->isActive());
+        QVERIFY(!QSettings().contains(panelKey));
+        QCOMPARE(main->findChild<QQuickWindow *>("settingsDialog"), settings);
+        QTest::keyClick(settings, Qt::Key_Escape);
+        QTRY_VERIFY(!settings->isVisible() && main->isActive());
     }
 
     void keyboardCanReadLastNoticeBeforeApplying() {
