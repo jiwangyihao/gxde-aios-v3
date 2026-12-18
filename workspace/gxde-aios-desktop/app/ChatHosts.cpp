@@ -72,6 +72,7 @@ void ChatHosts::observeHost(int index) {
     host.management->setSession(host.engine->selectedSession());
     connect(host.engine, &ChatEngine::selectedSessionChanged, host.management,
             [engine = host.engine, management = host.management] { management->setSession(engine->selectedSession()); });
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
     connect(host.engine, &ChatEngine::approvalPending, this,
             [this, index, host](const QString &session, const QString &event, quint64 epoch) {
         if (!m_window) return;
@@ -79,6 +80,7 @@ void ChatHosts::observeHost(int index) {
             && m_window->visibility() != QWindow::Minimized && host.engine->selectedSessionId() == session;
         if (!visible) host.notices->publish(session, event, epoch);
     });
+#endif
 }
 
 bool ChatHosts::hasActiveTurn() const {

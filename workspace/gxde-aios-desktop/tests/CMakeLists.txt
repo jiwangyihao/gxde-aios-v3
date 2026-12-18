@@ -7,6 +7,11 @@ foreach(name IN LISTS native_tests)
     target_compile_definitions(tst_${name} PRIVATE GXDE_CONTRACTS_DIR="${GXDE_CONTRACTS_DIR}")
     add_test(NAME ${name} COMMAND tst_${name})
 endforeach()
+if(TARGET GXDE::Notifications)
+    # Exercise the linked adapter even when publication is disabled in the desktop.
+    target_link_libraries(tst_notifiedapproval PRIVATE GXDE::Notifications)
+    target_compile_definitions(tst_notifiedapproval PRIVATE GXDE_TEST_NOTIFICATION_ADAPTER)
+endif()
 # Load the same Qt-selected QML resources and type registrations as the installed application.
 target_link_libraries(tst_desk PRIVATE gxde_app)
 target_link_libraries(tst_engine PRIVATE gxde_app)
@@ -630,7 +635,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
         set_tests_properties(chat_markdown_presentation_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 155)
     endif()
     find_program(GXDE_TEST_DUNST NAMES dunst DOC "Real notification frontend for the isolated F021 test")
-    if(TARGET GXDE::Notifications AND GXDE_TEST_DUNST)
+    if(gxde_native_notifications AND GXDE_TEST_DUNST)
         foreach(scenario live expired)
             add_test(NAME approval_notification_${scenario}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/notification_navigation_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
