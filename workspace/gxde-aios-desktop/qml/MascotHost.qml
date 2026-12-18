@@ -11,6 +11,23 @@ Item {
     implicitWidth: visible ? Math.max(credit.implicitWidth + 2 * Metrics.spaceS, controls.implicitWidth) : 0
     implicitHeight: visible ? contents.implicitHeight : 0
     visible: host.mascotSource.length > 0 && mascot.status === Image.Ready
+
+    component MascotAction: GX.ToolButton {
+        id: action
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: text
+        contentItem: GX.Label {
+            text: action.text
+            font: action.font
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            // The light hover and press gradients need dark ink, unlike their dark counterparts.
+            color: !GX.GxdePalette.dark && action.enabled ? GX.GxdePalette.buttonText
+                                                         : GX.GxdePalette.buttonTextColor(action, false)
+        }
+    }
+
     ColumnLayout {
         id: contents
         width: root.width
@@ -61,19 +78,15 @@ Item {
             id: controls
             Layout.alignment: Qt.AlignHCenter
             spacing: Metrics.spaceS
-            GX.ToolButton {
+            MascotAction {
                 id: artworkLicenseButton
                 objectName: "mascot-license"
-                focusPolicy: Qt.StrongFocus
                 text: qsTr("查看作品许可")
-                Accessible.name: text
                 onClicked: licenseDialog.open()
             }
-            GX.ToolButton {
+            MascotAction {
                 objectName: "mascot-off"
-                focusPolicy: Qt.StrongFocus
                 text: qsTr("关闭形象")
-                Accessible.name: text
                 onClicked: root.host.mascotEnabled = false
             }
         }
