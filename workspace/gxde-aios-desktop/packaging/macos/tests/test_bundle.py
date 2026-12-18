@@ -553,6 +553,7 @@ def main():
                 ('missing host manifest', runtime/'gxde-host-runtime.json', 'gxde-host-runtime.json'),
                 ('missing managed Node despite ambient engine', host_node, 'node'),
                 ('missing managed entry despite ambient engine', runtime/host_metadata['entry'], 'start-host.mjs'),
+                ('missing profile supplier', runtime/'scripts/local-profile.mjs', 'local-profile.mjs'),
                 ('missing declared DSH package', runtime/'node_modules/@deepseek-ai/dsh', '@deepseek-ai/dsh'),
                 ('missing host indirect library', runtime/'node_modules/node/lib/libhostsupport.dylib', 'libhostsupport.dylib')):
             with absent(path): reject(label, expected)
@@ -560,6 +561,12 @@ def main():
         for key, value in previous.items():
             if value is None: os.environ.pop(key, None)
             else: os.environ[key] = value
+    for name in ('start-host.mjs', 'local-profile.mjs'):
+        script = runtime / 'scripts' / name
+        with absent(script):
+            script.write_text('// stale Host script\n')
+            reject('stale ' + name, 'does not match this source: scripts/' + name)
+            script.unlink()
     manifest = runtime / 'gxde-host-runtime.json'
     original_manifest = manifest.read_bytes()
     for label, key, value, expected in (
@@ -567,6 +574,7 @@ def main():
             ('wrong host architecture', 'arch', 'x64', 'arch arm64'),
             ('absolute host Node', 'node', str(host_node), 'relative file'),
             ('parent traversal host entry', 'entry', '../outside.mjs', 'relative file'),
+            ('alternate host entry', 'entry', 'scripts/local-profile.mjs', 'entry must be scripts/start-host.mjs'),
             ('empty host versions', 'versions', {}, 'package versions'),
             ('wrong host schema', 'schemaVersion', 2, 'schemaVersion')):
         changed = dict(host_metadata); changed[key] = value

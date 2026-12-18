@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import childProcess from 'node:child_process';
@@ -12,7 +12,7 @@ import { verifyUnconfiguredRemote } from './remote-control.mjs';
 
 const [scenario, phase] = process.argv.slice(2);
 const scenarios = ['cli-overlay', 'home-overlay', 'cli-disabled-rows', 'cli-disable-patch',
-  'saved', 'saved-disabled', 'saved-removed', 'disabled', 'legacy-reuse', 'legacy-overlay',
+  'saved', 'saved-disabled', 'saved-removed', 'bundle-removed', 'disabled', 'legacy-reuse', 'legacy-overlay',
   'legacy-saved', 'legacy-disabled', 'legacy-removed'];
 assert.ok(scenarios.includes(scenario));
 assert.ok(['first', 'restart', 'again'].includes(phase));
@@ -51,7 +51,7 @@ const { prepareProfile } = await import('@deepseek-ai/dsh/profile-boot');
 const { startHost } = await import('../scripts/start-host.mjs');
 const provider = 'gxde-plugin-modelscope', companion = 'gxde-plugin-remote-companion', native = 'ds-harness-remote';
 const profile = prepareProfile('web');
-assert.ok(profile.dir.startsWith(join(home, 'dsh') + '/'));
+assert.ok(profile.dir.startsWith(join(home, 'dsh') + sep));
 const saved = scenario.startsWith('saved') || scenario === 'legacy-saved';
 const temporary = ['cli-overlay', 'home-overlay', 'cli-disabled-rows', 'legacy-overlay'].includes(scenario);
 const disabledRows = scenario === 'saved-disabled' || scenario === 'cli-disabled-rows';
@@ -83,7 +83,7 @@ if (phase === 'first') {
       const packagePath = fileURLToPath(import.meta.resolve(pkg + '/package.json'));
       const metadata = JSON.parse(await readFile(packagePath, 'utf8'));
       dependencies[pkg] = metadata.version;
-      await symlink(dirname(packagePath), join(modules, pkg));
+      await symlink(dirname(packagePath), join(modules, pkg), process.platform === 'win32' ? 'junction' : 'dir');
     }
   }
   fixture = { dependencies, metadata: 'synthetic-profile-supply-retained' };
@@ -121,9 +121,10 @@ try {
   assert.deepEqual(manifest.dependencies, fixture.dependencies);
   assert.equal(manifest.userMetadata.retained, fixture.metadata);
   assert.equal(manifest.gxdeHost.unrelatedSetting, fixture.metadata);
-  const removedSaved = scenario === 'saved-removed' && phase !== 'first';
-  const permanentlyInactive = ['disabled', 'legacy-disabled', 'legacy-removed', 'saved-disabled'].includes(scenario) || removedSaved;
-  const active = !permanentlyInactive && !(phase === 'first' && ['cli-disabled-rows', 'cli-disable-patch'].includes(scenario));
+  const removed = (scenario === 'saved-removed' || scenario === 'bundle-removed') && phase !== 'first';
+  const rowExpected = !['disabled', 'legacy-disabled', 'legacy-removed'].includes(scenario) && !removed;
+  const active = rowExpected && scenario !== 'saved-disabled'
+    && !(phase === 'first' && ['cli-disabled-rows', 'cli-disable-patch'].includes(scenario));
   if (active) {
     // Web readiness precedes asynchronous native identity/control setup.
     // Exercise the real authenticated control endpoint before reading services.
@@ -137,7 +138,6 @@ try {
   const entries = [...ctx.get('loader').entries()];
   const modelEntries = entries.filter(entry => ['gxde-modelscope', 'synthetic-modelscope'].includes(entry.options.id));
   const nativeEntries = entries.filter(entry => [native, 'synthetic-native-remote'].includes(entry.options.id));
-  const rowExpected = !['disabled', 'legacy-disabled', 'legacy-removed'].includes(scenario) && !removedSaved;
   assert.equal(modelEntries.length, rowExpected ? 1 : 0, 'ModelScope must have exactly one registration, including nested saved rows');
   assert.equal(nativeEntries.length, rowExpected ? 1 : 0, 'Remote must have exactly one native registration');
   assert.equal(ctx.llm.listConfigurableProviders().filter(row => row.provider === 'modelscope').length, active ? 1 : 0);
@@ -153,14 +153,18 @@ try {
       assert.ok((await ctx.llm.listModels('modelscope')).some(row => row.id === model.id && row.name === model.name));
     }
   }
-  const supplied = !saved && !['disabled', 'legacy-disabled', 'legacy-removed'].includes(scenario) && !(temporary && phase === 'first');
+  const supplied = rowExpected && !saved && !(temporary && phase === 'first');
   for (const pkg of [provider, companion]) {
-    assert.equal(manifest.dsh.profile.bundles.includes(pkg), supplied);
+    assert.equal(manifest.dsh.profile.bundles.filter(name => name === pkg).length, Number(supplied));
     assert.equal(ctx.get('profileContext').startedBundles.includes(pkg), supplied);
   }
   if (temporary && phase === 'first') {
     assert.deepEqual(await readFile(join(profile.dir, 'package.json')), manifestBefore,
       'A launch-only replacement must not persist a supply decision, including legacy poisoned reuse');
+  }
+  if (phase === 'again' || removed) {
+    assert.deepEqual(await readFile(join(profile.dir, 'package.json')), manifestBefore,
+      'Restart must preserve a settled supply decision, including later user removal');
   }
   if (saved) {
     for (const marker of [manifest.gxdeHost.modelscope, manifest.gxdeHost.remoteCompanion]) {
@@ -179,3 +183,7 @@ try {
   await host.shutdown.shutdown(0);
 }
 if (scenario === 'saved-removed' && phase === 'first') await writeFile(profile.patchPath, '[]\n', { mode: 0o600 });
+if (scenario === 'bundle-removed' && phase === 'first') {
+  const manifest = readProfileManifest('dsh', profile.dir);
+  writeProfileBundles(profile.dir, manifest, manifest.dsh.profile.bundles.filter(pkg => pkg !== provider && pkg !== companion));
+}
