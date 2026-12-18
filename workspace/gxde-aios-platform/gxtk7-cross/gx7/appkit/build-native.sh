@@ -52,6 +52,12 @@ else
     exit 2
 fi
 
+build_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null) || build_jobs=
+if [[ ! $build_jobs =~ ^[1-9][0-9]*$ ]]; then
+    build_jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || build_jobs=
+fi
+[[ $build_jobs =~ ^[1-9][0-9]*$ ]] || build_jobs=1
+
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 qt=$(cd "$1" && pwd -P)
 gxtk7=$(cd "$2" && pwd -P)
@@ -96,9 +102,9 @@ run cmake -S "$source_root" -B "$work/build-sdk" "$@" "${native[@]}" \
     "-DCMAKE_PREFIX_PATH=$qt" "-DGX7_GXTK7_SOURCE=$gxtk7" \
     "-DGX7_BERNESE_SOURCE=$bernese" "-DCMAKE_INSTALL_PREFIX=$work/sdk" \
     -DCMAKE_INSTALL_LIBDIR=lib
-run cmake --build "$work/build-sdk" --target gx7-appkit --parallel 2
-run cmake --build "$work/build-sdk" --target bernese --parallel 2
-run cmake --build "$work/build-sdk" --parallel 2
+run cmake --build "$work/build-sdk" --target gx7-appkit --parallel "$build_jobs"
+run cmake --build "$work/build-sdk" --target bernese --parallel "$build_jobs"
+run cmake --build "$work/build-sdk" --parallel "$build_jobs"
 run cmake --install "$work/build-sdk" --config Release
 
 # Resolve real images from layout.json: Qt MODULE plugins have .dylib names,
@@ -117,7 +123,7 @@ run cmake -S "$source_root/tests" -B "$work/build-consumer" "$@" "${native[@]}" 
     "-DGX7_EVIDENCE_DIR=$work/consumer-evidence" \
     "-DCMAKE_INSTALL_PREFIX=$work/consumer" "-DCMAKE_INSTALL_RPATH=$qt/lib" \
     -DBUILD_TESTING=ON
-run cmake --build "$work/build-consumer" --target gx7-installed-consumer --parallel 2
+run cmake --build "$work/build-consumer" --target gx7-installed-consumer --parallel "$build_jobs"
 run cmake --install "$work/build-consumer" --config Release
 
 printf '\nCompiled and installed; no GUI, native-behavior or packaging acceptance claimed.\n'
