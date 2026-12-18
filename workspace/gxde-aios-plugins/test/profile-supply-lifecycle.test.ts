@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { testNode } from './isolated-node.js';
 
 for (const scenario of ['cli-overlay', 'home-overlay', 'cli-disabled-rows', 'cli-disable-patch',
-  'saved', 'saved-disabled', 'saved-removed', 'disabled', 'legacy-reuse', 'legacy-overlay',
+  'saved', 'saved-disabled', 'saved-removed', 'bundle-removed', 'disabled', 'legacy-reuse', 'legacy-overlay',
   'legacy-saved', 'legacy-disabled', 'legacy-removed']) {
   test('Profile supply preserves user intent across cold starts: ' + scenario, async () => {
     const home = await mkdtemp(join(tmpdir(), 'gxde-profile-supply-'));

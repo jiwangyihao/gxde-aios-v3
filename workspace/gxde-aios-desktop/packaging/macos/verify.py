@@ -21,6 +21,7 @@ from managed_apps import inspect_apps
 
 APP = 'gxde-aios-desktop'
 HOST_ROOT = Path('Resources/gxde-aios/host')
+PLUGINS = Path(__file__).resolve().parents[3] / 'gxde-aios-plugins'
 REQUIRED_HOST_PACKAGES = ('node', '@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
                           'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace',
                           'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance')
@@ -105,8 +106,13 @@ def inspect_runtime(root, architecture, *, complete=None):
         raise ValueError('managed host manifest is missing required host package versions: ' + ', '.join(sorted(missing)))
     node = _runtime_file(root, metadata.get('node'), 'Node executable', executable=True)
     entry = _runtime_file(root, metadata.get('entry'), 'entry')
-    if entry.suffix.lower() not in ('.js', '.mjs', '.cjs'):
-        raise ValueError('managed host entry must be a JavaScript file')
+    if metadata['entry'] != 'scripts/start-host.mjs':
+        raise ValueError('managed host entry must be scripts/start-host.mjs')
+    # The launcher supplies the overlay layers; its sibling owns the durable profile decision.
+    profile = _runtime_file(root, 'scripts/local-profile.mjs', 'profile')
+    for name, path in ((metadata['entry'], entry), ('scripts/local-profile.mjs', profile)):
+        if path != root / name or path.read_bytes() != (PLUGINS / name).read_bytes():
+            raise ValueError(f'managed host script does not match this source: {name}')
     if 'browserExecutable' not in metadata:
         raise ValueError('managed host manifest must declare browserExecutable or null')
     browser = (None if metadata['browserExecutable'] is None else

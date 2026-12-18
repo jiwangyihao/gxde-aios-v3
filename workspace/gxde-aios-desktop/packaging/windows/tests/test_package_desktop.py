@@ -191,11 +191,11 @@ class PackageDesktopTests(unittest.TestCase):
                 list(package_desktop.host_files(host, installed=True))
             (host / "node_modules/example/addon.node").unlink()
 
-            # Tampered Host script must be rejected.
-            _write(host, "scripts/start-host.mjs", b"// modified\n")
-            with self.assertRaisesRegex(ValueError, "Host script does not match this source"):
-                list(package_desktop.host_files(host, installed=True))
-            _write(host, "scripts/start-host.mjs", (PLUGINS / "scripts/start-host.mjs").read_bytes())
+            for script in ('scripts/start-host.mjs', 'scripts/local-profile.mjs'):
+                _write(host, script, b'// stale Host script\n')
+                with self.assertRaisesRegex(ValueError, 'Host script does not match this source'):
+                    list(package_desktop.host_files(host, installed=True))
+                _write(host, script, (PLUGINS / script).read_bytes())
 
             # Missing DSH computer-use notice must be rejected.
             (host / "node_modules/@deepseek-ai/dsh-computer-use/LICENSE").unlink()
