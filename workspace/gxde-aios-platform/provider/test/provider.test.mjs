@@ -154,7 +154,7 @@ test('official providers win over community packages but cannot grant an app lis
       assert.throws(() => bridgeConfiguration(selected, ['Editor']), /cannot enforce/)
       const [{ insert: [slot, driver] }] = bridgeConfiguration(selected)
       assert.equal(slot.name, registry)
-      assert.equal(driver.name, name)
+      assert.equal(driver.name, platform === 'win32' ? 'gxde-dsh-windows-consent' : name)
       assert.equal(driver.disabled, true)
       if (platform === 'darwin') assert.equal(driver.config.agentPreset, 'ptc')
     }

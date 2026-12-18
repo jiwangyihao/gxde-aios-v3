@@ -1,0 +1,18 @@
+{
+  "name": "gxde-dsh-windows-consent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": { ".": "./index.mjs", "./package.json": "./package.json" },
+  "files": ["index.mjs", "gate.mjs", "local.mjs", "local-safety.ps1"],
+  "os": ["win32"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/gate.test.mjs" },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-computer-use": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": "0.2.2-rc.1"
+  }
+}
