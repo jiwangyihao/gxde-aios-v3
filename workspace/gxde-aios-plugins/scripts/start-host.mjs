@@ -114,7 +114,16 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     process.exitCode = await extensionCLI(argv.slice(1));
   } else {
     try {
-      await startHost(launchOptions(argv));
+      const desktop = process.platform === 'win32' && argv[0] === '--windows-desktop-stdin';
+      if (desktop) argv.shift();
+      const host = await startHost(launchOptions(argv));
+      if (desktop) {
+        // Windows has no SIGTERM for a console-less Node child. Only the owning
+        // desktop has the write end; no HTTP route or shared control file.
+        process.stdin.resume();
+        for await (const _ of process.stdin) { /* drain until the owner closes */ }
+        await host.shutdown.shutdown(0);
+      }
     } catch (error) {
       process.stderr.write('gxde-aios-host: ' + (error instanceof Error ? error.message : String(error)) + '\n');
       process.exitCode = 1;

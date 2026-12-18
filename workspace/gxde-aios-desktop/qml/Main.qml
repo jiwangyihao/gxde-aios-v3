@@ -118,9 +118,12 @@ Native.GXMainWindow {
     windowColor: Colors.frame(Native.GxdeTheme.isDark)
     // Qt negotiates the alpha visual before the native surface exists. Once created,
     // clear an undecorated client's complete pixel extent, including fractional-DPR edges.
-    color: !appPlatform.chatSurfaceReady || decorated ? "transparent" : windowColor
+    color: !appPlatform.chatSurfaceReady || decorated || (Qt.platform.os === "windows" && blurActive)
+           ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: false
+    // On Windows GXMainWindow owns both the Bernese material and its opaque fallback.
+    enableBlurWindow: Qt.platform.os === "windows" && appearance.materialWanted
     Binding on windowRadius {
         // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
         when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software

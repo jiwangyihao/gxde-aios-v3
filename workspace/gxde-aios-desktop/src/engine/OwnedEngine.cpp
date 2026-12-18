@@ -152,7 +152,7 @@ OwnedEngine::~OwnedEngine()
     auto *process = m_process.data();
     disconnect(process, nullptr, this, nullptr);
     if (process->state() != QProcess::NotRunning) {
-        if (!m_terminateSent && !m_forcedStop) process->terminate();
+        if (!m_forcedStop) terminateChild();
         if (!process->waitForFinished(m_forcedStop ? KillTimeout : TerminateTimeout)) {
             process->kill();
             process->waitForFinished(KillTimeout);
@@ -435,8 +435,13 @@ void OwnedEngine::launch()
                           QStringLiteral("--port"), QStringLiteral("0")};
     if (!m_mcpOverlay.path.isEmpty()) arguments.append({QStringLiteral("--patch"), m_mcpOverlay.path});
     if (m_launchBrowserUse) arguments.append(QStringLiteral("--browser-use"));
-    process->setArguments(arguments);
+#if defined(Q_OS_WIN) && GXDE_DSH_MANAGED_RUNTIME
+    // EOF on this private pipe also notifies the Host if its parent disappears.
+    arguments.insert(1, QStringLiteral("--windows-desktop-stdin"));
+#else
     process->setStandardInputFile(QProcess::nullDevice());
+#endif
+    process->setArguments(arguments);
     process->setStandardErrorFile(QProcess::nullDevice());
     process->setProcessChannelMode(QProcess::SeparateChannels);
     process->setReadChannel(QProcess::StandardOutput);
@@ -660,7 +665,11 @@ void OwnedEngine::terminateChild()
 {
     if (m_process && m_process->state() == QProcess::Running && !m_terminateSent) {
         m_terminateSent = true;
+#if defined(Q_OS_WIN) && GXDE_DSH_MANAGED_RUNTIME
+        m_process->closeWriteChannel();
+#else
         m_process->terminate();
+#endif
     }
 }
 

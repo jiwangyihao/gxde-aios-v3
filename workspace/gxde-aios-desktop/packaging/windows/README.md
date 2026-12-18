@@ -1,5 +1,20 @@
 # Windows x64 / arm64 桌面目录：部署、搬移和首次启动
 
+## Windows x64 完整桌面 ZIP
+
+完整解压到短路径（如 `D:\GXDE Desktop`）。双击 `chat.cmd`、`portal.cmd` 或 `todo.cmd`，也可在 `bin` 目录用下面的 EXE 参数。三个入口共享一个桌面实例；未指定外部启动链接时，桌面使用同一发行目录下 `host` 中的 Node、DSH 和插件。只关闭窗口可能保留托盘实例；从聊天窗口菜单选“退出”结束桌面与自有宿主。保留 `licenses`、`host` 及 `bin` 内的许可。选用本机模型或在线服务仍需自行配置提供方。Windows 使用 DSH 官方 Computer Use，不安装 Linux 专用助手。
+
+原生构建使用匹配的 Windows x64 Qt、GXTK7、ICU 与 qrencode。在 `gxde-aios-plugins` 使用 `package.json` 锁定的官方 Node 和 Bun，执行 `bun install --frozen-lockfile`、`node scripts/prepare-contracts.mjs`、`bunx --no-install tsc -b tsconfig.packages.json`。在 `packages/readme-digest` 执行 `bun build src/index.ts --target=node --format=esm '--external=@deepseek-ai/*' --outfile=dist/index.js`。回到插件根目录执行 `node scripts/package-host.mjs --node-distribution C:/sdk/node-v24.12.0-win-x64 --output C:/build/host`。在桌面 Release 配置时传入 `-DGXDE_DSH_RUNTIME_DIR=C:/build/host`，保留相对安装目录 `bin`。从桌面源码根执行：
+
+```powershell
+python -B packaging/windows/package_desktop.py --build C:/build/desktop --qt C:/Qt/6.10.2/mingw_64 --gxtk7-prefix C:/sdk/gxtk7 --runtime-dir C:/sdk/deps/bin --notices C:/sdk/notices --out C:/release/gxde-aios-desktop-windows-x64.zip
+python -B packaging/windows/verify.py --complete --arch x64 'D:\GXDE Desktop'
+```
+
+`--notices` 仅放同版可再分发声明：Qt、MinGW 和 GCC 的六份原文同 `package_gx7_window.py`，另附 `qt/<模块>/` 和 `msys2/<库>/` 的原始许可树。`--complete` 校验搬移后的目录，不启动程序。以下 `deploy.py` 只部署图形组件，不能单独作为完整发行包。
+
+## 图形组件目录
+
 请复制或解压**整个**发行目录，而不是单独复制 `gxde-aios-desktop.exe`。`qt.conf`、同目录的 DLL、`plugins/`、`qml/`、`translations/` 和 `share/` 应保持原有层级。x64 与 arm64 是独立原生目标，不能混装。路径可以含空格。不需要安装 Qt SDK，也不要把开发机的 Qt `bin` 加入 `PATH`，或设置 `QT_PLUGIN_PATH`、`QT_QPA_PLATFORM_PLUGIN_PATH`、`QML_IMPORT_PATH`、`QML2_IMPORT_PATH` 来补文件。
 
 从上一级目录的普通 PowerShell 选择一个入口：

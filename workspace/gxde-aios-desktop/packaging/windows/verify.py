@@ -30,9 +30,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("directory", type=Path)
     parser.add_argument('--arch', choices=('x64', 'arm64'), required=True)
+    parser.add_argument('--complete', action='store_true', help='check the extracted x64 release including its managed Host and notices')
     args = parser.parse_args()
     try:
-        print(json.dumps(verify(args.directory, args.arch), ensure_ascii=False, indent=2))
+        if args.complete:
+            if args.arch != 'x64':
+                parser.error('the managed Windows release requires x64')
+            from package_desktop import verify_release
+            result = verify_release(args.directory)
+        else:
+            result = verify(args.directory, args.arch)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError) as error:
         parser.exit(1, f"Windows deployment verification: {error}\n")
 
