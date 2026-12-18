@@ -25,6 +25,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <cmath>
 
 namespace {
 class SurfaceEvents final : public QObject {
@@ -733,6 +734,118 @@ private slots:
         QTest::mouseMove(license, bottom);
         QTest::mouseRelease(license, Qt::LeftButton, {}, bottom);
         QTRY_VERIFY(viewport->property("atYEnd").toBool());
+        QTest::keyClick(license, Qt::Key_Escape);
+        QTRY_VERIFY(!license->isVisible());
+        QTRY_VERIFY(settings->isActive() && settings->activeFocusItem() == opener);
+    }
+
+    void mascotSettingsDarkContrastAndLiveTheme() {
+        const auto verifyContrast = [](const QColor &background, const QColor &ink) {
+            QVERIFY(background.isValid() && ink.isValid());
+            const auto luminance = [](const QColor &c) {
+                const auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+                return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+            };
+            const double a = luminance(background), b = luminance(ink);
+            const double ratio = (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1 on %2: %3").arg(ink.name(), background.name()).arg(ratio)));
+        };
+        QFile vectors(QStringLiteral(GXDE_CONTRACTS_DIR "/mascot/conformance.json"));
+        QVERIFY(vectors.open(QIODevice::ReadOnly));
+        const auto suite = QJsonDocument::fromJson(vectors.readAll()).object();
+        // Like the released pair, different artwork records share one multi-page notice.
+        const QJsonObject darkPatch{{"licenseFile", "licenses/light.txt"}};
+        const QJsonObject patch{{"assets", QJsonObject{{"dark", darkPatch}}}};
+        MascotVectors::Install pack(suite, {{"manifestPatch", patch}});
+        QVERIFY2(pack.error.isEmpty(), qPrintable(pack.error));
+        QFile notice(QDir(pack.pack).filePath(QStringLiteral("licenses/light.txt")));
+        QVERIFY(notice.open(QIODevice::ReadWrite));
+        const auto tail = notice.readAll().repeated(20);
+        QCOMPARE(notice.write(tail), tail.size());
+        notice.close();
+
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(main);
+        QTRY_VERIFY(main->isExposed());
+        auto *appearance = main->findChild<QObject *>(QStringLiteral("chatAppearanceDialog"));
+        QVERIFY(appearance);
+        const auto setScheme = [appearance](const char *mode) {
+            QVERIFY(QMetaObject::invokeMethod(appearance, "choose", Q_ARG(QVariant, QString::fromLatin1(mode))));
+        };
+        const auto restore = qScopeGuard([&] { setScheme("system"); });
+        setScheme("light");
+        app.extensions.setMascotDirectory(pack.root);
+        app.extensions.setMascotEnabled(true);
+        app.extensions.selectMascot(pack.manifest.value("id").toString());
+        emit app.extensions.pageRequested(QStringLiteral("plugins"));
+        auto *settings = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QVERIFY(settings);
+        QTRY_VERIFY(settings->isExposed());
+        auto *combo = visibleItem(settings, QStringLiteral("mascotPackChoice"));
+        QVERIFY(combo);
+        tabToSetting(settings, combo);
+        auto *popup = combo->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        for (bool dark : {false, true}) {
+            setScheme(dark ? "dark" : "light");
+            QTRY_COMPARE(app.extensions.darkTheme(), dark);
+            QTest::keyClick(settings, Qt::Key_Space);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            auto *list = popup->property("contentItem").value<QQuickItem *>();
+            QVERIFY(list);
+            // Navigate away without changing the saved pack. ListView delegates are visual children.
+            for (int index : {1, 0}) {
+                if (!index) QTest::keyClick(settings, Qt::Key_Up);
+                QTRY_COMPARE(combo->property("highlightedIndex").toInt(), index);
+                QCOMPARE(combo->property("currentIndex").toInt(), 1);
+                QQuickItem *row = nullptr;
+                QTRY_VERIFY((row = list->property("currentItem").value<QQuickItem *>()) && row->isVisible());
+                auto *label = row->property("contentItem").value<QQuickItem *>();
+                auto *background = row->property("background").value<QQuickItem *>();
+                QVERIFY(label && background);
+                verifyContrast(background->property("color").value<QColor>(), label->property("color").value<QColor>());
+            }
+            QTest::keyClick(settings, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool() && combo->hasActiveFocus());
+        }
+
+        setScheme("light");
+        QTRY_VERIFY(!app.extensions.darkTheme());
+        auto *opener = visibleItem(settings, QStringLiteral("artworkLicenseButton"));
+        QVERIFY(opener);
+        QTest::keyClick(settings, Qt::Key_Tab);
+        QTRY_VERIFY(opener->hasActiveFocus());
+        QTest::keyClick(settings, Qt::Key_Space);
+        QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->transientParent() == settings);
+        auto *license = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+        QVERIFY(license);
+        QCOMPARE(license->objectName(), QStringLiteral("artworkLicenseDialog"));
+        QTRY_VERIFY(license->isExposed() && license->activeFocusItem() && license->activeFocusItem()->property("readOnly").toBool());
+        QCOMPARE(license->modality(), Qt::WindowModal);
+        auto *close = visibleItem(license, QStringLiteral("artworkLicenseClose"));
+        QVERIFY(close);
+        QCOMPARE(close->property("text").toString(), QCoreApplication::translate("MascotLicenseDialog", "关闭"));
+        auto *text = license->activeFocusItem();
+        auto *viewport = text->parentItem();
+        while (viewport && !viewport->property("contentY").isValid()) viewport = viewport->parentItem();
+        QVERIFY(viewport);
+        auto *identity = visibleItem(license, QStringLiteral("artworkLicenseIdentity"));
+        QVERIFY(identity);
+        const qreal top = viewport->property("originY").toReal();
+        for (bool dark : {false, true}) {
+            setScheme(dark ? "dark" : "light");
+            QTRY_COMPARE(app.extensions.darkTheme(), dark);
+            const auto art = pack.manifest.value("assets").toObject().value(dark ? "dark" : "light").toObject();
+            QTRY_VERIFY(identity->property("text").toString().contains(art.value("author").toString()));
+            QTRY_VERIFY(qAbs(viewport->property("contentY").toReal() - top) <= 1);
+            verifyContrast(text->property("selectionColor").value<QColor>(), text->property("selectedTextColor").value<QColor>());
+            QTest::keyClick(license, Qt::Key_PageDown);
+            QTRY_VERIFY(viewport->property("contentY").toReal() > top + 1);
+        }
         QTest::keyClick(license, Qt::Key_Escape);
         QTRY_VERIFY(!license->isVisible());
         QTRY_VERIFY(settings->isActive() && settings->activeFocusItem() == opener);

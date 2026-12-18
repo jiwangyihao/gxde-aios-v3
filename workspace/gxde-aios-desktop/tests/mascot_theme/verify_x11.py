@@ -193,8 +193,8 @@ def run_case(app, output, profile, stack, report, compact=False, clipboard_reade
                 def copied():
                     return subprocess.check_output([str(clipboard_reader),'--read-clipboard'],timeout=4)
                 require(copied()==marker.read_bytes(),'private clipboard baseline differs')
-                button = next(n for n in visible(reader,proc.pid) if n.name in {'复制完整许可','Copy full license','Copy complete license'})
-                require(button.enabled and active_window(proc.pid)==xid,'copy control unavailable')
+                button = next((n for n in visible(reader,proc.pid) if n.name in {'复制完整许可','Copy full license text'}), None)
+                require(button and button.enabled and active_window(proc.pid)==xid,'copy control unavailable')
                 x,y,w,h=button.rect;_run('xdotool','mousemove',x+w//2,y+h//2,'click','1')
                 deadline = time.monotonic()+4
                 while (raw:=copied())==marker.read_bytes():
