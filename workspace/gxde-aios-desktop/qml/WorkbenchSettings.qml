@@ -707,7 +707,7 @@ GX.GXSettingsDialog {
                 objectName: "settingsExtensionCard"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                visible: settingsExtensionSlot.visible
+                visible: settingsExtensionSlot.entries.length > 0
                 ColumnLayout {
                     width: parent.width
                     spacing: Metrics.spaceS
