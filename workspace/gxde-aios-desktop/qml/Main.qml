@@ -160,7 +160,11 @@ Native.GXMainWindow {
             panelPreferences.setValue("hideOnFullscreen", enabled)
             panelPreferences.sync()
         }
-        function onManualSaveFailed() { settings.notify(qsTr("全屏隐藏偏好未能保存。")) }
+        function onManualSaveFailed() {
+            const message = qsTr("全屏隐藏偏好未能保存。")
+            if (root.settingsVisible) settings.notify(message)
+            else root.notify(message)
+        }
     }
 
     Connections {
@@ -492,7 +496,7 @@ Native.GXMainWindow {
     }
     PreferenceMigrationDialog {
         migration: root.appPreferenceMigration
-        transientParent: settings
+        transientParent: settings || root
         availableArea: root.workArea
     }
     DraftDestinationDialog {

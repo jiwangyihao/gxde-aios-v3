@@ -65,7 +65,7 @@ N01_ROOT=/var/tmp/r126-n01 sh run-seat.sh repeat-N01 \
 
 冻结新版的独立 syscall/QML import trace 显示，尚未打开的 `WorkbenchSettings` 树已在首个正文帧前同步加载。V8 CPU profile 中 `compileSourceTextModule` 采样约 1.06 秒，说明真实宿主初始化本身也有成本；不以等待端口代替业务就绪。原始 profile 保存在 `N01/profile/`。
 
-本页同提交的 `Main.qml` 改为第一次请求设置时才创建该窗口，并保留后续使用的对象、宿主页绑定和焦点返回。未关闭功能、未替换宿主，也未覆盖正式 deb。候选基于 `5d64590b`，使用 Qt 6.8.2/GCC 14.2 独立构建：
+提交 `8c25de6db06177dcfb3d2892a4b09c214b3752c1` 记录的 `Main.qml` 改为第一次请求设置时才创建该窗口，并保留后续使用的对象、宿主页绑定和焦点返回。未关闭功能、未替换宿主，也未覆盖正式 deb。本节候选及原图固定对应下面的源码内容与二进制摘要，不重标为之后的回归修正版；候选基于 `5d64590b`，使用 Qt 6.8.2/GCC 14.2 独立构建：
 
 - `Main.qml` SHA256：`8d236aaafaf24782b2a631390990e12dd19c6eae6503175a6cfa07bdc42afc4c`。
 - 候选 ELF SHA256：`92cdd9d5696a293d0b7cc0e2974ac881412b648d60412af4c22dde01cdb2aee7`。
@@ -106,3 +106,33 @@ Qt 6.8.2 的 `gxde-aios-desktop` 目标构建通过；最后版本的 Python `py
 | [候选关闭后从菜单重开，勾选仍在](images/n01-candidate-settings-reopened.png) | 独立候选 | 840×640 | `bea89d82b88770393c7f371f3deb61242e5a9cc13c36cd9191b7a4c2eac33c77` |
 
 冻结安装件已通过 Tailscale 保存到 `N01/inputs/`，并重新核对完整 deb SHA256。复验时从该目录重建独立的 `old/`、`old-host/`、`new/`、`toolkit/`、`legacy-webengine/` 前缀，将 `fixture-metadata.tar.gz` 中的字体配置、合成 passwd/machine-id 与 ACP 转发入口放在 fixture 根，再复制仓内三份脚本。候选另解压到 `candidate/usr/bin/`，只读引用同一冻结宿主。设备上的解包目录和每场运行资料在收尾删除；原图、摘要、日志和精确输入留在唯一证据根，不安装或卸载共享系统包。
+
+## Lazy 设置的定向回归复验
+
+本节是 `8c25de6d` 之后的控件回归修正，不更新上节旧/新/候选冷启和 RSS 样本。这里的 `Main.qml` 内容 SHA256 为 `43b60ab0c870b0222e0e34df9cc1a757576582a44f83872a2c510ac1b6841d35`；没有把新源码冒认为上节 `92cdd9d5…` 二进制。
+
+- 设置未创建或未显示时，保存失败提示交给主窗；设置可见时仍交给设置窗。不通过创建隐藏设置窗口处理错误。
+- 偏好迁移预览在设置未创建时由主窗拥有，设置创建后改由设置窗拥有；两条路径都用实际文件选择与预览验证。
+- `chatConnection` 路径继续传 `true`，菜单/快捷键默认 `false`。测试明确覆盖换宿主后的连接按钮焦点，以及再用普通快捷键打开时不沿用前次标记。
+- 既有用例不再在用户动作前索取 `settingsDialog`。真实菜单与快捷键触发首次创建，关闭后复用同一设置对象，编辑器草稿和焦点归还仍有断言。
+- 窗口已经暴露不等于导航的 `Qt.callLater` 初始化已经完成。导航查找放进 `QTRY`，不再缓存早期的空指针；仍要求真实导航对象具有焦点，原来的方向键、Tab、勾选和偏好持久化断言保留。
+
+对照是未修改的 `5d64590b` **源码**与本次修正，在相同 Qt 6.8.2/GCC 14.2、相同 GXTK7/Bernese、Release/BUILD_TESTING 配置中构建四个目标。使用私有 offscreen 与既有 Xvfb/Openbox 入口；两边均未打包 Host runtime，这是控件测试配置，不冒充正式安装件或新的同机性能实测。
+
+| 既有定向组 | 冻结源码失败数 | 本次失败数 | 达到的失败阶段 |
+|---|---:|---:|---|
+| shell | 1 | 1 | 原有 `todoButton` 动作不存在 |
+| 本地化 | 8 | 8 | 相同分区/视口后段断言，不再提前停在导航对象 |
+| 偏好迁移 | 1 | 1 | 同一大字预览键盘用例 |
+| X11 外观四场景 | 4 | 4 | 相同 `chatAppearanceButton` 子菜单动作尚无窗口 |
+
+这些组**并非全绿**。原始共有失败全部保留，没有删断言或扩修。shell 的新增四场失败已清除：keepalive、全屏偏好与传送门两条入口均重新通过；本次 shell 汇总为 13 过/1 失败，冻结源码为 10 过/1 失败。首次创建/复用/焦点、保存失败双路径、连接标记切换和新增迁移父窗用例均通过。
+
+逐个失败用例、断言、Actual/Expected 表达式和出现次数的对照全部一致，新增失败阶段为零；原始几何值与日志未改写。完整日志位于唯一证据根的 `lazy-frozen-baseline-checks.log`、`lazy-regression-final-checks.log`、`lazy-frozen-baseline-results/` 和 `lazy-final-results/`；机器可读对照为 `lazy-failure-stage-comparison.json`。
+
+下面两张是实际生产 QML 的 Qt 6.8.2 offscreen 原图，已经目审；仅演示保存失败的通知归属，不标作设备物理显示或性能样本。
+
+| 回归原图 | 尺寸 | SHA256 |
+|---|---|---|
+| [设置尚未创建时，保存失败提示在聊天窗可见](images/n01-lazy-save-failure-chat.png) | 800×780 | `4bb2f98cf48999a0fbb2944fcffe59b3e8fcfc1eeb7f0c2ba482ac5372ec22a9` |
+| [设置已打开时，保存失败提示在设置窗可见](images/n01-lazy-save-failure-settings.png) | 800×680 | `acef4b19ed626ae92dc7264ee578ba370cf351406192cb4fd797ca247a405a11` |
