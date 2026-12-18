@@ -16,7 +16,7 @@ Item {
         return host.entriesForSlot(slotName, sessionId, messageId)
     }
     implicitWidth: actions.implicitWidth
-    implicitHeight: actions.height
+    implicitHeight: Math.max(actions.implicitHeight, actions.height)
     visible: entries.length > 0
 
     function watch() {
@@ -51,7 +51,7 @@ Item {
                 Accessible.description: modelData.reason || modelData.pluginTitle
                 Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                 Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
-                width: Math.min(implicitWidth, root.width)
+                width: root.width > 0 ? Math.min(implicitWidth, root.width) : implicitWidth
                 contentItem: GX.Label {
                     text: actionButton.text
                     color: GX.GxdePalette.buttonTextColor(actionButton, false)

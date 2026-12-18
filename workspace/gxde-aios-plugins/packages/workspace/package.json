@@ -28,6 +28,15 @@
   "dshGo": {
     "v": 1, "title": "Workspace",
     "contributes": {
+      "session.actions": [
+        { "id": "toggle-pin", "label": "切换置顶" }
+      ],
+      "composer.actions": [
+        { "id": "workspace-path", "label": "插入工作区" }
+      ],
+      "composer.strip": [
+        { "id": "workspace-status", "text": "工作区", "panel": "group" }
+      ],
       "panels": [
         { "id": "group", "title": "Workspace", "placement": ["session.tab"] },
         { "id": "file-checkpoint", "title": "恢复工作区文件", "placement": ["session.tab"] },

@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { agentKey, agentRef, agentScope, assertLinkScope, boolean, findTask, identifier, integer, record, scopeKey, snapshot, text, TodoStorage, userKey, userRef, userScope } from './storage.js';
 import { userTodoRoute } from './route.js';
 import { addUser, changeUsers, membershipChanged, moveUser, parseUserRequest, removeUser, requireUser, sameOwner, TodoError, updateUser, userPatch, userSnapshot } from './user-state.js';
+import { mountTodoPanel } from './panel.js';
 import type { AgentProjection, AgentScope, AgentSnapshot, AgentTaskRef, Config, ImportResult, TodoLink, UserScope, UserTodo, UserTodoOwner, UserTodoPatch, UserTodoRef, UserTodoResponse, UserTodoSnapshot } from './types.js';
 
 export type * from './types.js';
@@ -260,6 +261,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     ctx.inject(['connection'], (scope) => {
       scope.effect(() => scope.connection.fetch.register(userTodoRoute(service)), 'gxde-todo: owner users route');
     });
+    mountTodoPanel(ctx, service);
   } catch (error) {
     await service.close();
     throw error;

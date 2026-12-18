@@ -118,8 +118,8 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
             if (m_panelVisible) invalidatePanel(tr("扩展连接已中断。重新连接后请刷新面板。"));
         }
         m_streamReady = false;
-        // A new socket must obtain its own note baseline; an old subscription ID cannot authorize it.
-        m_subscriptions.removeIf([](const auto &it) { return it.value().kind == Subscription::TurnNote; });
+        // A new socket must obtain its own note and strip baselines.
+        m_subscriptions.removeIf([](const auto &it) { return it.value().kind == Subscription::TurnNote || it.value().kind == Subscription::Strip; });
         for (auto &watch : m_panelDataWatches) watch.live = false;
         m_heartbeat.stop();
         if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying."));
@@ -373,9 +373,11 @@ QVariantList ExtensionHost::entriesForSlot(const QString &slot, const QString &s
                 out.insert("pluginTitle", plugin.value("title").toString(package).left(200));
                 QString label = item.value("label").toString(item.value("title").toString(item.value("text").toString()));
                 if (surface == "composer.strip") {
-                    for (const auto &sub : m_subscriptions) {
-                        if (sub.kind == Subscription::Strip && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && sub.data.isObject())
-                            label = sub.data.toObject().value("text").toString();
+                    if (m_streamReady && !m_streamInterrupted) {
+                        for (const auto &sub : m_subscriptions) {
+                            if (sub.kind == Subscription::Strip && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && !sub.revision.isEmpty() && sub.data.isObject())
+                                label = sub.data.toObject().value("text").toString();
+                        }
                     }
                     if (label.isEmpty()) continue;
                 }
@@ -877,7 +879,7 @@ void ExtensionHost::streamMessage(const QString &text)
             if (sub.revision != frame.value("base").toString()
                 || (!sub.observerToken.isEmpty() && !observer->live)) {
                 if (!sub.observerToken.isEmpty()) { observer->live = false; sub.revision.clear(); touch(); }
-                if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); touch(); }
+                if (sub.kind == Subscription::TurnNote || sub.kind == Subscription::Strip) { sub.data = {}; sub.revision.clear(); touch(); }
                 sendSubscription(key);
                 return;
             }
@@ -890,7 +892,7 @@ void ExtensionHost::streamMessage(const QString &text)
                 reconcileSubscriptions();
                 touch();
             } else if (sub.kind == Subscription::Panel) refreshPanel();
-            else if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); sendSubscription(key); touch(); }
+            else if (sub.kind == Subscription::TurnNote || sub.kind == Subscription::Strip) { sub.data = {}; sub.revision.clear(); sendSubscription(key); touch(); }
             return;
         }
         else if (type == "end") {
@@ -903,7 +905,7 @@ void ExtensionHost::streamMessage(const QString &text)
         else return;
         if (QJsonDocument(QJsonObject{{"data", next}}).toJson(QJsonDocument::Compact).size() > 32780) {
             if (!sub.observerToken.isEmpty()) observer->live = false;
-            if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); }
+            if (sub.kind == Subscription::TurnNote || sub.kind == Subscription::Strip) { sub.data = {}; sub.revision.clear(); }
             fail(tr("Extension live data exceeds 32 KiB."));
             return;
         }

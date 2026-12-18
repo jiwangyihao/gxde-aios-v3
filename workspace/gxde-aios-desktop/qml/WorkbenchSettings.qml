@@ -703,27 +703,36 @@ GX.GXSettingsDialog {
         id: extensionsDelegate
         SettingsSection {
             id: extensionsSection
-            Loader {
-                id: selectedTopbar
+            SurfaceCard {
+                objectName: "settingsExtensionCard"
                 Layout.fillWidth: true
-                active: extensionsSection.editing && extensionsSection.dialog.visible && !!extensionsSection.dialog.selectedPage
-                sourceComponent: ExtensionSlot {
-                    host: extensionsSection.dialog.selectedPage.extensions
-                    slotName: "topbar"
-                    sessionId: extensionsSection.dialog.selectedPage.engine.selectedSessionId
+                Layout.minimumWidth: 0
+                visible: settingsExtensionSlot.visible
+                ColumnLayout {
+                    width: parent.width
+                    spacing: Metrics.spaceS
+                    GX.Label {
+                        Layout.fillWidth: true
+                        text: qsTr("扩展设置面板")
+                        font.weight: Font.DemiBold
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    ExtensionSlot {
+                        id: settingsExtensionSlot
+                        objectName: "settingsExtensionSlot"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        host: extensionsSection.dialog.shell.appExtensions
+                        slotName: "settings"
+                        sessionId: extensionsSection.dialog.shell.appEngine.selectedSessionId
+                    }
                 }
             }
             KitSettings {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 host: extensionsSection.dialog.shell.appExtensions
-            }
-            ExtensionSlot {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                host: extensionsSection.dialog.shell.appExtensions
-                slotName: "settings"
-                sessionId: extensionsSection.dialog.shell.appEngine.selectedSessionId
             }
         }
     }

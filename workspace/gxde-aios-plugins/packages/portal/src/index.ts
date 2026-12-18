@@ -14,6 +14,7 @@ import { isRecord } from './type-guard.js';
 import { fileLabel, fileReferenceText, inlineTextByteLimit, isInlineTextMime, selectedFileBody, selectedFileText } from './selected-file.js';
 import { LegacyResourceError, legacyPathReason, legacyResourceDirs, readLegacyResource } from './legacy-resource.js';
 import { stagingRoute } from './route.js';
+import { mountPortalPanel } from './panel.js';
 import { commitFromHost } from './writer-transport.js';
 import type { PreparedCommit, WriterPeer } from './writer-transport.js';
 import { mountLocalWriter } from './local-writer.js';
@@ -596,4 +597,5 @@ function mount(ctx: Context, service: PortalService, close = () => service.close
   ctx.inject(['connection'], host => {
     host.effect(() => host.connection.fetch.register(stagingRoute(service)), 'gxde-portal: desktop staging route');
   });
+  mountPortalPanel(ctx, service);
 }

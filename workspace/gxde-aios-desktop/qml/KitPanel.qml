@@ -2,32 +2,49 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
+import QtQuick.Window
 import "ShellMetrics.js" as Metrics
 
 WorkbenchDialog {
     id: root
     required property var host
     property string selectedSessionId: ""
+    readonly property bool staleSession: host.panelVisible && !!host.panel.sessionId && host.panel.sessionId !== selectedSessionId
+    function closeStaleSession() {
+        if (staleSession) host.closePanel()
+    }
+    onStaleSessionChanged: {
+        if (!staleSession) return
+        // Disabling the loader can move focus before replaceDocument sees the held key.
+        if (windowState.ready && active) standardButton(DialogButtonBox.Close).forceActiveFocus(Qt.TabFocusReason)
+        Qt.callLater(closeStaleSession)
+    }
     readonly property string documentToken: host.panel.rendered ? host.panel.viewToken || "" : ""
     onDocumentTokenChanged: if (windowState.ready) replaceDocument()
     onHostChanged: if (windowState.ready) replaceDocument()
     Component.onCompleted: {
         windowState.ready = true
         replaceDocument()
-    }
-    onSelectedSessionIdChanged: {
-        if (host && host.panelVisible && host.panel.sessionId && host.panel.sessionId !== selectedSessionId) host.closePanel()
+        if (staleSession) Qt.callLater(closeStaleSession)
     }
     visible: host.panelVisible
-    frameWidth: Math.min(760, transientParent ? transientParent.width - 48 : 760)
-    frameHeight: Math.min(720, transientParent ? transientParent.height - 48 : 720)
+    readonly property int maxWidth: Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth - 48 : 760
+    readonly property int maxHeight: Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 48 : 720
+    frameWidth: Math.min(760, maxWidth, Math.max(520, transientParent ? transientParent.width - 48 : 760))
+    frameHeight: Math.min(720, maxHeight, Math.max(460, transientParent ? transientParent.height - 48 : 720))
     title: qsTr("扩展")
     standardButtons: DialogButtonBox.Close
     onOpened: {
         windowState.returnFocusItem = transientParent ? transientParent.activeFocusItem : null
         if (transientParent) {
-            x = transientParent.x + Math.round((transientParent.width - width) / 2)
-            y = transientParent.y + Math.round((transientParent.height - height) / 2)
+            const rawX = transientParent.x + Math.round((transientParent.width - width) / 2)
+            const rawY = transientParent.y + Math.round((transientParent.height - height) / 2)
+            const minX = Screen.virtualX
+            const minY = Screen.virtualY
+            const limitX = Screen.desktopAvailableWidth > 0 ? minX + Screen.desktopAvailableWidth - width : rawX
+            const limitY = Screen.desktopAvailableHeight > 0 ? minY + Screen.desktopAvailableHeight - height : rawY
+            x = Math.max(minX, Math.min(rawX, limitX))
+            y = Math.max(minY, Math.min(rawY, limitY))
         }
         raise()
         requestActivate()
@@ -108,7 +125,9 @@ WorkbenchDialog {
             document: panel.rendered, deferChildren: !mark
         })
         panelBody.active = true
-        panelBody.item.actionTriggered.connect((id, args) => host.invokePanel(token, id, args))
+        panelBody.item.actionTriggered.connect((id, args) => {
+            if (!root.staleSession) host.invokePanel(token, id, args)
+        })
         if (mark) Qt.callLater(restoreReading)
     }
     function restoreReading() {
@@ -194,7 +213,7 @@ WorkbenchDialog {
                 property string scope: ""
                 Layout.fillWidth: true
                 active: false
-                enabled: !root.host.panelBusy
+                enabled: !root.host.panelBusy && !root.staleSession
             }
             GX.Label {
                 Layout.fillWidth: true
@@ -214,7 +233,7 @@ WorkbenchDialog {
                 objectName: "reloadExtensionPanel"
                 text: qsTr("刷新扩展")
                 Accessible.name: text
-                enabled: !root.host.panelBusy && root.host.panel.canReload !== false
+                enabled: !root.staleSession && !root.host.panelBusy && root.host.panel.canReload !== false
                 onClicked: root.host.refreshPanel()
             }
         }

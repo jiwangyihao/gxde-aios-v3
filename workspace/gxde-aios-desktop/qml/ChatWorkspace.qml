@@ -597,6 +597,13 @@ GX.Page {
                         }
                     }
                 }
+                ExtensionSlot {
+                    objectName: "topbarExtensionSlot"
+                    Layout.fillWidth: true
+                    host: root.extensions
+                    slotName: "topbar"
+                    sessionId: root.engine.selectedSessionId
+                }
                 SurfaceCard {
                     Layout.fillWidth: true
                     visible: root.connectionError.length > 0

@@ -31,7 +31,12 @@ TestCase {
         signal invoked(string action, var args)
         signal contribution(string pkg, string surface, string id, string session, string message)
         function entriesForSlot(slot, session, message) {
-            return slot === "message-footer" ? [{pkg: "owned", id: "copy", surface: "message.actions", label: "Copy", pluginTitle: "Owned plugin", available: true, reason: ""}] : []
+            if (slot === "message-footer") return [{pkg: "owned", id: "copy", surface: "message.actions", label: "Copy", pluginTitle: "Owned plugin", available: true, reason: ""}]
+            if (slot === "topbar") return [{pkg: "owned", id: "toggle-pin", surface: "session.actions", label: "Pin", pluginTitle: "Owned plugin", available: !!session, reason: session ? "" : "Select session"}]
+            if (slot === "composer") return [{pkg: "owned", id: "insert-ws", surface: "composer.actions", label: "Insert", pluginTitle: "Owned plugin", available: true, reason: ""}]
+            if (slot === "settings") return [{pkg: "owned", id: "todo-overview", surface: "panels", label: "Todos", pluginTitle: "Owned plugin", available: true, reason: ""}]
+            if (slot === "floating-panel") return [{pkg: "owned", id: "portal-staging", surface: "panels", label: "Staging", pluginTitle: "Owned plugin", available: !!session || true, reason: ""}]
+            return []
         }
         function watchSlot(slot, session, message) { return slot + ":" + session + ":" + message }
         function unwatchSlot(token) {}
@@ -64,7 +69,7 @@ TestCase {
     }
     SignalSpy { id: panelAttempts; target: panelHost; signalName: "attempted" }
     SignalSpy { id: panelInvoked; target: panelHost; signalName: "invoked" }
-    Component { id: panelComponent; KitPanel { host: panelHost; transientParent: testCase.Window.window } }
+    Component { id: panelComponent; KitPanel { host: panelHost; selectedSessionId: "session-a"; transientParent: testCase.Window.window } }
     SignalSpy { id: invoked; target: host; signalName: "invoked" }
     SignalSpy { id: contributions; target: host; signalName: "contribution" }
     Component { id: slotComponent; ExtensionSlot { host: testCase.extensionHost; width: 320; slotName: "message-footer"; sessionId: "session-a"; messageId: "message-b" } }
@@ -137,7 +142,7 @@ TestCase {
         tryCompare(button, "enabled", false)
         mouseClick(button)
         compare(contributions.count, 2)
-        slot.slotName = "floating-panel"
+        slot.slotName = "sidebar"
         tryCompare(slot, "visible", false)
     }
     function test_nativeActionsUseBoundArgumentsAndPlainText() {
@@ -356,7 +361,7 @@ TestCase {
         }
         panelHost.panel = document("before", "live", d.oldCopies)
         panelHost.panelVisible = true
-        const dialog = createTemporaryObject(panelComponent, testCase)
+        const dialog = createTemporaryObject(panelComponent, testCase, {selectedSessionId: "s"})
         tryVerify(() => dialog.active && findChild(dialog.contentItem, "kit-action-inspect") !== null)
         const original = findChild(dialog.contentItem, "kit-action-inspect")
         original.forceActiveFocus(Qt.TabFocusReason)
@@ -398,6 +403,7 @@ TestCase {
         // Identical content is still a different confirmed session. Do not let
         // a key release from the old control borrow the replacement's token.
         panelHost.panel = Object.assign({}, panelHost.panel, {viewToken: "document-b", sessionId: "session-b"})
+        dialog.selectedSessionId = "session-b"
         ++panelHost.revision
         tryCompare(dialog, "activeFocusItem", dialog.standardButton(DialogButtonBox.Close))
         keyRelease(Qt.Key_Space)
@@ -539,5 +545,68 @@ TestCase {
         tryCompare(dialog, "visible", false)
         // Closing the native detail window restores its opener on the next event turn.
         tryCompare(details, "activeFocus", true)
+    }
+    function test_fourRemainingSlotsRenderAndTrigger() {
+        const slot = createTemporaryObject(slotComponent, testCase, {slotName: "topbar", sessionId: "", messageId: ""})
+        verify(slot)
+        const pinButton = findChild(slot, "extension-topbar-toggle-pin")
+        verify(pinButton)
+        compare(pinButton.enabled, false)
+        mouseClick(pinButton)
+        compare(contributions.count, 0)
+        slot.sessionId = "session-a"
+        tryVerify(() => {
+            const next = findChild(slot, "extension-topbar-toggle-pin")
+            return next && next.enabled
+        })
+        mouseClick(findChild(slot, "extension-topbar-toggle-pin"))
+        compare(contributions.count, 1)
+        compare(Array.from(contributions.signalArguments[0]), ["owned", "session.actions", "toggle-pin", "session-a", ""])
+        slot.slotName = "composer"
+        const composerButton = findChild(slot, "extension-composer-insert-ws")
+        verify(composerButton && composerButton.enabled)
+        mouseClick(composerButton)
+        compare(contributions.count, 2)
+        compare(Array.from(contributions.signalArguments[1]), ["owned", "composer.actions", "insert-ws", "session-a", ""])
+        slot.slotName = "settings"
+        const settingsButton = findChild(slot, "extension-settings-todo-overview")
+        verify(settingsButton && settingsButton.enabled)
+        mouseClick(settingsButton)
+        compare(contributions.count, 3)
+        compare(Array.from(contributions.signalArguments[2]), ["owned", "panels", "todo-overview", "session-a", ""])
+        slot.slotName = "floating-panel"
+        slot.sessionId = ""
+        const floatingButton = findChild(slot, "extension-floating-panel-portal-staging")
+        verify(floatingButton && floatingButton.enabled)
+        mouseClick(floatingButton)
+        compare(contributions.count, 4)
+        compare(Array.from(contributions.signalArguments[3]), ["owned", "panels", "portal-staging", "", ""])
+    }
+    function test_panelSessionScopeGuards() {
+        panelHost.panel = panelDocument("tok-a")
+        panelHost.panelVisible = true
+        const dialog = createTemporaryObject(panelComponent, testCase, {selectedSessionId: "session-b"})
+        verify(dialog)
+        tryCompare(panelHost, "closeRequests", 1)
+        tryCompare(dialog, "visible", false)
+        dialog.selectedSessionId = "session-a"
+        panelHost.panel = panelDocument("tok-reopened")
+        panelHost.panelVisible = true
+        tryVerify(() => dialog.active && findChild(dialog.contentItem, "kit-action-pick") !== null)
+        const oldAction = findChild(dialog.contentItem, "kit-action-pick")
+        oldAction.forceActiveFocus()
+        keyPress(Qt.Key_Space)
+        dialog.selectedSessionId = ""
+        compare(oldAction.enabled, false)
+        keyRelease(Qt.Key_Space)
+        tryCompare(panelHost, "closeRequests", 2)
+        compare(panelAttempts.count, 0)
+        const globalDoc = Object.assign({}, panelDocument("tok-float"), {sessionId: ""})
+        panelHost.panel = globalDoc
+        panelHost.panelVisible = true
+        tryCompare(dialog, "visible", true)
+        dialog.selectedSessionId = "session-c"
+        compare(panelHost.closeRequests, 2)
+        compare(dialog.visible, true)
     }
 }

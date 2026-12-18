@@ -43,7 +43,7 @@ GX.ApplicationWindow {
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
             || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
             || mediaConfirm.visible || store.mediaRunning
-            || audioDetails.visible || speechDialog.visible || segmentDialog.visible || decodedAddressDialog.visible
+            || audioDetails.visible || speechDialog.visible || segmentDialog.visible || decodedAddressDialog.visible || extensions.panelVisible
     readonly property bool idleEligible: visible && !automaticOpening && visibility === Window.Windowed
             && store.portalReady && store.hasStagedItems
     function pointerInside() {
