@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **204 张**截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **210 张**截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -88,7 +88,7 @@ r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项�
 
 ## 聊天冷启动与设置窗口
 
-前五张来自 GXDE OS 同机测量的按需加载候选，后两张是后续修正版在 Qt 6.8.2 离屏环境中的保存失败提示。两版都不是 Linux `0.1.0-r2` 发行包。[测量方法、逐项结果及既有失败](N01-COLD-START.md)。
+前五张来自 GXDE OS 同机测量的按需加载候选，后两张是后续修正版在 Qt 6.8.2 离屏环境中的保存失败提示。两版都不是 Linux `0.1.0-r2` 发行包。这里的设置图只记录当时的首次打开、重开与保存失败状态；新版工具选项见[本机引擎两项工具（隔离）](#设置本机引擎的两项工具)。[测量方法、逐项结果及既有失败](N01-COLD-START.md)。
 
 | 首个聊天正文帧 | 中英文输入与读回 |
 | --- | --- |
@@ -291,9 +291,40 @@ Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 De
 | [浅色 · 设置许可切图复位](images/linux-sparky-settings-license-light.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `34c3a4834d175c2edce6a7c37fb000fa5256c87070dd2a7da83d627d5bc40133` |
 | [深色 · 设置许可切图复位](images/linux-sparky-settings-license-dark.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `e49f48d298cda0d99ed344af272dc3e91d8f298a6ca3504b46fbdc229129af2f` |
 
+## 设置：本机引擎的两项工具
+
+在「引擎连接」中可为本次启动分别选择隔离浏览器和电脑控制。**六张原窗均来自 Debian 13 私有 X11 的隔离安装，不是 GXDE OS 实机或正式发行包。** 完整版五张、精简版一张；[r2 已连接原窗](#设置引擎连接简体中文)另列。
+
+| 完整：两项可选，默认均未勾选 | 精简：两项均未勾选且不可用 |
+| --- | --- |
+| [![完整：两项可选，默认均未勾选](images/R133-engine-full-default.png)](images/R133-engine-full-default.png) | [![精简：两项均未勾选且不可用](images/R133-engine-slim-default.png)](images/R133-engine-slim-default.png) |
+
+| 完整：引擎已停止，两项已勾选 | 完整：重启后已连接，两项勾选且锁定 |
+| --- | --- |
+| [![完整：引擎已停止，两项已勾选](images/R133-engine-full-both-selected.png)](images/R133-engine-full-both-selected.png) | [![完整：重启后已连接，两项勾选且锁定](images/R133-engine-full-both-restart.png)](images/R133-engine-full-both-restart.png) |
+
+| 完整：缺隔离浏览器，仅电脑控制可选且已勾选 | 完整：缺电脑控制组件，仅隔离浏览器可选且已勾选 |
+| --- | --- |
+| [![完整：缺隔离浏览器，仅电脑控制可选且已勾选](images/R133-engine-full-missing-browser.png)](images/R133-engine-full-missing-browser.png) | [![完整：缺电脑控制组件，仅隔离浏览器可选且已勾选](images/R133-engine-full-missing-provider.png)](images/R133-engine-full-missing-provider.png) |
+
+| 原尺寸图片与状态 | 受测版本（桌面 / Host 基线） | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [完整：两项可选，默认均未勾选](images/R133-engine-full-default.png) | [`7ba46dd0` / `0b81a328`][engine-builds] | 840×640 | `281ed328f7c3f0c83305f80d95e86e9bfeb87c19a26442e2f5f98ffb180f4e8b` |
+| [精简：两项均未勾选且不可用](images/R133-engine-slim-default.png) | [`7ba46dd0` / `f9ce6988`][engine-builds] | 840×640 | `7024788956e280f604e0f629182583eed681222e8a2ae79687ba0905e3a1693f` |
+| [完整：引擎已停止，两项已勾选](images/R133-engine-full-both-selected.png) | [`7ba46dd0` / `0b81a328`][engine-builds] | 840×640 | `cbaaec8212ddf65b30be5d0f6690fe5dc726806aef12ccb26be8cf3c98a9e834` |
+| [完整：重启后已连接，两项勾选且锁定](images/R133-engine-full-both-restart.png) | [`7ba46dd0` / `0b81a328`][engine-builds] | 840×640 | `554167252eb198f630a1e8ee4d8a0f1347121a40f06fe1ad20bb70d7a9d1c61f` |
+| [完整：缺隔离浏览器，仅电脑控制可选且已勾选](images/R133-engine-full-missing-browser.png) | [`7ba46dd0` / `0b81a328`][engine-builds] | 840×640 | `c612eff49fbfe0e891c63763d188f27c2c2a4f2853b5a8ab3ffce9a8fe975450` |
+| [完整：缺电脑控制组件，仅隔离浏览器可选且已勾选](images/R133-engine-full-missing-provider.png) | [`7ba46dd0` / `0b81a328`][engine-builds] | 840×640 | `961689da559526064f2deb85afb952907dc059b74aa1c6b5728170a5174584f6` |
+
+完整安装使用 `0b81a328` 联合 Host，精简安装使用 `f9ce6988` 基线的 Host，未带两项可选组件。缺件两图取自完整安装的独立副本，分别移走浏览器或电脑控制组件后停机取景，并非精简版。见[两套安装件摘要与启动、重启记录][engine-builds]。
+
+逐张目审：八节侧栏选中「引擎连接」，两项说明与启停按钮均完整可读。完整版提示开启隔离浏览器后不会逐次询问，控制电脑前仍需在本机确认。输入框只有占位提示，已连接图只显示本机回环地址；无真实凭据、个人资料或其他窗口。六图直接复制，未裁剪、缩放、遮盖或拼接。**勾选不等于授权**，画面不证明执行过浏览器操作或控制过电脑。
+
+[engine-builds]: PROGRESS.md#本机引擎的两项工具
+
 ## 设置：引擎连接（简体中文）
 
-Linux `0.1.0-r2` 在 GXDE OS 实机私有 X11 中的完整原窗。八节侧栏选中「引擎连接」，右侧显示「已登录 DSH」和「本机引擎已连接」。可见地址仅为本机回环，空输入框中是占位提示，不含凭据。
+这是 Linux `0.1.0-r2` 在 GXDE OS 实机私有 X11 中的完整原窗。八节侧栏选中「引擎连接」，右侧显示「已登录 DSH」和「本机引擎已连接」。可见地址仅为本机回环，空输入框中是占位提示，不含凭据。[新版双选项](#设置本机引擎的两项工具)另列，不用隔离图替换本次实机记录。
 
 [![简体中文引擎连接：已登录 DSH，桌面管理的本机引擎已连接](images/current-settings-engine-zh-r2.png)](images/current-settings-engine-zh-r2.png)
 
@@ -784,6 +815,8 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。无壁纸的思考展开态另列 r2 原窗（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)），未复用旧路径 `current-chat-expanded.png`。`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。此前撤下的六张七节侧栏设置图，其旧文件名保留在下表。后续的 r2 左下更多原图替换 `current-menu-sidebar-more-right-81409.png`；浅色账号列表和浅深色搜索授权合成预置都不等于完整模型页的同态恢复，不改变这份历史基线的 190 项计数。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
+
+引擎连接按版本分列：[新版两项工具](#设置本机引擎的两项工具)新增六张 Debian 13 隔离原窗。[r2 中文连接图](#设置引擎连接简体中文)保留为 GXDE OS 实机记录，[冷启动候选的设置图](#聊天冷启动与设置窗口)保留原操作与版本，均不作新版工具选项的证据。首次刷新清单仍为 190 项。
 
 本次离线媒体换图以 `a61c5e98` 新同包候选为准，退出当前展示的三张 `896b2ad8` 实机图如下。**跨版本、跨采集环境，不是同平台实机复验**；根页媒体示例同步换图，旧三图从当前图片目录撤下，历史原件可回溯[换图前提交](https://github.com/jiwangyihao/gxde-aios-v3/tree/a61c5e983db0befe0ff2449136c548859eb0110f/docs/real-device-qa/images)。这三张不属于上面 190 个文件的首次刷新基线，也不计入当前图库。
 

@@ -2,11 +2,11 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 204 张截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 19 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
+**当前图库收录 210 张截图（GXDE OS 136 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
 Linux `0.1.0-r2`（`c6029449`）的这 11 张 GXDE OS 私有 X11 原图包括五张聊天与菜单图、六张设置图。浅深色聊天均为无壁纸的合成历史，思考展开，工具卡收起，未打开分支菜单，未发起新推理或执行工具。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权。
 
-引擎连接原窗显示已登录 DSH、本机引擎已连接。桌面集成使用独立数据目录，未登录本机 DSH。社区扩展未连接服务器，网页扩展和形象显示均关闭。后两场均未启动 Host，未操作开关。三张中文原窗不覆盖其他设置分区、`fr_CA` 回退或窄窗。浅色账号列表只展示两条合成账号已读取。浅深色搜索授权原窗中的「搜索密钥已保存」均来自合成预置，不是实际保存或授权的结果。沿用、未配置、移除确认和实际保存反馈仍缺图；提问已选待提交、重试和批删等缺态不变，不新增功能实机通过。
+r2 引擎连接原窗显示已登录 DSH、本机引擎已连接。[新版的两项工具](#本机引擎的两项工具)另作隔离验证。桌面集成使用独立数据目录，未登录本机 DSH。社区扩展未连接服务器，网页扩展和形象显示均关闭。后两场均未启动 Host，未操作开关。三张中文原窗不覆盖其他设置分区、`fr_CA` 回退或窄窗。浅色账号列表只展示两条合成账号已读取。浅深色搜索授权原窗中的「搜索密钥已保存」均来自合成预置，不是实际保存或授权的结果。沿用、未配置、移除确认和实际保存反馈仍缺图；提问已选待提交、重试和批删等缺态不变，不新增功能实机通过。
 
 ## 跨平台完整桌面（0.1.0）
 
@@ -302,6 +302,21 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 **冲突提示已改用会话标题。** [修复版 `0efccb0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0efccb0eefe7a1641f965aee72f4bfaf8634be55)在 GXDE OS 实机上复验时，当前选中的是 `pine`，拖动的是 `elm`。侧栏提示「F124 Revision elm」的顺序已更新，不再显示内部编号。重拖后两端的调整都保留，冷开顺序不变。菜单提示和无标题时显示“未命名会话”的行为由 QML 测试覆盖。
 
 [![会话排序冲突：pine 仍选中，左下角提示重新拖动 elm](images/f124-order-notice.png)](images/f124-order-notice.png)
+
+## 本机引擎的两项工具
+
+**仅隔离安装态通过。** [六张引擎连接原窗](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具)来自 Debian 13 私有 X11（Qt 6.8.2，普通用户，仅本机回环）。桌面改动为 `7ba46dd0cee96489f46faebc167da1f1885885be`。完整安装取联合源码，精简安装用联合前的 Host（DSH `0.2.2-rc.1`、Node `24.12.0`）；两者不是同一安装件，也不是正式发行包。
+
+| 安装 | Host 源码基线 | 桌面程序 SHA-256 | Host 清单 SHA-256 |
+| --- | --- | --- | --- |
+| 完整 | `0b81a328b35e7ecc05372599c8d30cf2c8ddfc27` | `28d365f9b13f4d4f29b6a6b367cde0585917d0751b740fa01595159f8692c333` | `5ca277c070096af9ed1f9dfd1745b72da246ad2b66297d2967d68f11a7636f18` |
+| 精简 | `f9ce69889ec9d9de33f74f6332174371233ab203` | `64c549496b5f09d6c90d315580ad946fa00fa380824582ac2a0265e7eb85f05d` | `17f59c18a99243e6f5565fa29fc09265b40064872b4419000a74537a9f7d5960` |
+
+- 完整安装：[默认两项均未选](images/R133-engine-full-default.png)，启动和重启均不带工具选项。停机后[勾选两项](images/R133-engine-full-both-selected.png)，启动和[重启](images/R133-engine-full-both-restart.png)均带两项；重启时原进程已退出，新进程已连接，两个复选框锁定。
+- 缺件：[移走隔离浏览器](images/R133-engine-full-missing-browser.png)后重启只保留电脑控制；另一次只选浏览器后再移走它，启动和重启都不带工具选项。[移走电脑控制组件](images/R133-engine-full-missing-provider.png)后启动和重启只保留浏览器。两张缺件图均为停机状态，运行结果依据同场进程记录。
+- [精简安装](images/R133-engine-slim-default.png)：两项均禁用，普通引擎仍可启动、重启和停止。
+
+两场功能、桌面自然退出、清理的退出码均为 0。工具选项只决定本次启动配置，不能代替本机授权；未据此验收工具执行或增加 GXDE OS 实机通过数。
 
 ## 本机工具配置与聊天调用
 
