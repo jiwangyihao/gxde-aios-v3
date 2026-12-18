@@ -12,14 +12,20 @@ Linux `0.1.0-r2`（`c6029449`）的更多菜单、Code 双收/仅首卡展开和
 
 ### Linux amd64 完整桌面 0.1.0
 
-**当前版本 `0.1.0-r2`** 随包提供音视频转写、去除纯色背景和立体声人声提取。暂存区单选一个文件，展开「内容工厂 → 更多操作」并确认处理。旧版 `0.1.0` 不包含这三项处理器。
+**当前正式发行 r3，桌面包内版本 `0.1.0+r129.mediajoin1`。** 随包提供音视频转写、U²-Net + SAM 纹理图去背景和 Hybrid Demucs v3 人声分离，替代 r2 的边色与居中算法；人声支持单声道或非居中录音。权重和 Demucs CPU wheel 随包提供，处理不联网、首次启动不下载。暂存区单选文件，展开「内容工厂 → 更多操作」并逐文件确认；结果另存、保留原件，取消或超限不保存未完成结果。分割仍可能留有边缘，分离可能漏音或失真，请预览结果。
 
-Debian 13 / GXDE OS 25.5，Qt 6.8.2 起。在空目录中下载[桌面包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/gxde-aios-desktop_0.1.0-r2_amd64.deb)、[独立控制包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/gxde-computer-use_1.1.0_amd64.deb)、[GXTK7](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb)、[Bernese](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb)，以及[发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)上对应的四个 `.deb.sha256` 文件。完整源码和许可文件的摘要见 [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r2/SHA256SUMS)。
+Debian 13 / GXDE OS 25.5，Qt 6.8.2 起，CPython 3.13、ONNX Runtime 1.21.0（Debian API 显示 `1.21`）。在空目录中下载[桌面包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r3/gxde-aios-desktop_0.1.0%2Br129.mediajoin1_amd64.deb)、[独立控制包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r3/gxde-computer-use_1.1.0_amd64.deb)、[GXTK7](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r3/qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb)、[Bernese](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r3/libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb)，以及[发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r3)对应的四个 `.deb.sha256`。对应源码、完整许可和模型／wheel 溯源同页提供，全部附件的摘要见 [SHA256SUMS](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0-r3/SHA256SUMS)。
 
 ```sh
-sha256sum -c ./*.deb.sha256
+sha256sum -c --strict ./*.deb.sha256
 sudo apt install --no-install-recommends ./*.deb
 ```
+
+已有 r2 可用同一 APT 命令直接升级，无需卸载或清除配置；实际 Debian 版本 `0.1.0+r129.mediajoin1` 高于 `0.1.0-r2`，[r2 原发行](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r2)保持不变。安装目录不要混放旧桌面包，也不要降级已有更新的配套依赖。APT 须能取得 `Depends` 指定的系统包；离线安装前需备齐这些系统包，不能把「离线处理」误作无需安装依赖。图像 CPU 推理建议至少有 6 GiB 可用内存；具体格式和上限见[媒体处理说明](../../workspace/gxde-aios-desktop/packaging/linux/README.md#portal-本地媒体处理组件)。
+
+本发行对应[源码 `a61c5e98`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a61c5e983db0befe0ff2449136c548859eb0110f)。已从公开链接重新下载全部附件并核同摘要，在私有 Debian 13 用真 APT 从 r2 直升。普通用户断网的五个实装 Portal 场景使用测试宿主，核对纹理图去背景、非居中人声分离、音视频转写，以及原件保留、取消和超限拒绝；这组窗口与处理器证据不替代真实 Host 验收。
+
+另从空配置经正式桌面界面启动真实随包 Node/DSH Host，在同一公开下载件的安装上，以普通用户、断网的正式 Portal 实际完成纹理图去背景和非居中人声分离。两项输出由真实 Host 持久化，并通过「复制原件」取回核同摘要；原件保留，桌面菜单退出后 Host 自然退出、监听释放。两组均为私有安装环境验真，不扩大为物理设备验收。
 
 从应用菜单启动聊天、传送门或待办。在「设置 → 引擎连接」启动本机引擎。[r2 源码 `c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) 对应的桌面包在 Debian 13 上由普通用户完成本地回环收发。首次发送分别产生聊天和会话标题请求，冷开读回没有重发。两轮从菜单退出，桌面和自启宿主均已退出，监听端口释放。[构建与卸载](../../workspace/gxde-aios-desktop/packaging/linux/README.md)。
 
