@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **113 张**应用窗口截图，其中 GXDE OS 25.5 有 68 张，Windows x64 有 35 张，macOS arm64 有 10 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **161 张**应用窗口截图，其中 GXDE OS 25.5 有 116 张，Windows x64 有 35 张，macOS arm64 有 10 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -56,6 +56,135 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [跟随系统：深色](images/current-chat-theme-follow-dark.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `e4baeb37fd6d8c4b1867f58fd930e22262c62695cb2872703ad2f090fb6c1418` |
 | [无合成：冷开时背景关闭](images/current-chat-theme-background-off.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `f6732aae20b3c0bd25123d10be7ea91dc7023c5d0f7589e80166bd104c174d6e` |
 | [无合成：恢复保存的背景](images/current-chat-theme-background-on.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `b16fab79a3565c88f7f97285f03dc69d77a213f0042e6cb5648c2e9943f74b01` |
+
+## 双宿主断网与恢复
+
+同一窗口连接两个测试宿主，分别经由独立虚拟网卡通信。只断开 A 的网卡，B 保持在线。下图展示两个会话各自的草稿和审批状态。[步骤与持久记录](PROGRESS.md#双宿主断网与恢复)。
+
+| B 的在途审批与 amber 草稿；A 同时待决由原生事件证实 | 专属 veth A down：A 原审批卡禁用，cedar 草稿保留 |
+| --- | --- |
+| [![B 的在途审批与 amber 草稿；A 同时待决由原生事件证实](images/n02-real-link-two-distinct-pending.png)](images/n02-real-link-two-distinct-pending.png) | [![专属 veth A down：A 原审批卡禁用，cedar 草稿保留](images/n02-real-link-a-offline-disabled-approval.png)](images/n02-real-link-a-offline-disabled-approval.png) |
+
+| A 仍断链期间，B 明确拒绝，仅 B 结算 | A veth up 后原待决审批恢复，cedar 草稿未发送 |
+| --- | --- |
+| [![A 仍断链期间，B 明确拒绝，仅 B 结算](images/n02-real-link-b-refused-a-still-down.png)](images/n02-real-link-b-refused-a-still-down.png) | [![A veth up 后原待决审批恢复，cedar 草稿未发送](images/n02-real-link-a-original-approval-recovered.png)](images/n02-real-link-a-original-approval-recovered.png) |
+
+| A 明确拒绝后两宿主均终态，审批按钮不可再次操作 | 终态二次 down/up 后 A 历史、拒绝与草稿保持 |
+| --- | --- |
+| [![A 明确拒绝后两宿主均终态，审批按钮不可再次操作](images/n02-real-link-both-owned-terminal.png)](images/n02-real-link-both-owned-terminal.png) | [![终态二次 down/up 后 A 历史、拒绝与草稿保持](images/n02-real-link-terminal-history-and-drafts-recovered.png)](images/n02-real-link-terminal-history-and-drafts-recovered.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [B 的在途审批与 amber 草稿；A 同时待决由原生事件证实](images/n02-real-link-two-distinct-pending.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `72d02bb22c3ab18fe64db4d4dcdfe6713ae87fb8490906b41e4d16ba5a8a6ca3` |
+| [专属 veth A down：A 原审批卡禁用，cedar 草稿保留](images/n02-real-link-a-offline-disabled-approval.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `0e52f8b5e69abd3e841ce469e062e3d69d490c5069417cde835087f924b18251` |
+| [A 仍断链期间，B 明确拒绝，仅 B 结算](images/n02-real-link-b-refused-a-still-down.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `e946a01dbc8ba2536b5b0cea9bd48861350b2ffad98732dbd489bb52f5a0bbb6` |
+| [A veth up 后原待决审批恢复，cedar 草稿未发送](images/n02-real-link-a-original-approval-recovered.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `bacda1e3a77f15921fbdcb08af150b90a02fa795127f577d637b68ae330f812e` |
+| [A 明确拒绝后两宿主均终态，审批按钮不可再次操作](images/n02-real-link-both-owned-terminal.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `bd0e65a319dcba1c70ec667d61cec4b3123bab96f2b841e2d4fb15a3cab6d47d` |
+| [终态二次 down/up 后 A 历史、拒绝与草稿保持](images/n02-real-link-terminal-history-and-drafts-recovered.png) | [`5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057) | 1180×780 | `20c177597e999cbc600da22072aa26b5169591c218ee1238d2aadcfe066f7fcd` |
+
+## Linux 桌面与六个扩展位
+
+以下图片来自 GXDE OS 25.5 上的 [Linux amd64 发行包](PROGRESS.md#linux-amd64-完整桌面-010)。三入口使用普通用户安装环境。扩展位使用独立的 1600×1000 X11 桌面和合成会话历史，按窗口边界原尺寸取图。首次启用与重新启用后的设置画面相同，图表只列一次。
+
+消息尾注只显示状态；侧栏、顶栏、输入区、设置和传送门悬浮面板五处可操作。[交互与拒绝对照](PROGRESS.md#六个原生扩展位)。
+
+| 聊天收到本地模型回复 | 冷开读回且未重发 |
+| --- | --- |
+| [![聊天收到本地模型回复](images/linux-desktop-send.png)](images/linux-desktop-send.png) | [![冷开读回且未重发](images/linux-desktop-cold.png)](images/linux-desktop-cold.png) |
+
+| 传送门初始窗口 | 待办初始窗口 |
+| --- | --- |
+| [![传送门初始窗口](images/linux-desktop-portal.png)](images/linux-desktop-portal.png) | [![待办初始窗口](images/linux-desktop-todo.png)](images/linux-desktop-todo.png) |
+
+| 四个聊天扩展位同屏 | 会话置顶，尾注和状态条更新，真实路径插入草稿 |
+| --- | --- |
+| [![四个聊天扩展位同屏](images/linux-ui-04-chat-topbar-composer-sidebar-footer.png)](images/linux-ui-04-chat-topbar-composer-sidebar-footer.png) | [![会话置顶，尾注和状态条更新，真实路径插入草稿](images/linux-ui-05-topbar-and-composer-interacted.png)](images/linux-ui-05-topbar-and-composer-interacted.png) |
+
+| 初始未开启设置扩展 | 启用后显示待办管理 |
+| --- | --- |
+| [![初始未开启设置扩展](images/linux-ui-00-settings-off.png)](images/linux-ui-00-settings-off.png) | [![启用后显示待办管理](images/linux-ui-00a-settings-enabled.png)](images/linux-ui-00a-settings-enabled.png) |
+
+| 待办未完成 | 已完成 1 项 |
+| --- | --- |
+| [![待办未完成](images/linux-ui-02-settings-panel-before.png)](images/linux-ui-02-settings-panel-before.png) | [![已完成 1 项](images/linux-ui-03-settings-panel-after.png)](images/linux-ui-03-settings-panel-after.png) |
+
+| 未固定，修订号 1 | 已固定，修订号 2 |
+| --- | --- |
+| [![未固定，修订号 1](images/linux-ui-08-floating-panel-before.png)](images/linux-ui-08-floating-panel-before.png) | [![已固定，修订号 2](images/linux-ui-09-floating-panel-after.png)](images/linux-ui-09-floating-panel-after.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [初始未开启设置扩展](images/linux-ui-00-settings-off.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 840×640 | `bf941068e549c40fd04f5027dfd61796cfbd8b59f41ad51e5a439179c5bcf58d` |
+| [启用后显示待办管理](images/linux-ui-00a-settings-enabled.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 840×640 | `18b1eb6de4960807c17c90bb6f4efc50bd4970b42073431d449e32c02973708f` |
+| [仅关闭待办插件，卡片撤回](images/linux-ui-00b-settings-disabled.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 840×640 | `c17812d1a0f3272a3d7a19ea20f11d1c96c6e6ec54d4e5ae31c730ff300327f0` |
+| [待办未完成](images/linux-ui-02-settings-panel-before.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 760×720 | `474fd72e9b6770017a5ae499ec981135979109d329379050dd02d01302e759be` |
+| [已完成 1 项](images/linux-ui-03-settings-panel-after.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 760×720 | `7326f9241108f94f252fc9f1801d8673a9de4c063019ab10de435ec0cda84494` |
+| [四个聊天扩展位同屏](images/linux-ui-04-chat-topbar-composer-sidebar-footer.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1450×920 | `68de8180f1d2085ee68bf90ffd0d38a3fedd6cdcbab618b875234bb624ba2221` |
+| [会话置顶，尾注和状态条更新，真实路径插入草稿](images/linux-ui-05-topbar-and-composer-interacted.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1450×920 | `577d0efd4f0e75870a1697cfe2f05b0796f6bc8c3aa734c13fba09cc34fdeee4` |
+| [侧栏打开当前会话的置顶面板](images/linux-ui-06-sidebar-panel.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 760×720 | `7d84649e5d8d066bb27a43a8023d87c0846115be24848cec70c746bf55347873` |
+| [取消置顶，尾注恢复，草稿仍在](images/linux-ui-06a-unpinned-note.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1450×920 | `39d747a440517d6c6d1c03f2281e8e02bf91132dd54df301de03ce452b68d0d7` |
+| [切到空会话 B，无 A 的草稿和尾注](images/linux-ui-06b-session-b.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1450×920 | `692fd3ddfd3a525e11def998ebd1412c4d45ba4ab4f17cb553f9d4671bf4d447` |
+| [回到 A，停用工作区插件后相关控件撤回](images/linux-ui-06c-disabled.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1450×920 | `cf9bfecf74f5f6b2e14f862dbe901e395585e0a36d4e950679ee4b527413cafb` |
+| [传送门展开暂存区概览入口](images/linux-ui-07-floating-panel-slot.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 420×237 | `2619c75fd0fc710d66e66ba3d3f9df93e0457bdacd349e219b5ca61b05cbca53` |
+| [未固定，修订号 1](images/linux-ui-08-floating-panel-before.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 520×460 | `1b845dc5cec33e0ad624b51bc105a145eead6e9a47481523056ea5a19d5463fa` |
+| [已固定，修订号 2](images/linux-ui-09-floating-panel-after.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 520×460 | `9012fdc4d51c42bcf1625fa7b2ce456cad7e40ecd9f98f1c8536becd2e0ed4a0` |
+| [聊天收到本地模型回复](images/linux-desktop-send.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1180×780 | `5367108edc645f6151c26853d5def084a11c474b6e6d4aad009d368a918ff29c` |
+| [冷开读回且未重发](images/linux-desktop-cold.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 1180×780 | `30028e55dbb7695a8fc6e95447c47ca1732e578e3609115b49c1be02813e70e8` |
+| [传送门初始窗口](images/linux-desktop-portal.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 420×184 | `5061c762bd89967d1dc9f9668172415058def42dc22d7b91c81a6d71d54a7475` |
+| [待办初始窗口](images/linux-desktop-todo.png) | [`b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) | 320×136 | `dfb2d0fe3c3b70b3a778249efcb29d5d7139c86538aabf117ddf41a7308d7f7a` |
+
+## 星小火与作品许可
+
+安装[星小火选装包](PROGRESS.md#星小火选装包)后，形象跟随应用配色。选择「关闭形象」后，切换配色或重启都不再显示。未装包、缺少署名、隐藏后冷启动及卸载后的空态画面相同，只列一次。
+
+原始设定稿：钛山 Tyson Tan（CC BY-SA，版本未注明）。浅、深两幅星火商店官网导出按比例缩放并保留标志。官网没有另列导出作者或单件许可，代码许可证不代替作品授权。详见[逐图来源、原件及修改说明](../../workspace/mascot-packs/spark.sparky/licenses/ATTRIBUTION.txt)。
+
+| 首次启动 · 浅色 | 运行中切换深色 |
+| --- | --- |
+| [![首次启动 · 浅色](images/linux-sparky-first-launch-light-zh.png)](images/linux-sparky-first-launch-light-zh.png) | [![运行中切换深色](images/linux-sparky-live-dark-zh.png)](images/linux-sparky-live-dark-zh.png) |
+
+| 浅色作品许可 | 深色作品许可 |
+| --- | --- |
+| [![浅色作品许可](images/linux-sparky-light-zh-license.png)](images/linux-sparky-light-zh-license.png) | [![深色作品许可](images/linux-sparky-dark-zh-license.png)](images/linux-sparky-dark-zh-license.png) |
+
+| 英文首次启动 · 浅色 | 英文实时切换深色 |
+| --- | --- |
+| [![英文首次启动 · 浅色](images/linux-sparky-first-launch-light-en.png)](images/linux-sparky-first-launch-light-en.png) | [![英文实时切换深色](images/linux-sparky-live-dark-en.png)](images/linux-sparky-live-dark-en.png) |
+
+| 隐藏后同配置冷启动 | 手动隐藏 · 深色 |
+| --- | --- |
+| [![隐藏后同配置冷启动](images/linux-sparky-hidden-cold-restart.png)](images/linux-sparky-hidden-cold-restart.png) | [![手动隐藏 · 深色](images/linux-sparky-hidden-after-click-dark.png)](images/linux-sparky-hidden-after-click-dark.png) |
+
+| 浅色 · 键盘高亮 | 深色 · 键盘高亮 |
+| --- | --- |
+| [![浅色 · 键盘高亮](images/linux-sparky-settings-light-keyboard.png)](images/linux-sparky-settings-light-keyboard.png) | [![深色 · 键盘高亮](images/linux-sparky-settings-dark-keyboard.png)](images/linux-sparky-settings-dark-keyboard.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [首次启动 · 浅色](images/linux-sparky-first-launch-light-zh.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `363c44bdd47c8c94627ab32db9f9dc84fe00392039f228a6bb77f1f733be962a` |
+| [运行中切换深色](images/linux-sparky-live-dark-zh.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `599c27e456a435d0dc2625cf2f210d70a003d28fa59eef1e4bf6201c141d5826` |
+| [浅色作品许可](images/linux-sparky-light-zh-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `65e11930f8f365094cd0e1cc16224135b6c792824d222323821b27369ed24dd8` |
+| [深色作品许可](images/linux-sparky-dark-zh-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `4cd2b7beb8f18a7ab791c13e0de2069b40530af3f471df04aefeadb8543ce5b8` |
+| [英文首次启动 · 浅色](images/linux-sparky-first-launch-light-en.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `4cf624a4310fe8b1acbe29adc80895ce4b96d2341a8694c94bf18bc1575de9a7` |
+| [英文实时切换深色](images/linux-sparky-live-dark-en.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `eef36a46faf2e993aebe2a00745231767389ceff649560cbf82d29b8bc1b2771` |
+| [英文浅色作品许可](images/linux-sparky-light-en-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `1e944b2290e7a8a096fc985165f5b2cda0a89ec4ce0246bc537482e643800b9e` |
+| [英文深色作品许可](images/linux-sparky-dark-en-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `97f83e2e35d36047bbc409e91e74f7770344c9d9d1f39850c4c348feb0643676` |
+| [浅色作品许可 · 选区](images/linux-sparky-light-zh-license-selection.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `19cb9ed00d63dfe8c2582a24a0be078885b93b78eaffd91769c1d0532382a33d` |
+| [深色作品许可 · 选区](images/linux-sparky-dark-zh-license-selection.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 660×560 | `06c5e5e54d1f0e0bdad9cc5a9d7b512155cb7a83bc071559633c581c01ef88c4` |
+| [隐藏后同配置冷启动](images/linux-sparky-hidden-cold-restart.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `041378a56825d514f78b28987a3613113959a636742678e8870cbce8ee8081e2` |
+| [手动隐藏 · 深色](images/linux-sparky-hidden-after-click-dark.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `2b340fa2cd08fed6af90bd85702f4deaf808b5a29f3f37be2f423fd27420773f` |
+| [浅色 · 许可按钮悬停](images/linux-sparky-button-light-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `ed9f2ab8c3148ff5b1a5e2ef05517f20c5fa02beae564488b234895fa3d17d4f` |
+| [浅色 · 隐藏按钮悬停](images/linux-sparky-button-light-hide.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `18076ef1995547cb6ba6bd663f43b1d8c89431453236a88848370f228cc2e6d2` |
+| [深色 · 许可按钮悬停](images/linux-sparky-button-dark-license.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `63997fb85a6df65f39cb4995163a468f8722147ea6c98ea55455b6f935289db9` |
+| [深色 · 隐藏按钮悬停](images/linux-sparky-button-dark-hide.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 1180×780 | `122d95b278c46b7bf1f827dbda6e922c0923e40aa0f6cd72873ba7f0daf0b177` |
+| [浅色 · 下拉选中](images/linux-sparky-settings-light-selected.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `4b758f218db9ffe2bb3d03e91696eddaba8576d07baae4e1e31bed591fe8af06` |
+| [深色 · 下拉选中](images/linux-sparky-settings-dark-selected.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `a4706c0158b47a50ba802e8bd513cfbf7cae7c867e485f861f8ab7f1e184fbdd` |
+| [浅色 · 悬停未选项](images/linux-sparky-settings-light-hover.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `335ccf976456b7e7e4017eea4f6f1c73e9a11847472e7b37b916a67157b54f14` |
+| [深色 · 悬停未选项](images/linux-sparky-settings-dark-hover.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `bde92e604652abbc79860886ff733fa1300f10a706519fe86273630543857e26` |
+| [浅色 · 键盘高亮](images/linux-sparky-settings-light-keyboard.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `4c7e5c4e3c3557a4e5f88e74242d5d00b983c6d3c894f691ab878add8117f692` |
+| [深色 · 键盘高亮](images/linux-sparky-settings-dark-keyboard.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `5c38ab03642fa08882815417faee85eb419f2bb3cf42924c1bd6fbd2646112fd` |
+| [浅色 · 设置许可切图复位](images/linux-sparky-settings-license-light.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `34c3a4834d175c2edce6a7c37fb000fa5256c87070dd2a7da83d627d5bc40133` |
+| [深色 · 设置许可切图复位](images/linux-sparky-settings-license-dark.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `e49f48d298cda0d99ed344af272dc3e91d8f298a6ca3504b46fbdc229129af2f` |
 
 ## 设置：新状态待原机补拍
 
@@ -348,7 +477,7 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 
 ## macOS arm64 完整桌面（0.1.0）
 
-Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese）脱离 `QML2_IMPORT_PATH` 与开发 PATH 实测完整桌面 0.1.0（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低部署目标 `macOS 14.0`，含正式 `.icns` 图标）。因 M5 当前会话 TCC `captureAccess=0`，以下两张由自有 Cocoa+Metal+GXTK7 进程调用 `QQuickWindow::grabWindow()` 直接输出，未绕过系统权限。[下载与实测范围](PROGRESS.md#macos-arm64-完整桌面-010)。
+以下两张图是 [0.1.0 原版](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)在 Apple M5 上由应用自己的 `QQuickWindow::grabWindow()` 输出的未连接状态。它们展示界面布局，不是 r2 的系统截屏或外部点击证据。[下载 r2 与实测范围](PROGRESS.md#macos-arm64-完整桌面-010)。
 
 | macOS 完整桌面：主聊天窗（2360×1560） | macOS 完整桌面：传送门空态（840×436） |
 | --- | --- |

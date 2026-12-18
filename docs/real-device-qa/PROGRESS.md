@@ -2,11 +2,26 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 113 张实机图（GXDE OS 68 张、Windows 35 张、macOS 10 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 161 张实机图（GXDE OS 116 张、Windows 35 张、macOS 10 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 跨平台完整桌面（0.1.0）
 
 以下为包含聊天、传送门、待办和随包 Node/DSH 宿主的完整桌面包（基于正版 GXTK7/Bernese），与下方仅含单窗的 `gx7-window` SDK 示例分开交付。
+
+### Linux amd64 完整桌面 0.1.0
+
+**版本限制：** Linux `0.1.0` 的桌面 `.deb` 未带本地音视频转写、图片去背景和人声提取组件。下文 F127–F129 的带组件测试不代表这个下载包具备这三项能力。
+
+Debian 13 / GXDE OS 25.5，Qt 6.8.2 起。下载[桌面包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-aios-desktop_0.1.0_amd64.deb)、[独立控制包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-computer-use_1.1.0_amd64.deb)、[GXTK7](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/qml6-module-qtquick-controls-gxde_0.1.4-4_amd64.deb) 和 [Bernese](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/libgxde-bernese-qt6-0_1.0.3-gxde6_amd64.deb)，以及[发布页](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0)上各自的 `.sha256`，放入同一空目录。
+
+```sh
+sha256sum -c ./*.deb.sha256
+sudo apt install --no-install-recommends ./*.deb
+```
+
+从应用菜单启动聊天、传送门或待办。在「设置 → 引擎连接」启动本机引擎。使用[受测构建 `b5268a0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e)，普通用户从菜单启动随包 Node/DSH，完成本地合成回环收发。冷启动读回同一条回复，模型没有收到第二次请求。两轮使用菜单退出后，桌面和自启宿主均返回 0，监听端口释放。[实机图](GXDE-VISUAL-IMAGES.md#linux-桌面与六个扩展位) · [构建与卸载](../../workspace/gxde-aios-desktop/packaging/linux/README.md)。
+
+安全中心由独立控制包提供，安装不等于授权。仅卸载桌面后，控制包的文件不变，仍可急停。星小火为[可选数据包](#星小火选装包)，不在上面四个安装包内。
 
 ### Windows x64 完整桌面 0.1.0
 
@@ -16,9 +31,9 @@
 
 ### macOS arm64 完整桌面 0.1.0
 
-下载 [macOS arm64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64.zip)、[`SHA256SUMS`](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/SHA256SUMS)、[匹配源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/GXDE-AIOS-0.1.0-macos-arm64-sources.tar.gz)与[补充第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0/THIRD-PARTY-LICENSES-ADDENDUM.txt)。此包设置 `-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0`（`LSMinimumSystemVersion=14.0`），内置 1024×1024 正式 `.icns` 应用图标（`org.gxde.gxde-aios-desktop`），仅作本地临时签名（ad hoc `-`），未经 Developer ID 签名或 Apple 公证。
+下载 [macOS arm64 0.1.0 r2 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64.zip)、[校验清单](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/SHA256SUMS)、[对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64-sources.tar.gz)和[第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/THIRD-PARTY-LICENSES-ADDENDUM.txt)。本地 ad hoc 签名，未经 Developer ID 签名或 Apple 公证。解压后请保留完整的 `.app`。
 
-[实测版本 `fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) 在 Apple M5（macOS 27.2.1、Qt 6.10.3、正版 GXTK7/Bernese 与随包 Node 24.12.0 + DSH 0.2.2-rc.1）脱离 `QML2_IMPORT_PATH` 与开发机 PATH 解包验通：120 个单架构 arm64 镜像、17 个 QML 模块与 `.icns` 齐全，已移除 3 段冗余自定义 Mach-O `__TEXT` 节并改为全核构建，搬移后 `codesign --verify --deep --strict` 通过；`ShellHost.cpp` 修复长 `TMPDIR` 超过 104B `sun_path` 限制，实测 126B `TMPDIR` 自动回退 `/tmp/gx-<uid>-<12hex>` 并通过单实例转发与退出清锁；`--chat`/`--portal`/`--todo` 三入口上屏退出 0；随包宿主完成合成回环发题与冷重开零重发读回（同 `eventDigest`）；[2 张自有窗口渲染实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010)已目审。**边界：** M5 当前会话非人工点按与系统截屏均受限于 macOS TCC 及未开启 Automation Mode（`postAccess=0`、`captureAccess=0`、`axTrusted=0`），已备无注入人工复验脚本，不把未发生的人工点击计为通过。macOS Computer Use 沿用 DSH 官方 `@deepseek-ai/dsh-cua-bundle`。
+[r2](https://github.com/jiwangyihao/gxde-aios-v3/commit/eee2733e6fdd01d836ad2bdaa60f92593dc19c69) 从公开源码重编随包宿主的原生加载模块，修复旧版该模块要求 macOS 15 的问题。主程序部署目标为 14.0，120 个 arm64 镜像的最低版本均不高于 14.0。实机为 Apple M5、macOS 27.2.1，未在 macOS 14 设备上运行。搬移后深度签名校验通过。三入口、单实例转发及退出已验；随包宿主回环写入一次，另一进程冷读时零重发，17 条事件的摘要一致。系统点按和采屏未获授权，不以原生命中或[应用自身渲染图](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010)代替。
 
 ### Linux Computer Use 独立社区版 v1.1.0
 
@@ -1114,6 +1129,34 @@ GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试
 | `W9-2305-PORTAL-NARROW-001` · P2 · 已通过 | 选中文件行只剩图标和操作按钮，看不到文件名与类型。 | [文件行修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/a65e2652bccba2aa2f4d8311e8e54ff9409af433)：560×920（2×）时文字在控件上方，1520×1100（1.5×）时保持同行。选中、点击关闭文件信息、按 Esc 关闭这三个状态下，都能在行内辨认长文件名的首尾和“文件”类型；关闭后焦点回到原按钮。 |
 | `W9-2305-PORTAL-NARROW-002` · P3 · 已通过 | 跃迁主图标与刷新圆箭头局部重叠。 | [图标间距修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/2658b4c1897cbf710b0cd4bddc4381dc8fff6ccc)：窄、宽两档中，主图标到刷新按钮可点击区域分别间隔 16、50 个物理像素。点击主图标均未触发按钮刷新，点击刷新按钮各触发一次。 |
 
+## 双宿主断网与恢复
+
+在 GXDE OS 私有 X11 桌面，以[受测候选 `5d64590b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057)连接两个独立 DSH 宿主和工作区。两边各发一个不同请求、各保留一份未发送的草稿。通过关闭专属虚拟网卡中断 A 的真实网络流量，没有向应用注入断线事件。约 17.6 秒后，A 的审批卡禁用。在 B 拒绝请求不会结算 A 的审批。恢复 A 的网卡后，原审批和草稿恢复，没有补发。
+
+两边都明确拒绝后，再次断开并恢复 A 的链路。两条持久日志各有 25 条连续事件（序号 0–24），各有一条用户请求、一次询问和一次决定，重连前的记录未被改写。两宿主和桌面均正常退出。[六张实机图](GXDE-VISUAL-IMAGES.md#双宿主断网与恢复) · [复验程序](../../workspace/gxde-aios-desktop/tests/chat_hosts/net_reconnect.py)。这场验证保持宿主进程运行，不等于宿主重启。
+
+## 手机配对与撤销的验证范围
+
+在 Linux 安装件和官方 0.6.9 最小 Server 上，停服恢复、桌面宿主重启和自身授权撤销均经过验证。撤销后，旧认证请求返回 401。另用两个测试客户端对同一事件提交相反决定，原生网关只结算一次。最小 Server 对手机扫码入口返回 `PAIRING_UNSUPPORTED`，没有完成真实手机配对或解除关联。
+
+## 六个原生扩展位
+
+[Linux 完整桌面 0.1.0](https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e) 使用工作区、待办和传送门三个生产插件。在 GXDE OS 25.5 的独立 X11 桌面上，使用已写入的合成会话历史验证六处贡献，不调用模型。整轮 32 项检查通过，Qt 与宿主均正常退出。[查看各状态](GXDE-VISUAL-IMAGES.md#linux-桌面与六个扩展位)。
+
+顶栏置顶当前会话后，只读消息尾注和输入区状态条同步更新。输入区按钮把工作区路径插入草稿，不自动发送。侧栏面板取消置顶后，尾注复原，草稿仍在。切到另一会话不带入前一会话的草稿或尾注。
+
+在设置中启用待办插件后，可打开「待办管理」并勾选任务；停用时卡片消失。悬停展开传送门，可在「暂存区概览」固定条目。两种面板都拒绝过期修订。扩展 WebSocket 断开后旧值撤回，重连后从新快照恢复。未将第三方网页扩展兼容、深色或窄窗计入这次六位置复验。
+
+## 星小火选装包
+
+可选：[星小火数据包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-aios-mascot-sparky_0.1.0_all.deb) · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/gxde-aios-mascot-sparky_0.1.0_all.deb.sha256) · [原始署名](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-linux-amd64-v0.1.0/ATTRIBUTION.txt)。单独校验后，用 `sudo apt install ./gxde-aios-mascot-sparky_0.1.0_all.deb` 安装。
+
+在 GXDE OS 25.5 的私有 X11/KWin 桌面，用[受测桌面 `951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0)和独立 dpkg 根目录验证 [Sparky 数据包](../../workspace/mascot-packs/README.md)。只安装桌面时没有形象占位。选装后浅色、深色分别显示对应作品、作者和出处。[中英文、明暗和隐藏后的实拍](GXDE-VISUAL-IMAGES.md#星小火与作品许可)。
+
+两幅作品共用一份许可说明。换图后许可窗口回到开头，按 Esc 焦点回到打开它的按钮。中英文界面各在浅、深色下复制一次，加上同版本覆盖恢复后的一次，五份文本都与包内 2712 字节原文相同。许可选区在浅、深色下的文字对比度分别为 6.69:1 和 7.35:1。
+
+关闭形象后换色、重开仍隐藏。移走许可文件后不展示作品，重新安装同版本可恢复。卸载仅移除该包的 8 个文件，另装的用户形象及用户设置等 7 个文件保持原样。该结果不代替 Windows 或 Mac 选装包实测。
+
 ## 服务器实窗：星小火与桌面选择器
 
 以下各项均为 2026-12-05 的 Linux 隔离 X11 测试。
@@ -1218,11 +1261,11 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
 | Windows 11 · x64 · build 26340 | 完整便携桌面 `0.1.0`（[`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9)），Qt 6.10.2 x64 + 随包 Node/DSH + GXTK7/Bernese。 | 脱离开发机 PATH 解压验通三入口、主聊天 12 DIP 明暗前台毛玻璃与关闭/失焦回退、合成回环收发、待办与独立桌面传送门冷开读回、菜单退出 `desktop=0 host=0`。[完整桌面 0.1.0](#windows-x64-完整桌面-010) · [20 张实拍](GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010) |
-| macOS 27.2.1 · arm64 · Qt 6.10.3 | 完整桌面 `0.1.0`（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低 `macOS 14.0`，含 `.icns`），单架构 arm64 + 随包 Node/DSH + 正版 GXTK7/Bernese（ad hoc 签名，未公证）。 | 脱离 `QML2_IMPORT_PATH` 与开发机 PATH 验通 126B 长 `TMPDIR` 转发、三入口、随包宿主回环冷读、Metal 上屏、AppKit 原生命中与自有窗口渲染实拍，自然退出 0。非人工点按受 M5 TCC 阻塞。[完整桌面 0.1.0](#macos-arm64-完整桌面-010) · [2 张实拍](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010) |
+| macOS 27.2.1 · arm64 · Qt 6.10.3 | 完整桌面 `0.1.0 r2`，本地签名、未公证。 | [M5 实测](#macos-arm64-完整桌面-010)三入口、转发、宿主回环冷读和退出通过。120 个原生镜像均以 14.0 或更早版本为下限，未验证 14.0 系统运行和真实点按。 |
 
 ### macOS 原生首窗与完整桌面复验
 
-旧试验中 `WindowServer` 仅上屏列表缺窗与 `0/6` 未命中已由同版 A/B 对照定位为旧 `qa-launch` 沙箱上下文所致；正常入口启动完整桌面 `0.1.0`（[`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)，最低 `macOS 14.0`，修复长 `TMPDIR` 104B `sun_path` 回退）在默认多线程 Metal（Apple M5，2360×1560）下均持续 `onScreen=listed=active=front=1`，AppKit 原生命中侧栏按钮及主窗坐标，自然退出 0。M5 当前会话的 `CGPreflightPostEventAccess`、`CGPreflightScreenCaptureAccess`、`AXIsProcessTrusted`、AppleEvents 与 `automationmodetool` 均无非人工授权，真实点击需设备所有人于前台执行，不将非人工阻塞或内部对照计为通过。
+旧测试启动器未能在 WindowServer 上屏列表中找到主窗。正常入口启动同版应用后，主窗可见，原生命中包括侧栏按钮。126 字节临时目录下，单实例转发使用短套接字路径，退出后移除。此处只验证启动与命中，不能推断侧栏已收到真实点击。
 
 ## 按功能点逐项实机验收展示
 

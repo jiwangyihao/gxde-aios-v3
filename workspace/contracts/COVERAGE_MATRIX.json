@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T11:27:16Z",
+"as_of_utc": "2026-12-18T13:34:06Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T11:26:53Z",
+"evidence_as_of_utc": "2026-12-18T13:34:06Z",
 "features": [
 {
 "architecture": {
@@ -22053,8 +22053,8 @@
 "name": "多会话并发与断线恢复",
 "progress": {
 "acceptance": "两个 Host/工作区并行发起不同内容，断开物理 WS 重连，持久序列、工具/问答归属和去重均正确。",
-"as_of_utc": "2026-12-08T13:36:58Z",
-"boundary": "同一窗口内两个宿主的会话、草稿和待答请求按宿主隔离。已验证 A 在进程仍运行时断线重连；重连没有重复发题或结算决定。 最新证据：已发布的 Linux/X11 安装件，同一桌面及宿主进程；两个会话各显式发送一次，各有一次模型收件，期间没有补发或代为批准、取消。未验物理断网、宿主重启或其他平台，没有产品改动。",
+"as_of_utc": "2026-12-18T13:22:02Z",
+"boundary": "GXDE OS 实机私有网络命名空间；实际关闭、恢复专用网络接口，未断开日用网络。该场未重启宿主。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22174,16 +22174,31 @@
 "recorded_at_utc": "2026-12-08T13:36:58Z",
 "summary": "回复生成中桌面连接中断，宿主继续接收同一请求的尾段；同窗重新订阅并切换会话后，整段回复完整、没有重复，也没有显示在另一个会话中。",
 "timestamp_basis": "收到该公开版本的新安装态独立验收时登记。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机私有网络命名空间；实际关闭、恢复专用网络接口，未断开日用网络。该场未重启宿主。",
+"commit": "5d64590b615002ded8e974398b041df80d839057",
+"evidence_digest": "d255ade193181b61bd7d2b30f38a2fb8295f0ed5ed435f44350d8417c622066c",
+"id": "gxde-two-host-veth-recovery-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:02Z",
+"summary": "同一桌面两宿主经两条专用 veth 并行，切断 A 后 B 的拒绝只结算 B；恢复后 A 待决卡和草稿保留。两个会话各 25 条持久事件、各一问一决，无补发。",
+"tested_at_utc": "2026-12-18T13:10:09Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-05T14:04:39Z",
+"evidence_as_of_utc": "2026-12-18T13:22:02Z",
 "historical_boundary": "真实模型并发、Qt 可见隔离、无 mux 读者时完成并经新快照无重复恢复均已验；尚未在同一物理断开期间检验真实未决工具/问答的跨代重投与不可双结算。",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"device": "同一桌面两宿主经两条专用 veth 并行，切断 A 后 B 的拒绝只结算 B；恢复后 A 待决卡和草稿保留。两个会话各 25 条持久事件、各一问一决，无补发。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -22364,8 +22379,8 @@
 "name": "内置远端配对、会话接续、双端审批",
 "progress": {
 "acceptance": "两台合法设备完成配对、撤销、离线恢复及 eventId 竞争；配对本身不结算任何工具。",
-"as_of_utc": "2026-12-05T12:58:21Z",
-"boundary": "无真实手机配对/relay 会话实测；离线 roster、合成状态与取消回包都不是设备在线或执行审批。 最新证据：0.6.9 的最小 Server 返回 PAIRING_UNSUPPORTED。完整二维码配对及配对关系撤销待支持 device-pairing 的授权隔离 Gateway。",
+"as_of_utc": "2026-12-18T13:22:02Z",
+"boundary": "未完成手机配对：0.6.9 最小 Server 返回 PAIRING_UNSUPPORTED。桌面自撤销不等于解除手机配对。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22399,15 +22414,30 @@
 "recorded_at_utc": "2026-12-05T12:58:21Z",
 "summary": "remote-companion 通过正式 DSH 安装、控制和撤销授权的限定验证；配对不会开启本机桌面输入。",
 "timestamp_basis": "按本次集成独审登记时间；窗口结论沿用标明的已测安装件。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "未完成手机配对：0.6.9 最小 Server 返回 PAIRING_UNSUPPORTED。桌面自撤销不等于解除手机配对。",
+"commit": "b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"evidence_digest": "f3bee2d818c8fd4a5942801597eebf3f37f8aeefdc15b8d1fbe5456fd84f33f4",
+"id": "gxde-remote-self-revoke-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:02Z",
+"summary": "官方最小 Server 停服、两代桌面 Host 重启及自身授权撤销通过。撤销后旧认证返回 401。独立测试双 Peer 同一事件只结算一次。",
+"tested_at_utc": "2026-12-18T13:03:50Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-05T12:58:21Z",
+"evidence_as_of_utc": "2026-12-18T13:22:02Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"device": "官方最小 Server 停服、两代桌面 Host 重启及自身授权撤销通过。撤销后旧认证返回 401。独立测试双 Peer 同一事件只结算一次。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -22459,8 +22489,8 @@
 "name": "声明式 UI、六位置和可选隔离扩展",
 "progress": {
 "acceptance": "同插件数据原生可见；禁止把布局键上网；禁用/断线/未知组件无越权；独立网页禁用时保留原生会话。",
-"as_of_utc": "2026-12-08T09:29:59Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。真实工作区仅有一个面板和注记声明；不能推为六个真机贡献或原生 turn.note feed/网页隔离完整。 最新证据：隔离 Linux/X11，安装版聊天窗和同前缀宿主。仅消息尾注与侧栏两处；本版没有顶栏、输入区、设置或悬浮面板的可验生产提供者。尾注不是操作按钮，不代表六槽完成、自动恢复或设备验收。",
+"as_of_utc": "2026-12-18T13:22:02Z",
+"boundary": "GXDE OS 25.5 私有 X11，浅色 1600×1000，正式安装包与合成持久历史。仅验六个原生槽，不外推独立网页隔离、第三方插件或其他平台。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22653,9 +22683,24 @@
 "kind": "device-subcase",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c/docs/real-device-qa/PROGRESS.md",
 "summary": "原机记录仅签明确操作：F050 回车新增两项；F001/F055 冷启中文标题；F054 旧版本材质开关和隐藏后唤起；N05 列表布局与两页文案。首图入栈伴随006出屏；005仍开放。Windows/macOS 构建不计 GUI。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 私有 X11，浅色 1600×1000，正式安装包与合成持久历史。仅验六个原生槽，不外推独立网页隔离、第三方插件或其他平台。",
+"commit": "b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"evidence_digest": "be803dbe778e1940ca312922b28915c764c940b2850b20f85008066cf1637db6",
+"id": "gxde-six-installed-extensions-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:02Z",
+"summary": "三款生产插件覆盖六位置，32 项检查通过：五处操作和只读尾注更新，工作区切换、禁用、断线及过期修订拒绝生效。",
+"tested_at_utc": "2026-12-18T12:50:10Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
+"evidence_as_of_utc": "2026-12-18T13:22:02Z",
 "isolated": false,
 "lost_bindings": [
 {
@@ -22667,7 +22712,7 @@
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"device": "三款生产插件覆盖六位置，32 项检查通过：五处操作和只读尾注更新，工作区切换、禁用、断线及过期修订拒绝生效。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -22728,6 +22773,41 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/tests/turn_notes/window.py",
 "path": "workspace/gxde-aios-desktop/tests/turn_notes/window.py"
+},
+{
+"basis": "gxde-six-installed-extensions-1218",
+"blob": "0fb1202b31ce12661a72638a7cddeff70d760c39",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-desktop/src/extensions/ExtensionHost.cpp",
+"path": "workspace/gxde-aios-desktop/src/extensions/ExtensionHost.cpp"
+},
+{
+"basis": "gxde-six-installed-extensions-1218",
+"blob": "5b444ede33a98996d4ff3c23e08204a9ebbc709a",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-desktop/qml/WorkbenchSettings.qml",
+"path": "workspace/gxde-aios-desktop/qml/WorkbenchSettings.qml"
+},
+{
+"basis": "gxde-six-installed-extensions-1218",
+"blob": "f2b11eb671df4712ec331b2bac6071c04d2c0cbb",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-plugins/packages/portal/src/panel.ts",
+"path": "workspace/gxde-aios-plugins/packages/portal/src/panel.ts"
+},
+{
+"basis": "gxde-six-installed-extensions-1218",
+"blob": "dafacaa3cad2bee6e4b9444584da32fd5caaf3ec",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-plugins/packages/todo/src/panel.ts",
+"path": "workspace/gxde-aios-plugins/packages/todo/src/panel.ts"
+},
+{
+"basis": "gxde-six-installed-extensions-1218",
+"blob": "17ab26b9529755e2384c83956b4bd57e0da5fbfd",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-plugins/packages/workspace/src/panel.ts",
+"path": "workspace/gxde-aios-plugins/packages/workspace/src/panel.ts"
 }
 ],
 "state": "evidence-invalidated"
@@ -22747,8 +22827,8 @@
 "name": "Computer Use 本地确认、有限租约、撤销和物理急停",
 "progress": {
 "acceptance": "Linux AT-SPI 与 X11/Wayland 在授权目标上观测；只共享一窗口，未证输入目标拒绝，按物理急停后不再派发并记录实测延迟；Mac/Windows 仅授权后接相应 provider。",
-"as_of_utc": "2026-12-18T10:31:34Z",
-"boundary": "Linux 社区仓 dsh-computer-use-gxde v1.1.0 已在 GXDE OS 实机通过 X11 组合键/KWin 急停、Wayland 单窗授权撤销及 AT-SPI；macOS/Windows 仅路由至 DSH 官方后端，非 Linux 官方实机授权待验。",
+"as_of_utc": "2026-12-18T13:34:06Z",
+"boundary": "仅验官方 Windows 会话终止，不等同操作系统撤销或在途急停。M5 官方签名应用的辅助功能和录屏权限均未授予。Linux 原机记录另列。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -22840,15 +22920,30 @@
 "summary": "同一 2aedf3c1 产出的 .deb 与 .tgz 在 GXDE OS 实机通过：X11 逐次确认 Ctrl+C/Ctrl+V/Alt+Tab 且切窗即失效、KWin 冲突安全降级 Ctrl+Alt+Shift+Escape 急停、KDE Wayland WINDOW 授权/取消/撤销后零取帧、AT-SPI GTK 读写与 20 次拒绝零额外输入。",
 "tested_at_utc": "2026-12-18T09:43:02Z",
 "timestamp_basis": "取最后一场 AT-SPI 终包实机清理完成时间，摘要为发布的 amd64 .deb 校验值。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "仅验官方 Windows 会话终止，不等同操作系统撤销或在途急停。M5 官方签名应用的辅助功能和录屏权限均未授予。Linux 原机记录另列。",
+"commit": "5d64590b615002ded8e974398b041df80d839057",
+"evidence_digest": "4b2e3b4778d9ecda00c9b8661b6e6551cadc85abc362f70fdbfc7ea79f2fe37d",
+"id": "win-official-session-end-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/5d64590b615002ded8e974398b041df80d839057",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:34:06Z",
+"summary": "官方 Windows 适配器在独立桌面读到自有窗口。结束会话后旧会话访问被拒，前后 UIA 状态不变。",
+"tested_at_utc": "2026-12-18T13:13:52Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T10:11:00Z",
+"evidence_as_of_utc": "2026-12-18T13:34:06Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "Linux 实机已闭环发布 v1.1.0；尚缺 macOS/Windows 官方 DSH Computer Use 实机 OS 授权验证。",
-"device": "GXDE OS 实机已验 X11 组合键与 KWin 急停降级、KDE Wayland 单窗授权/取消/撤销、AT-SPI GTK 读写及 20 次拒绝；非 Linux 官方后端仅验路由。",
+"device": "官方 Windows 适配器在独立桌面读到自有窗口。结束会话后旧会话访问被拒，前后 UIA 状态不变。",
 "isolated": "发现后端不启动进程；显式选择后完成握手、查询本机窗口，再注册工具。未授权观察被拒，已确认的输入只到达目标。停止后重选不留下工具、服务、进程或独占注册。",
 "merged": "Linux 后端发现和显式选择已合入。"
 },
@@ -22928,8 +23023,8 @@
 "name": "独立平台层与三端一致性",
 "progress": {
 "acceptance": "Linux/GXDE、macOS、Windows 分别真实构建运行：样式、无抢焦拖动、窗口选择、显示变化和降级。",
-"as_of_utc": "2026-12-18T11:27:16Z",
-"boundary": "Windows x64 与 macOS arm64（14.0+）完整桌面 0.1.0 均已原机解包实测（含随包宿主、三入口、长 TMPDIR 套接字回退、自有窗口实拍与 M5 上屏命中）。M5 非人工点按受 TCC/Automation Mode 阻塞；Mac 人工点按、公证及三端完整视觉对照仍待验。",
+"as_of_utc": "2026-12-18T13:22:05Z",
+"boundary": "三端均有完整安装件。Mac 实测为 macOS 27.2.1，未实测 14 系统，签名为 ad hoc，未公证。Mac 真实点按、Windows 网格激活和三端视觉对照未全部验通。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -23648,15 +23743,45 @@
 "summary": "deploy.py 全核构建、14.0 部署目标、正式 .icns、去除 3 段 __TEXT 节；ShellHost.cpp 修复 104B sun_path。脱离 QML2_IMPORT_PATH 与开发 PATH 实证 126B TMPDIR 转发、三入口、随包宿主回环冷读与 2 张 Metal 自有渲染实拍。",
 "tested_at_utc": "2026-12-18T11:26:08Z",
 "timestamp_basis": "取 M5 最终 live-e2e.json 与自有窗口实拍时间，摘要取自 live-e2e.json。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Debian 13 amd64 和 GXDE OS 原机；不代表其他发行系统。",
+"commit": "b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"evidence_digest": "c14fe0495ad0410c2ede436866e9220330bb8b7e0c96fc010cdc268680ebdcea",
+"id": "linux-desktop-010-installed-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b5268a0e09c44772b7d885f9171dffa15f96ce7e",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:05Z",
+"summary": "Qt 6.8.2 普通用户从桌面启动随包宿主，发送一次、冷开零重发，两轮菜单退出应用和宿主均为 0；单卸桌面后外置急停可用。",
+"tested_at_utc": "2026-12-18T12:47:10Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "三端均有完整安装件。Mac 实测为 macOS 27.2.1，未实测 14 系统，签名为 ad hoc，未公证。Mac 真实点按、Windows 网格激活和三端视觉对照未全部验通。",
+"commit": "eee2733e6fdd01d836ad2bdaa60f92593dc19c69",
+"evidence_digest": "f4ba5f303f096a53f19c1f2bb4303a27568d382b9a585b1562d66576b5efb530",
+"id": "mac-desktop-r2-arm64-1218",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/eee2733e6fdd01d836ad2bdaa60f92593dc19c69",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:05Z",
+"summary": "r2 由源码重建宿主原生加载模块，120 个原生镜像最低系统版本均不高于 14.0；M5 上三入口、单实例转发和回环冷读通过。",
+"tested_at_utc": "2026-12-18T12:30:41Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-18T11:26:53Z",
+"evidence_as_of_utc": "2026-12-18T13:22:05Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"device": "r2 由源码重建宿主原生加载模块，120 个原生镜像最低系统版本均不高于 14.0；M5 上三入口、单实例转发和回环冷读通过。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -23864,6 +23989,27 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/fdd89eb54e14ca8af0bea4463617bc2a720dd325/workspace/gxde-aios-desktop/packaging/macos/deploy.py",
 "path": "workspace/gxde-aios-desktop/packaging/macos/deploy.py"
+},
+{
+"basis": "linux-desktop-010-installed-1218",
+"blob": "d92e7a7c55d7d73441ef2efee95925f82eb9c7ad",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/b5268a0e09c44772b7d885f9171dffa15f96ce7e/workspace/gxde-aios-desktop/packaging/linux/build_deb.py",
+"path": "workspace/gxde-aios-desktop/packaging/linux/build_deb.py"
+},
+{
+"basis": "mac-desktop-r2-arm64-1218",
+"blob": "f20cd87a9c814402e5a76d5a87bb9909476e831f",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/eee2733e6fdd01d836ad2bdaa60f92593dc19c69/workspace/gxde-aios-desktop/packaging/macos/require_builtin.py",
+"path": "workspace/gxde-aios-desktop/packaging/macos/require_builtin.py"
+},
+{
+"basis": "mac-desktop-r2-arm64-1218",
+"blob": "a62cd9aa9257152da623c9f7d1f20aba0c8e99a1",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/eee2733e6fdd01d836ad2bdaa60f92593dc19c69/workspace/gxde-aios-desktop/packaging/macos/macho.py",
+"path": "workspace/gxde-aios-desktop/packaging/macos/macho.py"
 }
 ],
 "state": "evidence-invalidated"
@@ -23883,10 +24029,10 @@
 "name": "可插拔静态形象、逐作品署名、关闭和缺包",
 "progress": {
 "acceptance": "无包无空位/联网/假署名；关闭后重启换主题不复活；合法文件切换后逐件显示署名、许可和改动。",
-"as_of_utc": "2026-12-07T13:42:59Z",
-"boundary": "W2 发行准入 0；合成像素只验解析/隐藏/署名逻辑，不是已交付社区作品。 最新证据：隔离 Linux/X11、Qt 6.10.2、浅色、144 字体 DPI。中文和英文各复制五次，分别与所选包的 2712 或 514 字节正文一致。仅有许可链接时不提供正文复制；未测深色实窗。",
-"closed": false,
-"device": false,
+"as_of_utc": "2026-12-18T13:22:07Z",
+"boundary": "限 GXDE OS 两幅项目已批准的官网导出。CC BY-SA 指原始设定稿，未将代码授权外推至其他作品。Windows 与 Mac 选装未计。",
+"closed": true,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -24049,19 +24195,34 @@
 "recorded_at_utc": "2026-12-07T13:42:59Z",
 "summary": "设置里的许可窗显示当前作品、作者和许可；切换形象包后，复制的是新选中包的随包许可正文。",
 "timestamp_basis": "受测产品提交时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "限 GXDE OS 两幅项目已批准的官网导出。CC BY-SA 指原始设定稿，未将代码授权外推至其他作品。Windows 与 Mac 选装未计。",
+"commit": "951fa566df4dc68a0395896734c358f42b3fcad0",
+"evidence_digest": "5327e464d18005bd277c2fcfd3db2642c19f10f35485699d77682859023c28d9",
+"id": "gxde-sparky-package-lifecycle-1218",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T13:22:07Z",
+"summary": "实机独立 dpkg 根核对无包、选装、明暗换图、中英文逐图署名及 5 次原文复制、关闭冷开、缺署名拒显、覆盖修复。卸载移除 8 个归属文件并保留 7 个非归属文件和配置。",
+"tested_at_utc": "2026-12-18T12:24:20Z",
+"timestamp_basis": "实测结果记录文件的写入时间与内容 SHA-256。"
 }
 ],
-"evidence_as_of_utc": "2026-12-05T15:02:14Z",
+"evidence_as_of_utc": "2026-12-18T13:22:07Z",
 "isolated": false,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "在所列 GXDE OS 安装环境和授权作品范围通过。",
+"device": "实机独立 dpkg 根核对无包、选装、明暗换图、中英文逐图署名及 5 次原文复制、关闭冷开、缺署名拒显、覆盖修复。卸载移除 8 个归属文件并保留 7 个非归属文件和配置。",
 "isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -24118,16 +24279,37 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/workspace/gxde-aios-desktop/qml/KitSettings.qml",
 "path": "workspace/gxde-aios-desktop/qml/KitSettings.qml"
+},
+{
+"basis": "gxde-sparky-package-lifecycle-1218",
+"blob": "6293c40f0c25e032abcdf8ba9285788a4e7f11a6",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/951fa566df4dc68a0395896734c358f42b3fcad0/workspace/gxde-aios-desktop/qml/KitSettings.qml",
+"path": "workspace/gxde-aios-desktop/qml/KitSettings.qml"
+},
+{
+"basis": "gxde-sparky-package-lifecycle-1218",
+"blob": "0a904f8acca45c0e11177623ec1c6eb55a4f24c5",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/951fa566df4dc68a0395896734c358f42b3fcad0/workspace/gxde-aios-desktop/qml/MascotHost.qml",
+"path": "workspace/gxde-aios-desktop/qml/MascotHost.qml"
+},
+{
+"basis": "gxde-sparky-package-lifecycle-1218",
+"blob": "0d73954b8049787599d3dd8290aa0e748d2f35d5",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/951fa566df4dc68a0395896734c358f42b3fcad0/workspace/mascot-packs/spark.sparky.approval.json",
+"path": "workspace/mascot-packs/spark.sparky.approval.json"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-desktop",
-"status": "partial-unverified"
+"status": "passed"
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T11:27:16Z",
+"as_of_utc": "2026-12-18T13:34:06Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -24154,7 +24336,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T11:26:53Z",
+"evidence_as_of_utc": "2026-12-18T13:34:06Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26202,8 +26384,8 @@
 "workspace/gxde-aios-desktop": {
 "cancelled": 0,
 "not_yet_passed": 0,
-"partial": 4,
-"passed": 1,
+"partial": 3,
+"passed": 2,
 "total": 5
 },
 "workspace/gxde-aios-platform": {
@@ -26222,13 +26404,13 @@
 }
 },
 "by_status": {
-"partial-unverified": 7,
-"passed": 1
+"partial-unverified": 6,
+"passed": 2
 },
 "counted_in_active_scope": false,
 "denominator": 8,
-"fraction": "1/8",
-"tested_passed": 1
+"fraction": "2/8",
+"tested_passed": 2
 },
 "original_visual_review": {
 "approved": 4,
@@ -26254,8 +26436,8 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-18T11:27:16Z",
-"product_head": "fdd89eb54e14ca8af0bea4463617bc2a720dd325",
+"product_committed_at_utc": "2026-12-18T13:14:17Z",
+"product_head": "5cacb233967353f0e9a112cfce6a14cd2df8e4d4",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,
