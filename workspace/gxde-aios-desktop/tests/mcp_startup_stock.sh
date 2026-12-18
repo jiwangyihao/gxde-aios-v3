@@ -16,16 +16,16 @@ shift 4
 mkdir -m 700 -p "$output"
 output=$(realpath "$output")
 mkdir -m 700 "$output/home" "$output/tmp" "$output/run"
+# Use real short synthetic paths on screen, never image redaction or application state edits.
 exec bwrap --unshare-all --die-with-parent --new-session \
-    --ro-bind / / --bind "$output" "$output" --bind "$output/tmp" /tmp \
-    --tmpfs /run --proc /proc --dev /dev --chdir "$output" --clearenv \
+    --ro-bind / / --tmpfs /tmp --bind "$output" /tmp/demo \
+    --tmpfs /run --proc /proc --dev /dev --chdir /tmp/demo --clearenv \
     --setenv PATH /usr/bin:/bin --setenv LANG C.UTF-8 \
-    --setenv HOME "$output/home" --setenv XDG_RUNTIME_DIR "$output/run" --setenv TMPDIR /tmp \
-    --setenv GXDE_MCP_TEST_ROOT "$output" \
+    --setenv HOME /tmp/demo/home --setenv XDG_RUNTIME_DIR /tmp/demo/run --setenv TMPDIR /tmp \
+    --setenv GXDE_MCP_TEST_ROOT /tmp/demo \
     --setenv GXDE_MCP_TEST_NODE "$runtime/node_modules/node/bin/node" \
     --setenv GXDE_DSH_NODE "$runtime/node_modules/node/bin/node" \
     --setenv GXDE_DSH_CLI "$runtime/scripts/start-host.mjs" \
-    --setenv GXDE_TEST_QML_IMPORT "$sdk/lib/qt6/qml" \
     --setenv QML_IMPORT_PATH "$sdk/lib/qt6/qml" --setenv LD_LIBRARY_PATH "$sdk/lib" \
     --setenv QT_QUICK_BACKEND software --setenv QT_QUICK_CONTROLS_STYLE Fusion \
     --setenv DSH_TELEMETRY_DISABLED 1 --setenv OTEL_SDK_DISABLED true --setenv NO_PROXY '*' \
