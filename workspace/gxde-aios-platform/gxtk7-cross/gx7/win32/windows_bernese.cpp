@@ -165,6 +165,83 @@ bool eligibleSurface(QWindow *window, HWND hwnd)
                                          &cloaked, sizeof(cloaked))) && !cloaked;
 }
 
+// DWMWCP_ROUND is only 8 DIP. For the GXTK7 default, let User32 clip the
+// whole HWND instead, leaving DWM non-client composition and acrylic enabled.
+// SetWindowRgn transfers ownership. Keep a reference shape so we never clear
+// a replacement mask installed by Qt or another owner.
+class RoundClip {
+public:
+    ~RoundClip() { forget(); }
+
+    void forget()
+    {
+        if (shape_)
+            DeleteObject(shape_);
+        if (probe_)
+            DeleteObject(probe_);
+        shape_ = probe_ = nullptr;
+    }
+
+    bool owns(HWND hwnd)
+    {
+        if (!shape_)
+            return false;
+        if (GetWindowRgn(hwnd, probe_) != ERROR && EqualRgn(probe_, shape_))
+            return true;
+        forget();
+        return false;
+    }
+
+    bool clear(HWND hwnd)
+    {
+        if (owns(hwnd) && !SetWindowRgn(hwnd, nullptr, TRUE))
+            return false;
+        forget();
+        return true;
+    }
+
+    bool apply(HWND hwnd, int radius)
+    {
+        RECT bounds{};
+        if (radius <= 0 || !GetWindowRect(hwnd, &bounds))
+            return false;
+        const QSize size(bounds.right - bounds.left, bounds.bottom - bounds.top);
+        if (shape_ && size_ == size && radius_ == radius)
+            return true;
+        if (size.width() < 2 * radius || size.height() < 2 * radius)
+            return false;
+
+        if (!shape_) {
+            shape_ = CreateRectRgn(0, 0, 0, 0);
+            probe_ = CreateRectRgn(0, 0, 0, 0);
+            if (!shape_ || !probe_) {
+                forget();
+                return false;
+            }
+        }
+        // GDI excludes the bottom and right bounds of the rounded rectangle.
+        const HRGN next = CreateRoundRectRgn(0, 0, size.width() + 1, size.height() + 1,
+                                             2 * radius, 2 * radius);
+        if (!next)
+            return false;
+        if (CombineRgn(probe_, next, nullptr, RGN_COPY) == ERROR
+            || !SetWindowRgn(hwnd, next, TRUE)) {
+            DeleteObject(next);
+            return false;
+        }
+        qSwap(shape_, probe_);
+        size_ = size;
+        radius_ = radius;
+        return true;
+    }
+
+private:
+    HRGN shape_ = nullptr;
+    HRGN probe_ = nullptr;
+    QSize size_;
+    int radius_ = 0;
+};
+
 int nativeCorner(QWindow *window, HWND hwnd, int radius)
 {
     if (radius == 0)
@@ -421,6 +498,7 @@ private:
             powerNotification_ = nullptr;
         }
         policy_.touched = policy_.valid = false;
+        clip_.forget();
         corner_.touched = corner_.valid = false;
         dark_.touched = dark_.valid = false;
         marginsTouched_ = marginsValid_ = false;
@@ -440,6 +518,7 @@ private:
     {
         if (ownsSurface()) {
             restoreBackdrop();
+            clip_.clear(hwnd_);
             if (marginsTouched_) {
                 const MARGINS baseline{1, 1, 1, 1};
                 DwmExtendFrameIntoClientArea(hwnd_, &baseline);
@@ -526,7 +605,12 @@ private:
         const bool maximizedOrFullScreen = IsZoomed(hwnd_)
             || window_->windowState() == Qt::WindowFullScreen;
         const bool arranged = !maximizedOrFullScreen && arrangedOrUnknown(hwnd_);
-        const int requestedCorner = nativeCorner(window_, hwnd_, radius_);
+        // Round the DWM material separately from the exact User32 clip.
+        // Replace the region directly when switching sizes: removing it at
+        // 8 DIP lets the standard resize frame bleed through the acrylic.
+        const bool needsRegion = radius_ == 12 || radius_ == 8;
+        const bool customClip = needsRegion && !maximizedOrFullScreen && !arranged;
+        const int requestedCorner = needsRegion ? cornerRound : nativeCorner(window_, hwnd_, radius_);
         const bool nativeFrame = frameRequested_ && realWindowsBuild(22000)
             && composed && normalContrast() && !GetSystemMetrics(SM_REMOTESESSION)
             && requestedCorner >= 0 && (!arranged || radius_ == 0)
@@ -534,20 +618,25 @@ private:
         const int effectiveCorner = maximizedOrFullScreen || arranged
             ? cornerSquare : requestedCorner;
         bool waitingForRegion = false;
-        if (nativeFrame) {
+        if (nativeFrame && (customClip || clip_.clear(hwnd_))) {
             // DWMNCRP_DISABLED creates a system region. Windows removes it
             // asynchronously after NC rendering resumes. Stay opaque until
             // the notification and never clear a region owned by the app.
             const bool enabled = policy_.set(hwnd_, DWMNCRP_ENABLED);
             RECT region{};
-            waitingForRegion = enabled && GetWindowRgnBox(hwnd_, &region) != ERROR;
-            const bool applied = enabled && !waitingForRegion && corner_.set(hwnd_, effectiveCorner);
+            waitingForRegion = enabled && !clip_.owns(hwnd_)
+                && GetWindowRgnBox(hwnd_, &region) != ERROR;
+            const bool applied = enabled && !waitingForRegion && corner_.set(hwnd_, effectiveCorner)
+                && (!customClip || clip_.apply(hwnd_, qRound(radius_ * window_->devicePixelRatio())));
             BOOL rendered = FALSE;
-            frameActive_ = applied
-                && SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_NCRENDERING_ENABLED,
-                                                  &rendered, sizeof(rendered))) && rendered;
+            // A custom region suppresses DWM's standard non-client drawing.
+            // Verify the installed clip itself instead of toggling the NC policy.
+            frameActive_ = applied && (customClip ? clip_.owns(hwnd_)
+                : SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_NCRENDERING_ENABLED,
+                                                  &rendered, sizeof(rendered))) && rendered);
         }
         if (!frameActive_) {
+            clip_.clear(hwnd_);
             // QWK's default extended frame otherwise still casts a second shadow
             // around the transparent padding of the client-drawn QML fallback.
             if (composed && !waitingForRegion)
@@ -566,11 +655,10 @@ private:
         }
 
         const QRect entire(QPoint(), window_->size());
-        const int blurCorner = nativeCorner(window_, hwnd_, blurRadius_);
         // A rounded requested region must coincide with the native window clip.
         // Rectangle radius zero permits the HWND's existing (narrower) clip.
         const bool shapeMatches = blurRadius_ == 0
-            || (blurCorner >= 0 && blurCorner == effectiveCorner);
+            || (!maximizedOrFullScreen && !arranged && blurRadius_ == radius_);
         // Qt can report an active window on a background desktop. Windows
         // substitutes a solid fill for transient acrylic outside the foreground.
         const bool wantBlur = blurRequested_ && frameActive_ && window_->isActive()
@@ -585,6 +673,7 @@ private:
             restoreBackdrop();
             if (composed && !setMargins(frameActive_ ? 1 : 0, false)) {
                 frameActive_ = false;
+                clip_.clear(hwnd_);
                 policy_.set(hwnd_, DWMNCRP_DISABLED);
                 if (realWindowsBuild(22000))
                     corner_.set(hwnd_, cornerSquare);
@@ -594,6 +683,7 @@ private:
 
     QPointer<QWindow> window_;
     HWND hwnd_ = nullptr; // Borrowed, authenticated by a per-HWND cookie.
+    RoundClip clip_;
     HPOWERNOTIFY powerNotification_ = nullptr;
     Attribute policy_{DWMWA_NCRENDERING_POLICY, DWMNCRP_USEWINDOWSTYLE};
     Attribute corner_{cornerAttribute, cornerDefault};

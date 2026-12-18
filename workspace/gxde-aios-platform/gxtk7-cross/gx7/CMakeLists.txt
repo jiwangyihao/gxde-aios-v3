@@ -108,6 +108,7 @@ if(GX7_BUILD_WINDOW)
         set(_runtime "${CMAKE_BINARY_DIR}/${_entry_dir}/$<0:>")
         set_target_properties(gx7-window PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_runtime}")
         if(WIN32)
+            target_sources(gx7-window PRIVATE win32/gx7-window.rc)
             # The Windows loader needs both DLLs next to the build-tree EXE too.
             set_target_properties(bernese gxde_style_plugin PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_runtime}")
         endif()
