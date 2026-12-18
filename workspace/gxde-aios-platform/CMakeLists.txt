@@ -70,6 +70,9 @@ if(GXDE_BUILD_NOTIFICATIONS AND EXISTS "${GXDE_CONTRACTS_DIR}/include/gxde_platf
     gxde_library(gxde_notifications Notifications notifications.h)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(gxde_notifications PRIVATE notifications/freedesktop.cpp)
+        # The unsupported adapter also exports the v1 API. Only a publishing
+        # backend opts in; service availability is still checked per request.
+        set_property(TARGET gxde_notifications PROPERTY GXDE_NATIVE_NOTIFICATIONS ON)
         target_link_libraries(gxde_notifications PRIVATE Qt6::DBus)
     else()
         target_sources(gxde_notifications PRIVATE notifications/unsupported.cpp)

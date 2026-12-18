@@ -10,9 +10,9 @@ ApprovalNotices::ApprovalNotices(ChatEngine &chat) : m_chat(chat) {
     connect(m_service.get(), &gxde::platform::INotifications::republishRequested, this, [this](const QString &key) {
         if (pendingTarget(key)) post(key);
     });
-    m_status = tr("后台收到审批时发送系统通知；点击只定位原请求。");
+    m_status = tr("收到后台会话的审批请求时，会尝试发送系统通知。点击只定位原请求。");
 #else
-    m_status = tr("当前平台未提供可导航的系统通知；待审批请求仍可在聊天中查看。");
+    m_status = tr("此版本不支持系统通知。你仍可在聊天中查看和处理审批请求。");
 #endif
 }
 

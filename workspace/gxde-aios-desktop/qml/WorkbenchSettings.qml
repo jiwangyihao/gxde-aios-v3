@@ -631,10 +631,12 @@ GX.GXSettingsDialog {
                 }
             }
             GX.Label {
+                objectName: "approvalNoticeStatus"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 text: desktopSection.dialog.shell.appApprovalNotices.statusText
+                Accessible.name: text
             }
             GX.CheckBox {
                 id: hideFullscreen

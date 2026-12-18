@@ -123,6 +123,8 @@ private:
     QMetaObject::Connection m_gridVisibility, m_gridDestruction;
     bool m_gridActive = false, m_gridBusy = false, m_cancelGridRequested = false;
     bool m_available = false;
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
     bool m_noticeOnUnsupportedNavigation = false;
+#endif
     bool m_fullscreen = false;
 };

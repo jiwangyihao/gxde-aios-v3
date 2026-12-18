@@ -137,8 +137,8 @@
     <context>
         <name>ApprovalNotices</name>
         <message>
-            <source>当前平台未提供可导航的系统通知；待审批请求仍可在聊天中查看。</source>
-            <translation>This platform does not provide actionable system notifications. Pending approvals remain available in the conversation.</translation>
+            <source>此版本不支持系统通知。你仍可在聊天中查看和处理审批请求。</source>
+            <translation>System notifications are unavailable in this build. You can still review and respond to approval requests in chat.</translation>
         </message>
         <message>
             <source>未能发布可导航的通知：%1。待审批请求仍在聊天中。</source>
@@ -165,8 +165,23 @@
             <translation>The system notification service is unavailable. The pending approval remains in the conversation.</translation>
         </message>
         <message>
-            <source>后台收到审批时发送系统通知；点击只定位原请求。</source>
-            <translation>When the app is in the background, new approval requests trigger a system notification. Clicking it takes you to the original request without approving or rejecting it.</translation>
+            <source>收到后台会话的审批请求时，会尝试发送系统通知。点击只定位原请求。</source>
+            <translation>For approval requests in background chats, the app tries to send a system notification. Clicking it opens the request without approving or rejecting it.</translation>
+        </message>
+        <message>
+            <source>GXDE AIOS · 待审批</source>
+            <translation>GXDE AIOS · Approval required</translation>
+        </message>
+        <message>
+            <source>有一项请求等待确认。点击仅定位原项。</source>
+            <translation>A request needs your approval. Clicking only opens the request.</translation>
+        </message>
+    </context>
+    <context>
+        <name>gxde::platform::FreedesktopNotifications</name>
+        <message>
+            <source>查看原请求</source>
+            <translation>View original request</translation>
         </message>
     </context>
     <context>
@@ -912,6 +927,22 @@ Xiao Ai</translation>
     </context>
     <context>
         <name>PlatformBridge</name>
+        <message>
+            <source>传送门：窗口跃迁不可用</source>
+            <translation>Portal: Window switching unavailable</translation>
+        </message>
+        <message>
+            <source>当前桌面不支持窗口跃迁。暂存区、内容工厂和聊天仍可使用。</source>
+            <translation>This desktop does not support window switching. You can still use the staging area, content tools and chat.</translation>
+        </message>
+        <message>
+            <source>窗口跃迁提醒未发送：%1</source>
+            <translation>Could not send the window switching notice: %1</translation>
+        </message>
+        <message>
+            <source>窗口跃迁不可用：%1</source>
+            <translation>Window switching unavailable: %1</translation>
+        </message>
         <message>
             <source>当前平台不支持</source>
             <translation>Not supported on this platform</translation>

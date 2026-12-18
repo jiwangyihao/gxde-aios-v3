@@ -436,7 +436,9 @@ void PlatformBridge::setWindows(QVariantList rows) {
 
 void PlatformBridge::startDaemonWindowCheck() {
     // Called only when the primary process actually starts in daemon mode, never on IPC activation.
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
     m_noticeOnUnsupportedNavigation = true;
+#endif
     refreshWindows();
 }
 
@@ -447,16 +449,14 @@ void PlatformBridge::refreshWindows() {
     const QPointer<PlatformBridge> alive(this);
     QList<TaskWindow> live;
     const auto state = m_navigation->tasks->list(live);
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
     if (state.code == Code::Unsupported && std::exchange(m_noticeOnUnsupportedNavigation, false)) {
         // Consume the one attempt before publication: a failed/ambiguous delivery is not retried.
-#ifdef GXDE_DESKTOP_NOTIFICATIONS
         const auto posted = postNotice(tr("传送门：窗口跃迁不可用"),
             tr("当前桌面不支持窗口跃迁。暂存区、内容工厂和聊天仍可使用。"));
         if (!posted) qWarning().noquote() << tr("窗口跃迁提醒未发送：%1").arg(posted.message);
-#else
-        qWarning().noquote() << tr("窗口跃迁提醒未发送：当前构建没有系统通知支持。");
-#endif
     }
+#endif
     const bool availabilityChanged = m_available != bool(state);
     const bool statusChanged = !state && (m_status != state.message || m_statusCode != state.code || m_statusSource != StatusSource::Windows);
     m_available = bool(state);

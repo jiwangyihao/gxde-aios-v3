@@ -404,6 +404,43 @@ private slots:
         QVERIFY(!app.ownedEngine.hasProcess());
     }
 
+    void approvalNoticeSetting_data() { engineAndStagingMessages_data(); }
+
+    void approvalNoticeSetting()
+    {
+        QFETCH(QString, localeName);
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(localeName)));
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QTRY_VERIFY(win && win->isExposed());
+        QTest::keyClick(win, Qt::Key_Comma, Qt::ControlModifier);
+        QQuickWindow *dialog = nullptr;
+        QTRY_VERIFY((dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"))) && dialog->isExposed());
+        QQuickItem *navigation = nullptr;
+        QTRY_VERIFY((navigation = windowItem(dialog, QStringLiteral("settingsNavigation"))) && navigation->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Down);
+        QTRY_COMPARE(dialog->property("selectedGroup").toString(), QStringLiteral("desktop"));
+        auto *status = windowItem(dialog, QStringLiteral("approvalNoticeStatus"));
+        QString problem;
+        QTRY_VERIFY2((problem = itemBoundsProblem(status, dialog)).isEmpty(), qPrintable(problem));
+        const auto text = status->property("text").toString();
+        const bool chinese = localeName == QStringLiteral("zh_CN");
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
+        QVERIFY(text.contains(chinese ? "尝试发送系统通知" : "tries to send a system notification"));
+        QVERIFY(text.contains(chinese ? "只定位原请求" : "without approving or rejecting"));
+#else
+        QVERIFY(text.contains(chinese ? "不支持系统通知" : "System notifications are unavailable"));
+        QVERIFY(text.contains(chinese ? "在聊天中查看和处理" : "respond to approval requests in chat"));
+#endif
+        auto *accessible = QAccessible::queryAccessibleInterface(status);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), text);
+    }
+
     void settingsGroupNavigation_data()
     {
         QTest::addColumn<QString>("localeName");

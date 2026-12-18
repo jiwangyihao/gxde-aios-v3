@@ -1,7 +1,12 @@
 #include "engine/ChatEngine.h"
 #include "net/DshTransport.h"
+#include "platform/ApprovalNotices.h"
+#ifdef GXDE_TEST_NOTIFICATION_ADAPTER
+#include <gxde_platform/notifications.h>
+#endif
 
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 namespace {
@@ -20,11 +25,54 @@ class ApprovalNotificationTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void backendSupportBeforePublication();
     void publicationDeduplicatesWithoutSelecting();
     void invalidRequestsDoNotPublishOrPoisonIdentity();
     void matchingNeverSubstitutesAnotherPendingRequest();
     void disconnectAndNewGenerationExpireOldIdentity();
 };
+
+void ApprovalNotificationTest::backendSupportBeforePublication()
+{
+    QTemporaryDir isolated;
+    QVERIFY(isolated.isValid());
+    QVERIFY(qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + isolated.filePath("absent").toUtf8()));
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_connected = true;
+    engine.m_epoch = 5;
+    ApprovalNotices notices(engine);
+    const auto initial = notices.statusText();
+    QSignalSpy changes(&notices, &ApprovalNotices::statusChanged);
+    QSignalSpy navigation(&notices, &ApprovalNotices::navigationRequested);
+    bool supported = false;
+#ifdef GXDE_TEST_NOTIFICATION_ADAPTER
+    // With no bus, a real adapter reports a service outage, not lack of implementation.
+    using namespace gxde::platform;
+    auto backend = createNotifications();
+    const auto result = backend->publish("probe", "title", "body").code;
+    QVERIFY(result == Code::NotFound || result == Code::Unsupported);
+    QCOMPARE(postNotice("title", "body").code, result);
+    supported = result == Code::NotFound;
+#endif
+    if (supported) {
+        QVERIFY(initial.contains("尝试发送系统通知"));
+        QVERIFY(initial.contains("只定位原请求"));
+    } else {
+        QVERIFY(initial.contains("不支持系统通知"));
+        QVERIFY(initial.contains("在聊天中查看和处理审批请求"));
+    }
+
+    engine.receiveHostEvent(approval("chat", "request"));
+    auto *session = engine.sessionForId("chat");
+    QVERIFY(session && session->hasPendingApproval("request", 5));
+    notices.publish("chat", "request", 5);
+    QCOMPARE(changes.size(), supported ? 1 : 0);
+    if (supported) QVERIFY(notices.statusText().contains("系统通知服务不可用"));
+    else QCOMPARE(notices.statusText(), initial);
+    QCOMPARE(navigation.size(), 0);
+    QVERIFY(session->hasPendingApproval("request", 5));
+}
 
 void ApprovalNotificationTest::publicationDeduplicatesWithoutSelecting()
 {
