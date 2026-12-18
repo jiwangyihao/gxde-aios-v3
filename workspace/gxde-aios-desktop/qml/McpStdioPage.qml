@@ -80,11 +80,13 @@ ColumnLayout {
                     }
                     Label {
                         Layout.fillWidth: true
-                        visible: modelData.startupFailed === true
+                        visible: !!modelData.startupFailure
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
                         Accessible.role: Accessible.AlertMessage
-                        text: qsTr("MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。")
+                        text: modelData.startupFailure === "executable-unavailable"
+                            ? qsTr("MCP stdio 启动失败：程序不存在、不可执行或不再允许直接运行。本次已隔离；修复程序后重启本机引擎可重试，已保存的启用状态未改变。")
+                            : qsTr("MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。")
                     }
                 }
                 Button {

@@ -196,30 +196,40 @@ McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QStr
         const QFileInfo info(patchFile(root));
         return info.exists() || info.isSymLink() ? LaunchOverlayStatus::InvalidOverlay : LaunchOverlayStatus::Ready;
     }
-    bool legacy = false;
+    bool changed = false;
     for (qsizetype i = 0; i < patches.size(); ++i) {
         auto entry = getEntry(patches, i);
         if (entry.value("disabled").toBool()) continue;
         auto config = entry.value("config").toObject();
-        if (!directExecutable(config.value("command").toString())) return LaunchOverlayStatus::UnavailableExecutable;
-        overlay.enabled.insert(QStringLiteral("include:") + entry.value("id").toString(), entryFingerprint(entry));
+        const auto fingerprint = entryFingerprint(entry);
+        if (!directExecutable(config.value("command").toString())) {
+            // Isolate only this launch. Keep its saved enable and original fingerprint
+            // so the UI reports the failure and an explicit restart checks it again.
+            entry.insert("disabled", true);
+            patches[i] = insertEntry(entry);
+            overlay.unavailable.insert(fingerprint);
+            overlay.failed.insert(fingerprint);
+            changed = true;
+            continue;
+        }
+        overlay.enabled.insert(QStringLiteral("include:") + entry.value("id").toString(), fingerprint);
         if (!config.contains("failOnStartupError")) {
             config.insert("failOnStartupError", true);
             entry.insert("config", config);
             patches[i] = insertEntry(entry);
-            legacy = true;
+            changed = true;
         }
     }
-    if (legacy) {
-        // Old rows swallow initial connection errors. Upgrade only the private launch input,
-        // never the user's saved overlay. The native loader consumes --patch before readiness.
+    if (changed) {
+        // Only unavailable rows and legacy failure reporting differ in this private
+        // launch input. Never rewrite saved configuration or change valid modern rows.
         auto file = std::make_unique<QTemporaryFile>(QDir(root).filePath(QStringLiteral(".gxde-mcp-XXXXXX.json")));
         const auto body = QJsonDocument(patches).toJson(QJsonDocument::Compact);
         if (!file->open() || !file->setPermissions(PrivateFile) || file->write(body) != body.size() || !file->flush())
             return LaunchOverlayStatus::InvalidOverlay;
         file->close();
         overlay.path = file->fileName();
-        overlay.legacyCopy = std::move(file);
+        overlay.launchCopy = std::move(file);
     } else if (exists) {
         overlay.path = patchFile(root);
     }
@@ -228,7 +238,7 @@ McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QStr
 
 void McpStdioSettings::LaunchOverlay::readInventory(const QJsonValue &reply) {
     // Never use the diagnostic, config or metadata as UI text. An active plugin can export zero tools.
-    failed.clear();
+    failed = unavailable;
     QSet<QString> confirmed;
     const auto entries = reply.toObject().value("entries").toArray();
     for (const auto &value : entries) {
@@ -248,7 +258,8 @@ QVariantList McpStdioSettings::entries() const {
     QVariantList result;
     for (const auto &r : m_snapshot.rows) {
         QVariantMap item{{"name", r.name}, {"enabled", r.enabled}};
-        if (r.enabled && m_engine.mcpStartupFailed(r.fingerprint)) item.insert("startupFailed", true);
+        const auto failure = r.enabled ? m_engine.mcpStartupFailure(r.fingerprint) : QString();
+        if (!failure.isEmpty()) item.insert("startupFailure", failure);
         result.append(item);
     }
     return result;

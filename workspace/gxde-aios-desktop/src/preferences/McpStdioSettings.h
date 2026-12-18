@@ -19,12 +19,13 @@ class McpStdioSettings final : public QObject {
 public:
     explicit McpStdioSettings(OwnedEngine &engine, QObject *parent = nullptr);
     static QString localHome(const QString &configured);
-    enum class LaunchOverlayStatus { Ready, InvalidOverlay, UnavailableExecutable };
+    enum class LaunchOverlayStatus { Ready, InvalidOverlay };
     struct LaunchOverlay {
         QString path;
-        std::unique_ptr<QTemporaryFile> legacyCopy;
+        std::unique_ptr<QTemporaryFile> launchCopy;
         QHash<QString, QByteArray> enabled;
         QSet<QByteArray> failed;
+        QSet<QByteArray> unavailable;
         bool unconfirmed = false;
         void readInventory(const QJsonValue &reply);
     };

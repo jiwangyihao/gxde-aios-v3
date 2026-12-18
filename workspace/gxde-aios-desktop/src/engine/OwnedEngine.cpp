@@ -279,9 +279,11 @@ QString OwnedEngine::statusText() const
     return m_status;
 }
 
-bool OwnedEngine::mcpStartupFailed(const QByteArray &fingerprint) const
+QString OwnedEngine::mcpStartupFailure(const QByteArray &fingerprint) const
 {
-    return m_phase == Phase::Running && m_connectionOwned && m_allowConnect && m_mcpOverlay.failed.contains(fingerprint);
+    if (m_phase != Phase::Running || !m_connectionOwned || !m_allowConnect || !m_mcpOverlay.failed.contains(fingerprint)) return {};
+    return m_mcpOverlay.unavailable.contains(fingerprint) ? QStringLiteral("executable-unavailable")
+                                                       : QStringLiteral("activation-failed");
 }
 
 bool OwnedEngine::prepareLaunch(bool restarting)
@@ -300,9 +302,6 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         break;
     case McpStdioSettings::LaunchOverlayStatus::InvalidOverlay:
         setStatus(tr("本机 MCP stdio 配置无法安全读取。请在工作台设置中检查配置后重试。"));
-        return false;
-    case McpStdioSettings::LaunchOverlayStatus::UnavailableExecutable:
-        setStatus(tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
         return false;
     }
 #if GXDE_DSH_MANAGED_RUNTIME
@@ -531,7 +530,7 @@ void OwnedEngine::readyLine()
         return;
     }
     m_previousTokenHash = std::move(hash);
-    m_mcpOverlay.legacyCopy.reset();
+    m_mcpOverlay.launchCopy.reset();
     clearLine();
     if (!m_allowConnect || !m_transport || !m_engine) {
         m_startup.stop();

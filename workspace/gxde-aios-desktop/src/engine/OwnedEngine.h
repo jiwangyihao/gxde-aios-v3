@@ -37,7 +37,7 @@ public:
     bool browserUseEnabled() const { return m_browserUseEnabled; }
     void setBrowserUseEnabled(bool enabled);
     QString statusText() const;
-    bool mcpStartupFailed(const QByteArray &fingerprint) const;
+    QString mcpStartupFailure(const QByteArray &fingerprint) const;
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();

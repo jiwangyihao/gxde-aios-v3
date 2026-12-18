@@ -96,6 +96,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endforeach()
     target_include_directories(parity_core_stock PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/..")
     target_compile_definitions(parity_core_stock PRIVATE GXDE_PARITY_CORE_BINDIR="${CMAKE_INSTALL_BINDIR}")
+    # Opt-in witness; its launcher supplies a fresh HOME and the prepared stock Host.
+    add_executable(tst_mcp_startup_stock tst_mcp_startup_stock.cpp)
+    target_link_libraries(tst_mcp_startup_stock PRIVATE gxde_desktop_core Qt6::Test)
+    target_compile_definitions(tst_mcp_startup_stock PRIVATE GXDE_MCP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
     add_executable(tst_local_speech tst_local_speech.cpp)
     target_link_libraries(tst_local_speech PRIVATE gxde_app Qt6::Test)
     set(GXDE_SPEECH_TEST_RUNTIME "${CMAKE_CURRENT_SOURCE_DIR}/../../gxde-aios-plugins" CACHE PATH
