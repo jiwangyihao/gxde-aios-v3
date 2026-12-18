@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-18T03:26:09Z",
+"as_of_utc": "2026-12-18T03:32:04Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -42,20 +42,20 @@
 },
 "workspace/gxde-aios-plugins": {
 "closed": 77,
-"device": 76,
-"isolated_only": 1,
+"device": 77,
+"isolated_only": 0,
 "merged": 77,
 "remaining": 0,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 143,
-"fraction": "143/144",
-"isolated_only": 1,
+"device": 144,
+"fraction": "144/144",
+"isolated_only": 0,
 "remaining": 0
 },
-"evidence_as_of_utc": "2026-12-18T03:25:48Z",
+"evidence_as_of_utc": "2026-12-18T03:32:04Z",
 "features": [
 {
 "architecture": {
@@ -17525,10 +17525,10 @@
 "name": "可复用测试与协议样例",
 "progress": {
 "acceptance": "按输入、事件、可见效果或错误验收，不以源码文本匹配替代",
-"as_of_utc": "2026-12-15T14:43:38Z",
-"boundary": "GXDE OS 实机上，Java 调用方验证一个 DSH ACP 实现的取消与冷开续答，独立 Node 调用方验证 MCP 文本样例的正文、输入错误、取消和同连接续调。两者均未在第二个独立发行宿主中加载同一原生插件。",
+"as_of_utc": "2026-12-18T03:32:04Z",
+"boundary": "GXDE OS 上的 GXDE Qt 6.8.2 与 Windows x64 上独立发行的 DSH Go 2.1.0 Flutter 分别装载原生面板。两端共享一套正式 Cordis 插件后端、使用不同合成会话，不代表两个独立后端。Windows 验原生控件与请求，不验截图。功能调用完成后，DSH Go 在该非活动桌面关闭时返回 0xC000041D，不计正常退出。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -17658,9 +17658,24 @@
 "summary": "独立 Node 调用方经 stdio 读到 identity 和 limits 两段正文。未知主题返回 -32602，取消 500 毫秒延时请求后计时器销毁、无迟到回复。只初始化一次，同一服务进程完成续调，退出时没有待处理计时器。",
 "tested_at_utc": "2026-12-15T14:43:38Z",
 "timestamp_basis": "取实机 stdio 事件记录的最后写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 上的 GXDE Qt 6.8.2 与 Windows x64 上独立发行的 DSH Go 2.1.0 Flutter 分别装载原生面板。两端共享一套正式 Cordis 插件后端、使用不同合成会话，不代表两个独立后端。Windows 验原生控件与请求，不验截图。功能调用完成后，DSH Go 在该非活动桌面关闭时返回 0xC000041D，不计正常退出。",
+"commit": "71b9b51f6dbee8e792268cb91080c15e7007850c",
+"evidence_digest": "a5f635556c2a6c1372ad8ac18d0e68863a4f783318aeda1f3015208b29bba00c",
+"id": "gxde-f122-qt-dsh-go-native-panel-1218",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/71b9b51f6dbee8e792268cb91080c15e7007850c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-18T03:32:04Z",
+"summary": "两端分别读取相同的 gxde-plugin-workspace 0.1.0 原生声明，session-pin 均已就绪。各从面板置顶、取消并刷新，登记状态依次为一项和零项。第三次请求到达插件前归档本会话，两个面板均提示须选择未归档的会话，未重新置顶。",
+"tested_at_utc": "2026-12-18T03:32:04Z",
+"timestamp_basis": "取 Windows 原生面板归档拒绝后最后一次视图读回时间，摘要覆盖从正式宿主启动至此次读回的 20 条事件。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T14:43:38Z",
+"evidence_as_of_utc": "2026-12-18T03:32:04Z",
 "historical_boundary": "仍需证明旧 ACP 样例与目标两宿主的完整兼容边界，夹具本身不记分。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -17672,8 +17687,8 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "Java ACP 和独立 Node MCP 调用子项通过；仍缺同一原生插件在第二个独立发行宿主中的加载、注册和实际调用结果。",
+"closed": "实机通过。",
+"device": "两端分别读取相同的 gxde-plugin-workspace 0.1.0 原生声明，session-pin 均已就绪。各从面板置顶、取消并刷新，登记状态依次为一项和零项。第三次请求到达插件前归档本会话，两个面板均提示须选择未归档的会话，未重新置顶。",
 "isolated": "独立 Node 调用方通过 stdio 读取工具列表和两段固定正文，错误主题返回协议错误。取消延时请求后同一连接可继续调用，子进程正常退出。",
 "merged": "已合入受测实现。"
 },
@@ -17748,6 +17763,13 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/edd9918289ffc67942959a57c77ac866cfbde420/workspace/gxde-aios-plugins/examples/mcp-text-host.mjs",
 "path": "workspace/gxde-aios-plugins/examples/mcp-text-host.mjs"
+},
+{
+"basis": "gxde-f122-qt-dsh-go-native-panel-1218",
+"blob": "990776ded1c28d4fc55e65ad4f0ec64b8180e591",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/71b9b51f6dbee8e792268cb91080c15e7007850c/workspace/gxde-aios-plugins/packages/workspace/src/panel.ts",
+"path": "workspace/gxde-aios-plugins/packages/workspace/src/panel.ts"
 }
 ],
 "state": "accepted-in-scope"
@@ -23951,7 +23973,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-18T03:26:09Z",
+"as_of_utc": "2026-12-18T03:32:04Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 43,
@@ -23963,8 +23985,8 @@
 },
 "dsh_with_desktop": {
 "closed": 65,
-"device": 64,
-"isolated_only": 1,
+"device": 65,
+"isolated_only": 0,
 "merged": 65,
 "remaining": 0,
 "total": 65
@@ -23978,7 +24000,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-18T03:25:48Z",
+"evidence_as_of_utc": "2026-12-18T03:32:04Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -26083,8 +26105,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 144,
-"device": 143,
-"isolated_only": 1,
+"device": 144,
+"isolated_only": 0,
 "merged": 144,
 "remaining": 0,
 "total": 144
