@@ -121,8 +121,9 @@ class AnalyzePreconditionTests(unittest.TestCase):
                 return dependencies.analyze(stage, source, root / "work")
 
     def test_too_old_qt_fails_before_package_creation(self):
-        with self.assertRaisesRegex(dependencies.DependencyError, r"Qt >= 6\.10\.0.*6\.9\.3"):
-            self.analyze_fixture(qt="6.9.3")
+        with self.assertRaisesRegex(dependencies.DependencyError, r"Qt >= 6\.8\.2.*6\.8\.1"):
+            self.analyze_fixture(qt="6.8.1")
+        dependencies._require_qt_version("6.8.2")
 
     def test_qt5_and_unknown_qt_versions_are_not_accepted(self):
         for version in ("5.15.18", "unknown", "6.10", "6.10.0-preview"):
@@ -141,6 +142,21 @@ class AnalyzePreconditionTests(unittest.TestCase):
         with self.assertRaisesRegex(dependencies.DependencyError,
                                     r"gxde-computer-use.*arm64/DYN; native architecture is amd64"):
             self.analyze_fixture(helper_machine=183)
+
+    def test_managed_host_foreign_elf_is_still_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stage = root / "stage"
+            write_elf(stage / "usr/bin/gxde-aios-desktop", machine=62)
+            write_elf(stage / "usr/bin/gxde-computer-use", machine=62)
+            write_elf(stage / "usr/libexec/gxde-aios/host/node_modules/foreign/addon.node", machine=183)
+            source = root / "qml"
+            source.mkdir()
+            with patch.dict(dependencies.os.environ, {}, clear=True), \
+                    patch.object(dependencies._Commands, "run",
+                                 return_value=subprocess.CompletedProcess(["dpkg"], 0, "amd64\n", "")):
+                with self.assertRaisesRegex(dependencies.DependencyError, "arm64/DYN; native architecture is amd64"):
+                    dependencies.analyze(stage, source, root / "work")
 
 
 class DependencyEvidenceTests(unittest.TestCase):
@@ -226,9 +242,9 @@ class DependencyEvidenceTests(unittest.TestCase):
             expression, _ = dependencies._merge_depends([
                 ("qt-runtime (>= 1.0)", {"kind": "resolved-library"}), *packages.alias_dependencies(),
             ], commands)
-            self.assertIn("filesystem-base (>= 1.0)", expression)
+            self.assertIn("filesystem-base", expression)
+            self.assertNotIn("filesystem-base (>= 1.0)", expression)
             self.assertNotIn("unrelated-package", expression)
-
     def test_foreign_or_unconfigured_qml_owner_is_rejected(self):
         for metadata in (
             package_line(arch="arm64"),
@@ -466,6 +482,28 @@ class QmlEvidenceTests(unittest.TestCase):
         with patch.object(dependencies, "_native_file", side_effect=lambda path: Path(path).resolve(strict=True)):
             with self.assertRaisesRegex(dependencies.DependencyError, "Unowned.*libqmlshapesplugin.so"):
                 packages.add(paths)
+
+    def test_prefer_qrc_module_allows_embedded_components_only_with_native_plugin(self):
+        module = self.imports / "QtQuick/Controls/Gxde"
+        write_elf(module / "libgxde_style_pluginplugin.so")
+        (module / "qmldir").write_text(
+            "module QtQuick.Controls.Gxde\n"
+            "optional plugin gxde_style_pluginplugin\n"
+            "prefer :/qt-project.org/imports/QtQuick/Controls/Gxde/\n",
+            encoding="utf-8",
+        )
+        missing_qml = str(module / "GXMainWindow.qml")
+        self.entries[0]["plugin"] = "gxde_style_pluginplugin"
+        self.entries[0]["components"] = [missing_qml]
+        result = self.inventory()
+        gxde = next(item for item in result["modules"] if item["name"] == "QtQuick.Controls.Gxde")
+        self.assertEqual(gxde["embedded_components"], [missing_qml])
+        (module / "qmldir").write_text(
+            "module QtQuick.Controls.Gxde\noptional plugin gxde_style_pluginplugin\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(dependencies.DependencyError, "Missing/private QML component"):
+            self.inventory()
 
     def test_malformed_qmldir_is_reported_with_its_source_location(self):
         qmldir = self.imports / "QtQuick/Shapes/qmldir"

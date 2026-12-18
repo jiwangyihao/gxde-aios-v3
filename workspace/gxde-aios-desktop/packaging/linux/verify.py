@@ -19,15 +19,15 @@ import tarfile
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
-from dependencies import inspect_elf, require_gxtk7_depends
+from dependencies import COMPUTER_USE_PACKAGE, external_computer_use, inspect_elf, require_gxtk7_depends
 
 APP = 'gxde-aios-desktop'
 ENTRIES = {'chat': ('gxde-aios-desktop.desktop', 'gxde-aios-desktop'),
            'portal': ('gxde-aios-portal.desktop', 'gxde-aios-portal'),
            'todo': ('gxde-aios-todo.desktop', 'gxde-aios-todo')}
-NATIVE_HELPER = 'gxde-computer-use'
+NATIVE_HELPER = COMPUTER_USE_PACKAGE
 SAFETY_ENTRY = NATIVE_HELPER + '-safety.desktop'
-MIN_QT = '6.10.0'
+MIN_QT = '6.8.2'
 
 
 def digest(path, algorithm='sha256'):
@@ -58,9 +58,19 @@ def desktop_entry(path, mode):
     config = configparser.ConfigParser(interpolation=None, strict=True)
     config.optionxform = str
     config.read_string(path.read_text(encoding='utf-8'))
-    if config.sections() != ['Desktop Entry']:
-        raise ValueError('expected one Desktop Entry section: ' + path.name)
+    sections = config.sections()
+    if not sections or sections[0] != 'Desktop Entry':
+        raise ValueError('expected Desktop Entry section: ' + path.name)
     entry = config['Desktop Entry']
+    declared_actions = [item for item in entry.get('Actions', '').split(';') if item]
+    for section in sections[1:]:
+        prefix = 'Desktop Action '
+        if not section.startswith(prefix) or section[len(prefix):] not in declared_actions:
+            raise ValueError('unexpected desktop section: ' + path.name + ': ' + section)
+        action = config[section]
+        argv = shlex.split(action.get('Exec', ''))
+        if not action.get('Name') or len(argv) < 2 or argv[0] != APP or not argv[1].startswith('--'):
+            raise ValueError('unexpected formal desktop action: ' + path.name + ': ' + section)
     expected_icon = ENTRIES[mode][1]
     if (entry.get('Type') != 'Application' or not entry.get('Name')
             or entry.get('Terminal') != 'false' or entry.get('TryExec') != APP
@@ -89,7 +99,7 @@ def safety_entry(path):
             'tryExec': entry['TryExec'], 'sha256': digest(path)}
 
 
-def inspect_payload(root, architecture=None):
+def inspect_payload(root, architecture=None, *, external_helper=False):
     root = Path(root).resolve(strict=True)
     app = local_file(root, 'usr/bin/' + APP)
     if app.is_symlink() or not app.stat().st_mode & 0o111:
@@ -97,14 +107,24 @@ def inspect_payload(root, architecture=None):
     elf = inspect_elf(app)
     if architecture is not None and elf['architecture'] != architecture:
         raise ValueError('Debian architecture does not match the actual application ELF')
-    helper = local_file(root, 'usr/bin/' + NATIVE_HELPER)
-    if helper.is_symlink() or not helper.stat().st_mode & 0o001:
-        raise ValueError('the installed native helper must be an executable regular ELF')
-    helper_elf = inspect_elf(helper)
-    if helper_elf['type'] not in ('EXEC', 'DYN'):
-        raise ValueError('the installed native helper must be an executable regular ELF')
-    if helper_elf['architecture'] != elf['architecture']:
-        raise ValueError('native helper ELF architecture does not match the application')
+    helper_path = 'usr/bin/' + NATIVE_HELPER
+    safety_path = 'usr/share/applications/' + SAFETY_ENTRY
+    native_helper = safety = None
+    if external_helper:
+        for relative in (helper_path, safety_path):
+            if os.path.lexists(root / relative):
+                raise ValueError('external gxde-computer-use already owns ' + relative)
+    else:
+        helper = local_file(root, helper_path)
+        if helper.is_symlink() or not helper.stat().st_mode & 0o001:
+            raise ValueError('the installed native helper must be an executable regular ELF')
+        helper_elf = inspect_elf(helper)
+        if helper_elf['type'] not in ('EXEC', 'DYN'):
+            raise ValueError('the installed native helper must be an executable regular ELF')
+        if helper_elf['architecture'] != elf['architecture']:
+            raise ValueError('native helper ELF architecture does not match the application')
+        native_helper = {**helper_elf, 'path': helper_path, 'sha256': digest(helper), 'bytes': helper.stat().st_size}
+        safety = safety_entry(local_file(root, safety_path))
     entries = []
     for mode, (desktop_id, icon_name) in ENTRIES.items():
         entry = desktop_entry(local_file(root, 'usr/share/applications/' + desktop_id), mode)
@@ -114,7 +134,6 @@ def inspect_payload(root, architecture=None):
         entry['iconFile'] = icon.relative_to(root).as_posix()
         entry['iconSha256'] = digest(icon)
         entries.append(entry)
-    safety = safety_entry(local_file(root, 'usr/share/applications/' + SAFETY_ENTRY))
     files = []
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
@@ -125,6 +144,8 @@ def inspect_payload(root, architecture=None):
         mode = path.lstat().st_mode
         if mode & 0o6000:
             raise ValueError('set-id payload member is not permitted: ' + relative)
+        if stat.S_ISDIR(mode) and not mode & stat.S_IXOTH:
+            raise ValueError('payload directory not traversable by desktop users: ' + relative)
         if path.is_symlink():
             target = Path(os.readlink(path))
             if target.is_absolute():
@@ -138,11 +159,16 @@ def inspect_payload(root, architecture=None):
             raise ValueError('unsupported package member: ' + relative)
         if path.is_file() and not path.is_symlink():
             files.append({'path': relative, 'bytes': path.stat().st_size, 'sha256': digest(path)})
+    host_manifest = root / 'usr/libexec/gxde-aios/host/gxde-host-runtime.json'
+    managed_host = None
+    if host_manifest.is_file():
+        managed_host = {'manifest': json.loads(host_manifest.read_text(encoding='utf-8')),
+                        'manifestSha256': digest(host_manifest),
+                        'cliPresent': (root / 'usr/bin/gxde-aios-cli').is_file()}
     return {'architecture': elf['architecture'], 'elf': {**elf, 'path': 'usr/bin/' + APP,
             'sha256': digest(app), 'bytes': app.stat().st_size},
-            'nativeHelper': {**helper_elf, 'path': 'usr/bin/' + NATIVE_HELPER,
-                             'sha256': digest(helper), 'bytes': helper.stat().st_size},
-            'desktopEntries': entries, 'safetyEntry': safety,
+            'nativeHelper': native_helper, 'externalComputerUse': external_helper,
+            'desktopEntries': entries, 'safetyEntry': safety, 'managedHost': managed_host,
             'files': files, 'installed': False, 'applicationStarted': False}
 
 
@@ -238,10 +264,11 @@ def verify_package(package, destination):
     if destination.exists() or destination.is_symlink():
         raise ValueError('extraction destination must be new; nothing was replaced')
     control = read_control(package)
+    external = external_computer_use(control['Depends'])
     counts = {'control': audit_archive(package, True), 'payload': audit_archive(package)}
     destination.mkdir(parents=True, mode=0o700)
     subprocess.run(['dpkg-deb', '--extract', str(package), str(destination)], check=True)
-    payload = inspect_payload(destination, control['Architecture'])
+    payload = inspect_payload(destination, control['Architecture'], external_helper=external)
     return {'status': 'passed', 'package': {'path': str(package), 'sha256': digest(package),
             'bytes': package.stat().st_size, 'control': control}, 'archiveMembers': counts,
             'extracted': str(destination.resolve()), 'payload': payload,
