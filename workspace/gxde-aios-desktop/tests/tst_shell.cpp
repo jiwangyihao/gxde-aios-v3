@@ -353,6 +353,29 @@ private slots:
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QVERIFY2(child.exitCode() == 0, diagnostics.constData());
     }
+    void reopenedPortalCloseShortcut() {
+        const auto previous = QGuiApplication::quitOnLastWindowClosed();
+        const auto restore = qScopeGuard([previous] { QGuiApplication::setQuitOnLastWindowClosed(previous); });
+        for (const bool resident : {false, true}) {
+            auto host = createShellHost();
+            AppEnvironment app(*host);
+            QVERIFY(app.load());
+            app.configureWindowClose(resident ? QStringLiteral("daemon") : QStringLiteral("portal"));
+            auto *portal = app.qml.rootObjects().first()->findChild<QQuickWindow *>("portalWindow");
+            QVERIFY(portal);
+            app.activate("portal");
+            QTRY_VERIFY(portal->isExposed());
+            auto *surface = portal->handle();
+            QTest::keyClick(portal, Qt::Key_Escape);
+            QTRY_VERIFY(!portal->isVisible());
+            QCOMPARE(portal->handle(), surface);
+            app.activate("portal");
+            QTRY_VERIFY(portal->isExposed());
+            QTest::keyClick(portal, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(!portal->isVisible());
+            QCOMPARE(portal->handle(), resident ? surface : nullptr);
+        }
+    }
     void unavailableKeepaliveDoesNotClaimActivation() {
 #ifndef Q_OS_LINUX
         QSKIP("The keepalive setting is Linux-only.");

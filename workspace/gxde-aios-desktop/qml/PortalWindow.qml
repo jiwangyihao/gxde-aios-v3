@@ -442,6 +442,8 @@ GX.ApplicationWindow {
             if (event.key === Qt.Key_Escape) {
                 if (windowGrid.nativeGuide || portal.platform.gridActive) windowGrid.cancelChoice()
                 else portal.dismissByUser()
+            } else if (event.matches(StandardKey.Close)) {
+                portal.close()
             } else if (event.matches(StandardKey.New) && portal.stagingWritable) {
                 textDialog.open()
             } else if (event.matches(StandardKey.Paste) && portal.stagingWritable) {
