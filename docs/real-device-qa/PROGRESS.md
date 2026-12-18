@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 211 张截图（GXDE OS 137 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
+**当前图库收录 225 张截图（GXDE OS 137 张、Windows 37 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
 Linux `0.1.0-r2`（`c6029449`）的这 12 张 GXDE OS 私有 X11 原图包括六张聊天与菜单图、六张设置图。浅深色聊天均为无壁纸的合成历史，思考展开，工具卡收起，未打开分支菜单，未发起新推理或执行工具。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权。Code 提问卡仅点选一次合成单选题的「自然观察」，状态为「待提交」，未提交答案、未授权。
 
@@ -44,6 +44,8 @@ sudo apt install --no-install-recommends ./*.deb
 下载 [macOS arm64 0.1.0 r2 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64.zip)、[校验清单](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/SHA256SUMS)、[对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64-sources.tar.gz)和[第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/THIRD-PARTY-LICENSES-ADDENDUM.txt)。本地 ad hoc 签名，未经 Developer ID 签名或 Apple 公证。解压后请保留完整的 `.app`。
 
 [r2](https://github.com/jiwangyihao/gxde-aios-v3/commit/eee2733e6fdd01d836ad2bdaa60f92593dc19c69) 从公开源码重编随包宿主的原生加载模块，修复旧版该模块要求 macOS 15 的问题。主程序部署目标为 14.0，120 个 arm64 镜像的最低版本均不高于 14.0。实机为 Apple M5、macOS 27.2.1，未在 macOS 14 设备上运行。搬移后深度签名校验通过。三入口、单实例转发及退出已验；随包宿主回环写入一次，另一进程冷读时零重发，17 条事件的摘要一致。系统点按和采屏未获授权，不以原生命中或[应用自身渲染图](GXDE-VISUAL-IMAGES.md#macos-arm64-完整桌面010)代替。
+
+后续[完整版的桌面集成通知说明](#macos-完整版的通知说明)仅为自有窗口取景，不是上述 r2 的操作复验。
 
 ### Linux Computer Use 独立社区版 v1.1.0
 
@@ -293,6 +295,8 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 另在服务器模拟宿主已接收消息、但回执丢失的情况。草稿完整保留，客户端没有自动重发。只有用户再次明确发送相同内容，宿主才收到第二笔请求。
 
+新版[窗口跃迁系统提醒与应用内提示](#两种通知后端的隔离对照)只在 Linux 隔离环境对照，未重做上述拖放与发送。
+
 ## 会话拖排遇到并发修改
 
 **F124 已在 GXDE OS 实机通过。** [聊天窗 `8f0172c1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8f0172c1d188bdfdbc5e13c0d1b70e3e10976b3e)把 `elm` 拖到 `pine` 前，另一个客户端同时把 `birch` 移到 `fir` 前。两笔请求基于同一修订。[宿主 `e5d372b0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e5d372b075f58249a3db1070147c1efd3f04c2a3)先保存了另一端的顺序。聊天窗收到 `workspace/order-conflict` 后刷新列表，仍选中 `pine`，没有自动重试。
@@ -329,6 +333,27 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 **F021 已在 GXDE OS 实机通过。** [受测版本 `3d9d5cbc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d9d5cbcab0beffc452f8be00951116ec9ee86c7)使用 Dunst 1.12.2 显示后台审批横幅。两条请求都有效时，分别点击两条横幅，桌面各自返回对应的审批请求，没有自动批准或执行工具。
 
 另一次在两条审批都待处理时，先在聊天窗拒绝第一条，再点击它仍显示的旧横幅。连续三次检查，前台窗口都没变，第二条仍待处理。点击第二条横幅才回到第二条审批。最终只有一次手动拒绝，零批准、零工具执行。
+
+### 两种通知后端的隔离对照
+
+**本次仅在 Linux 私有 X11 验证。** [13 张中英文原图](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知)的受测源码是 [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03)，已合入基线 `e810edbd`，不是在合入后重拍。两版均使用 Ubuntu 26.04、Qt 6.10.2、GXTK7、独立 D-Bus 会话和 Xvfb（1360×900，96 DPI）。对照构建只把通知后端换为 `unsupported.cpp`，保留 Linux 传送门和窗口库。不是 Windows 或 macOS 原机验收，也不替代上面的 GXDE OS 实测。
+
+| 同场记录（中文、英文分别验证） | `freedesktop.cpp` | `unsupported.cpp` |
+| --- | --- | --- |
+| 桌面程序 SHA-256 | `0e826da7eb5a3711c2b249cc679e415208165d0eaf4b2cf2cccf593423429231` | `50d4d3d8c22609d0d9feadf9d80dc49fa4310be12525a861c09d3b5b9bcd39fc` |
+| [桌面集成](GXDE-VISUAL-IMAGES.md#桌面集成中的通知说明) | 说明会尝试发送通知，点击只定位原请求 | 明示此构建不支持系统通知，仍可在聊天中处理 |
+| [后台审批](GXDE-VISUAL-IMAGES.md#待审批横幅与聊天定位) | Dunst 显示横幅；点击后导航 1 次，原请求仍待处理 | 直接尝试发布也没有横幅，导航 0 次；手动重开后仍待处理 |
+| [守护模式检查窗口跃迁](GXDE-VISUAL-IMAGES.md#窗口跃迁提醒与悬停提示) | 检测并刷新后，Dunst 显示 1 条普通提醒 | 同样检测到不可用，Dunst 显示 0 条 |
+
+设置取自桌面程序的独立配置。审批使用应用的聊天窗口和本机回环测试端，最小化后重复送入同一合成请求；四场均只保留 1 项，允许、拒绝和转交均未触发。两版托盘均可用，关闭时均设为隐藏。守护检查用 Qt 离屏平台触发任务窗口协议缺失，Dunst 运行在 X11。另拍的英文传送门悬停提示来自无 EWMH 窗口管理器的会话，不能用它证明系统通知送达。
+
+每个构建的通知、设置说明及主窗专项测试分别为 7、5、5 项通过（含初始化和清理），均无失败或跳过。无会话总线时，支持发布的版本报告服务不可用，对照版仍报告构建不支持。设置专项核了中文、英文及英式英语回退的说明可见性与无障碍名称，未另拍回退图。独立的设置分组导航测试仍有 4 项失败（中文及加拿大法语的宽、窄窗），不据此宣称全部设置导航通过。
+
+### macOS 完整版的通知说明
+
+[Apple M5 完整版设置原窗](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明)取自 [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) 的 macOS arm64 完整包（ZIP SHA-256：`cfdd36d07427a31ef0249b8730daedfa65ca715debf805d706c36139936e046e`），与上面 13 张 Linux 对照图分列。私有 Cocoa 会话中，程序调用 `openSettings("desktop")`，确认「桌面集成」已选中，再用 `QQuickWindow::grabWindow()` 取得 Metal 渲染的自有窗口。取景与清理退出码均为 0。
+
+画面说明此构建不支持系统通知，审批仍可在聊天中处理。窗口列表访问被拒绝，系统托盘可用。未使用本人输入，未获系统点按或采屏授权，也未处理审批；仅记录该版窗口显示，不计作原机交互签收。
 
 ## 传送门多格式复制
 

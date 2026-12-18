@@ -1,8 +1,8 @@
 # GXDE AIOS 实机图库
 
-本页展示 **211 张**截图（GXDE OS 137 张、Windows 37 张、macOS 10 张、Debian 13 隔离桌面 25 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **225 张**截图（GXDE OS 137 张、Windows 37 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
-图片仅含自有应用和合成资料，部分全帧截图保留私有显示区的窗外黑边。
+图片仅展示自有应用、合成资料及对应的系统提示。部分全帧截图保留私有显示区的窗外黑边。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
@@ -353,7 +353,65 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 | --- | --- | --- | --- |
 | [桌面集成：简体中文，独立数据目录，未登录本机 DSH](images/current-settings-desktop-zh-r2.png) | [`c6029449`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c60294494f940786fead149da3264699e2b98656) | 840×600 | `3a452d8475487d4b8b1074976de4b1755e903db9e9ef94f733e65b2196e20d91` |
 
-本图取自实机独立回传的原件，未使用字节相同的服务器隔离图。此场未启动 Host，未操作设置开关，只记录「桌面集成」的可见状态。下方「远程设备」的未登录提示不算该节实拍，也不据此判定任何功能通过。
+本图取自实机独立回传的原件，未使用字节相同的服务器隔离图。此场未启动 Host，未操作设置开关，只记录「桌面集成」的可见状态。下方「远程设备」的未登录提示不算该节实拍，也不据此判定任何功能通过。新版[中英文通知说明](#桌面集成中的通知说明)按两种隔离构建另列。
+
+## 后台审批与窗口跃迁通知
+
+**点击通知只打开原请求。** 以下 13 张均来自 [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) 的 Linux 私有 X11（Ubuntu 26.04、Qt 6.10.2）。同一份源码分别使用 `freedesktop`（8 张）和 `unsupported`（5 张）通知后端。后者仍在 Linux 上运行，不是 Windows 或 macOS 原机图。[macOS 完整版的自有设置窗](#macos-arm64-桌面集成通知说明)另列。[双构建与操作记录](PROGRESS.md#两种通知后端的隔离对照) · [旧版 GXDE OS 实机记录](PROGRESS.md#后台审批通知)。
+
+### 桌面集成中的通知说明
+
+上排为 `freedesktop`，下排为 `unsupported`。两版均显示托盘可用；能否发布系统通知与托盘是否可用是两件事。下排说的是**此构建不支持**，不是通知服务暂时离线。
+
+| 简体中文（zh_CN） | 英文（en_US） |
+| --- | --- |
+| [![freedesktop · 中文：尝试发送，点击只定位原请求](images/R134-notice-linux-zh_CN-settings.png)](images/R134-notice-linux-zh_CN-settings.png) | [![freedesktop · 英文：点击不批准也不拒绝](images/R134-notice-linux-en_US-settings.png)](images/R134-notice-linux-en_US-settings.png) |
+| [![unsupported · 中文：此版本不支持系统通知，仍可在聊天中处理](images/R134-notice-unsupported-zh_CN-settings.png)](images/R134-notice-unsupported-zh_CN-settings.png) | [![unsupported · 英文：此构建不支持系统通知，仍可在聊天中处理](images/R134-notice-unsupported-en_US-settings.png)](images/R134-notice-unsupported-en_US-settings.png) |
+
+### 待审批横幅与聊天定位
+
+`freedesktop`：右上角的 Dunst 横幅只提示有请求待确认。点击后，聊天卡多出「查看审批请求」标题和蓝色粗框，合成的 `read_file` 请求仍为「等待处理」。
+
+| 中文：横幅与点击后的聊天 | 英文：横幅与点击后的聊天 |
+| --- | --- |
+| [![freedesktop · 中文：Dunst「待审批」横幅](images/R134-notice-linux-zh_CN-approval-notice.png)](images/R134-notice-linux-zh_CN-approval-notice.png) | [![freedesktop · 英文：Dunst「Approval required」横幅](images/R134-notice-linux-en_US-approval-notice.png)](images/R134-notice-linux-en_US-approval-notice.png) |
+| [![freedesktop · 中文：点击后定位「查看审批请求」，等待处理](images/R134-notice-linux-zh_CN-pending-in-chat.png)](images/R134-notice-linux-zh_CN-pending-in-chat.png) | [![freedesktop · 英文：点击后定位「Review approval request」，Pending](images/R134-notice-linux-en_US-pending-in-chat.png)](images/R134-notice-linux-en_US-pending-in-chat.png) |
+
+`unsupported`：没有系统横幅。手动重开聊天，卡片仍列出允许这一次、拒绝、转交审批三个选项，没有通知定位标题。两版均未选择任何一项，**没有作出审批决定**。
+
+| 中文：手动重开 | 英文：手动重开 |
+| --- | --- |
+| [![unsupported · 中文：手动重开聊天，等待处理](images/R134-notice-unsupported-zh_CN-pending-in-chat.png)](images/R134-notice-unsupported-zh_CN-pending-in-chat.png) | [![unsupported · 英文：手动重开聊天，Pending](images/R134-notice-unsupported-en_US-pending-in-chat.png)](images/R134-notice-unsupported-en_US-pending-in-chat.png) |
+
+### 窗口跃迁提醒与悬停提示
+
+`freedesktop`：守护模式检测到不支持窗口跃迁时，Dunst 显示普通提醒。这不是审批请求。检测使用 Qt 离屏平台触发，横幅由私有 X11 中的 Dunst 绘制。
+
+| 中文：窗口跃迁不可用 | 英文：窗口跃迁不可用 |
+| --- | --- |
+| [![freedesktop · 中文：Dunst「传送门：窗口跃迁不可用」](images/R134-notice-linux-zh_CN-daemon-notice.png)](images/R134-notice-linux-zh_CN-daemon-notice.png) | [![freedesktop · 英文：Dunst「Portal: Window switching unavailable」](images/R134-notice-linux-en_US-daemon-notice.png)](images/R134-notice-linux-en_US-daemon-notice.png) |
+
+`unsupported`：守护检测未显示系统横幅。下图是另一次在没有 EWMH 窗口管理器的 X11 会话中，悬停跃迁入口看到的**应用内提示**。仅有英文图，暂存列表尚未读入，底栏显示只读。不能据此判断暂存或跃迁成功。
+
+[![unsupported · 英文：传送门内悬停提示无 EWMH 窗口管理器，暂存区只读](images/R134-notice-unsupported-en_US-portal-tooltip.png)](images/R134-notice-unsupported-en_US-portal-tooltip.png)
+
+逐张目审：四张设置图保留 840×640 原窗，通知说明完整可读。其余九张保留 1360×900 私有显示区全帧和黑色背景；英文传送门本身为 420×212。画面仅见本应用、合成请求及其托盘和通知，无私人会话、凭据或其他应用内容。原件未裁剪、缩放、遮盖、拼接或重编码。
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [freedesktop · 中文：尝试发送，点击只定位原请求](images/R134-notice-linux-zh_CN-settings.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 840×640 | `4107fc3aec530122ae2c894d52c06dbf54c51de5e64d5e286399215165d9b377` |
+| [freedesktop · 英文：点击不批准也不拒绝](images/R134-notice-linux-en_US-settings.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 840×640 | `27e62a2e405291aa4765296bc72124e1b3e91c6886cc753922a09d89243474fa` |
+| [unsupported · 中文：此版本不支持系统通知，仍可在聊天中处理](images/R134-notice-unsupported-zh_CN-settings.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 840×640 | `c33a8de8d368d375ac97c6123bded90a284f6522a619d200ed306c7a39357a62` |
+| [unsupported · 英文：此构建不支持系统通知，仍可在聊天中处理](images/R134-notice-unsupported-en_US-settings.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 840×640 | `b02dede422f99b510d9603b667e1b5dd9725614e406df6cea8ae2519b6d5eb6c` |
+| [freedesktop · 中文：Dunst「待审批」横幅](images/R134-notice-linux-zh_CN-approval-notice.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `d5b1069fefc92595311643ebe9c1c5b1e66cd563a316908fce9695913411ede7` |
+| [freedesktop · 英文：Dunst「Approval required」横幅](images/R134-notice-linux-en_US-approval-notice.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `e9f4d52d6a8dc09d3f3e12a3bff1a28db4bde674892fe1da54b5c79d45a30393` |
+| [freedesktop · 中文：点击后定位「查看审批请求」，等待处理](images/R134-notice-linux-zh_CN-pending-in-chat.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `63e6bbc9be0b9eb12ebe0d4e931e78aa7795aa73e7dd632f76d5e34a4dbeae9b` |
+| [freedesktop · 英文：点击后定位「Review approval request」，Pending](images/R134-notice-linux-en_US-pending-in-chat.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `378ef2e6c270e6550f716e152cf276540a0c275218667c9ec2992ec4bd05a6c4` |
+| [unsupported · 中文：手动重开聊天，等待处理](images/R134-notice-unsupported-zh_CN-pending-in-chat.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `eb05ca15be6652d54520e7be5687dd623b869d67c16748c72a9aa2c88478b807` |
+| [unsupported · 英文：手动重开聊天，Pending](images/R134-notice-unsupported-en_US-pending-in-chat.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `6f116e5a4ad61972c4e7c1963c7a6c5735139215c232a58a838419282593c17d` |
+| [freedesktop · 中文：Dunst「传送门：窗口跃迁不可用」](images/R134-notice-linux-zh_CN-daemon-notice.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `9498bd20f83e71f07215c3646f9ab5a16e64c57777389bc2f90d1610c64314ba` |
+| [freedesktop · 英文：Dunst「Portal: Window switching unavailable」](images/R134-notice-linux-en_US-daemon-notice.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `64a872d7e1b0a5c5d54d56bb60181756b200fb3db75db2777c34e14d3acc14ed` |
+| [unsupported · 英文：传送门内悬停提示无 EWMH 窗口管理器，暂存区只读](images/R134-notice-unsupported-en_US-portal-tooltip.png) | [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) | 1360×900 | `f2619e2739b648e30c63746c6246a590c72f7d81fa6d05d01d656cbefda2c602` |
 
 ## 设置：社区扩展（简体中文）
 
@@ -787,6 +845,18 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 | --- | --- | --- | --- |
 | [macOS 完整桌面主聊天窗（Metal 自有渲染）](images/macos-desktop-chat.png) | [`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) | 2360×1560 | `827b9cca9447a126c9abfc1251731a5a1e6ce98f540653edd6b017b6f9d13777` |
 | [macOS 完整桌面传送门空态（Metal 自有渲染）](images/macos-desktop-portal.png) | [`fdd89eb5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325) | 840×436 | `906a28750ac6106c8009a0f016aa4b735912050eb263f72b72b30e2c516d035c` |
+
+## macOS arm64 桌面集成通知说明
+
+Apple M5 上的 [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) 完整版，私有 Cocoa 会话、Metal 渲染，设备像素比为 2。程序调用 `openSettings("desktop")` 打开「桌面集成」，用 `QQuickWindow::grabWindow()` 只取应用自己的设置窗。**不是系统截屏或本人点按，未获系统操作或采屏授权。** [构建与取景范围](PROGRESS.md#macos-完整版的通知说明) · [Linux 双构建对照](#后台审批与窗口跃迁通知)。
+
+[![macOS arm64 完整版 · 中文桌面集成：此版本不支持系统通知，仍可在聊天中处理审批请求](images/R134-notice-macos-arm64-complete-zh_CN-desktop-integration.png)](images/R134-notice-macos-arm64-complete-zh_CN-desktop-integration.png)
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [macOS arm64 完整版 · 中文桌面集成：此版本不支持系统通知，仍可在聊天中处理审批请求](images/R134-notice-macos-arm64-complete-zh_CN-desktop-integration.png) | [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) | 1760×1360 | `52972cb4fd5d4df916ab04f3b7e0d06b9ea60678f112ff46a9d9e1c2ac948c4f` |
+
+逐图目审：八节侧栏选中「桌面集成」，通知说明完整可读。「未能读取窗口列表：权限被拒绝」指窗口列表访问，与「系统托盘可用」及通知后端是否受支持分开判读。未显示真实账号、配对码或其他应用窗口。原件未经裁剪、缩放、遮盖或重编码；不证明通知送达或审批操作。
 
 ## macOS arm64 外观窗口
 
