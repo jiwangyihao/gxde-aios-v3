@@ -32,47 +32,65 @@ export function desktopWorkspaceLayer() {
     {insert:[entry('gxde-workspace-read-approval', 'gxde-plugin-workspace/read-approval', {}, runtime)]}];
 }
 
+function hasPlugin(entries, id, pkg) {
+  const path = localPath(pkg, installedRuntime());
+  const visit = rows => rows.some(row => row.id === id || row.name === pkg
+    || (typeof row.name === 'string' && (row.name.startsWith('file:') ? fileURLToPath(row.name) : row.name) === path)
+    || ((row.group || row.name === 'cordis:group' || row.name === '@deepseek-ai/cordis-plugin-group')
+      && Array.isArray(row.config) && visit(row.config)));
+  return visit(entries);
+}
+
+// Legacy reuse markers did not distinguish saved rows from launch-only overlays.
+// Once a saved registration is attested, later user removal remains authoritative.
+const needsSupplyDecision = marker => marker?.version !== 1
+  || (marker.mode === 'reuse' && marker.source !== 'profile');
+
 /** Provision once through the native profile, without replacing user configuration. */
 export function prepareRemoteCompanionProfile(profile, installAnchor, overlays = []) {
   const companion = 'gxde-plugin-remote-companion', native = 'ds-harness-remote';
   const manifest = readProfileManifest('dsh', profile.dir);
   const bundles = manifest.dsh?.profile?.bundles ?? [];
   const dependencies = manifest.dependencies ?? {};
+  let provisioning = manifest.gxdeHost?.remoteCompanion;
   const companionSelected = bundles.includes(companion);
   const nativeSelected = bundles.includes(native);
-  const companionDisabled = !companionSelected && Object.hasOwn(dependencies, companion);
+  const companionDisabled = !companionSelected && Object.hasOwn(dependencies, companion)
+    && provisioning?.normalizedCompanion !== true;
   const nativeDisabled = !nativeSelected && Object.hasOwn(dependencies, native);
   const normalizeCompanion = companionSelected && (nativeSelected || nativeDisabled);
   const layers = normalizeCompanion ? profile.layers.filter(layer => layer.packageName !== companion) : profile.layers;
-  const rows = composeEntries([...layers.map(layer => layer.patches), profile.patches, overlays]);
-  const nativePath = localPath(native, installedRuntime());
-  const hasNative = entries => entries.some(row => row.id === native || row.name === native
-    || (typeof row.name === 'string' && (row.name.startsWith('file:') ? fileURLToPath(row.name) : row.name) === nativePath)
-    || (row.group && Array.isArray(row.config) && hasNative(row.config)));
-  const nativePresent = hasNative(rows);
-  const existingNative = nativeSelected || nativePresent;
-  let provisioning = manifest.gxdeHost?.remoteCompanion;
-  if (normalizeCompanion || provisioning?.version !== 1) {
+  const savedLayers = [...layers.map(layer => layer.patches), profile.patches];
+  const savedRows = composeEntries(savedLayers);
+  const rows = overlays.length ? composeEntries([...savedLayers, overlays]) : savedRows;
+  const nativePresent = hasPlugin(rows, native, native);
+  const savedNative = nativeSelected || hasPlugin(savedRows, native, native);
+  let reuseNative = provisioning?.mode === 'reuse';
+  if (normalizeCompanion || needsSupplyDecision(provisioning)) {
     const mode = companionDisabled || nativeDisabled ? 'disabled'
-      : companionSelected && !normalizeCompanion ? 'bundle' : existingNative ? 'reuse' : 'bundle';
-    // A removed full companion bundle is not an independently disabled companion:
-    // the existing native registration now supplies its facade-only integration.
-    provisioning = { version: 1, mode, ...(normalizeCompanion ? { normalizedCompanion: true } : {}) };
-    const selected = normalizeCompanion ? bundles.filter(name => name !== companion)
-      : mode === 'bundle' && !companionSelected ? [...bundles, companion] : bundles;
-    writeProfileBundles(profile.dir, {
-      ...manifest, gxdeHost: { ...manifest.gxdeHost, remoteCompanion: provisioning },
-    }, selected);
-    profile = loadProfileDirectory('dsh', profile.dir, installAnchor);
+      : companionSelected && !normalizeCompanion ? 'bundle' : savedNative || nativePresent ? 'reuse' : 'bundle';
+    reuseNative = mode === 'reuse';
+    // A launch-only replacement suppresses duplicates for this invocation, not
+    // future default supply. In particular, do not perpetuate a poisoned marker.
+    if (mode !== 'reuse' || savedNative) {
+      provisioning = { version: 1, mode, ...(mode === 'reuse' ? { source: 'profile' } : {}),
+        ...(normalizeCompanion || provisioning?.normalizedCompanion ? { normalizedCompanion: true } : {}) };
+      const selected = normalizeCompanion ? bundles.filter(name => name !== companion)
+        : mode === 'bundle' && !companionSelected ? [...bundles, companion] : bundles;
+      writeProfileBundles(profile.dir, {
+        ...manifest, gxdeHost: { ...manifest.gxdeHost, remoteCompanion: provisioning },
+      }, selected);
+      profile = loadProfileDirectory('dsh', profile.dir, installAnchor);
+    }
   }
   const selected = profile.layers.some(layer => layer.packageName === companion);
   if (profile.skippedBundles.some(bundle => bundle.packageName === companion)) {
     throw new Error('Required gxde-plugin-remote-companion bundle could not load; reinstall the complete companion package.');
   }
-  // An already-installed native bundle owns its settings and authentication. Reuse it;
-  // only the facade row from the same package patch is needed in the launch overlay.
-  const reuse = provisioning.mode === 'reuse' && !selected && nativePresent
-    && (!companionDisabled || provisioning.normalizedCompanion === true);
+  // Reuse settings/authentication owned by the native row. An existing facade
+  // also remains authoritative, including an explicitly disabled facade row.
+  const reuse = reuseNative && !selected && nativePresent && !nativeDisabled
+    && !companionDisabled && !hasPlugin(rows, companion, companion);
   return { profile, remoteCompanion: reuse ? 'reuse' : false };
 }
 
@@ -80,23 +98,25 @@ export function prepareRemoteCompanionProfile(profile, installAnchor, overlays =
 export function prepareModelScopeProfile(profile, installAnchor, overlays = []) {
   const providerPackage = 'gxde-plugin-modelscope';
   const manifest = readProfileManifest('dsh', profile.dir);
-  if (manifest.gxdeHost?.modelscope?.version !== 1) {
+  if (needsSupplyDecision(manifest.gxdeHost?.modelscope)) {
     const bundles = manifest.dsh?.profile?.bundles ?? [];
     const selected = bundles.includes(providerPackage);
     const disabled = !selected && Object.hasOwn(manifest.dependencies ?? {}, providerPackage);
-    const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches, overlays]);
-    const providerPath = localPath(providerPackage, installedRuntime());
-    const hasProvider = entries => entries.some(row => row.id === 'gxde-modelscope' || row.name === providerPackage
-      || (typeof row.name === 'string' && (row.name.startsWith('file:') ? fileURLToPath(row.name) : row.name) === providerPath)
-      || (row.group && Array.isArray(row.config) && hasProvider(row.config)));
-    const mode = selected ? 'bundle' : disabled ? 'disabled' : hasProvider(rows) ? 'reuse' : 'bundle';
+    const savedLayers = [...profile.layers.map(layer => layer.patches), profile.patches];
+    const savedRows = composeEntries(savedLayers);
+    const savedProvider = hasPlugin(savedRows, 'gxde-modelscope', providerPackage);
+    const rows = overlays.length ? composeEntries([...savedLayers, overlays]) : savedRows;
+    const mode = selected ? 'bundle' : disabled ? 'disabled' : savedProvider ? 'reuse' : 'bundle';
+    if (mode === 'bundle' && !selected && hasPlugin(rows, 'gxde-modelscope', providerPackage)) return profile;
     writeProfileBundles(profile.dir, {
-      ...manifest, gxdeHost: { ...manifest.gxdeHost, modelscope: { version: 1, mode } },
+      ...manifest, gxdeHost: { ...manifest.gxdeHost, modelscope: {
+        version: 1, mode, ...(mode === 'reuse' ? { source: 'profile' } : {}),
+      } },
     }, mode === 'bundle' && !selected ? [...bundles, providerPackage] : bundles);
     profile = loadProfileDirectory('dsh', profile.dir, installAnchor);
   }
-  // The marker survives native disable/uninstall. Subsequent starts only read
-  // the user's bundle selection; they never recreate a removed provider.
+  // A durable decision survives native disable/uninstall. Launch-only reuse
+  // never creates one; legacy unproven reuse is reconsidered above.
   if (profile.skippedBundles.some(bundle => bundle.packageName === providerPackage)) {
     throw new Error('Selected gxde-plugin-modelscope bundle could not load; reinstall the complete provider package.');
   }
