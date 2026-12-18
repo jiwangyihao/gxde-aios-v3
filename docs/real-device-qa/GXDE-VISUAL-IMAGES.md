@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **77 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 8 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **83 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 14 张，macOS arm64 有 8 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -218,7 +218,21 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## Windows x64 外观窗口
 
-同一安装包在 175% 缩放下的后台窗口。两档圆角均可见，切回 12 DIP 后没有蓝色双框。开关打开时显示的是不透明回退，前台毛玻璃效果尚未通过验收。[下载、校验和运行](PROGRESS.md#windows-x64-外观窗口)。
+在 175% 缩放下，**前台 8 DIP 圆角支持毛玻璃**。反转窗口下方的色带，窗内颜色跟着交换，斜纹被模糊；关闭后，窗内始终是白色。前台 12 DIP 仍使用不透明背景，圆角卡片外可见蓝灰色矩形边框。[下载、校验和运行](PROGRESS.md#windows-x64-外观窗口)。
+
+| 前台 8 DIP，开启毛玻璃 | 前台 8 DIP，反转底板色带 |
+| --- | --- |
+| [![前台 8 DIP，开启毛玻璃](images/windows-gx7-foreground-glass-before.png)](images/windows-gx7-foreground-glass-before.png) | [![前台 8 DIP，反转底板色带](images/windows-gx7-foreground-glass-after.png)](images/windows-gx7-foreground-glass-after.png) |
+
+| 前台 8 DIP，关闭毛玻璃 | 前台 8 DIP，关闭后反转色带 |
+| --- | --- |
+| [![前台 8 DIP，关闭毛玻璃](images/windows-gx7-foreground-off-before.png)](images/windows-gx7-foreground-off-before.png) | [![前台 8 DIP，关闭后反转色带](images/windows-gx7-foreground-off-after.png)](images/windows-gx7-foreground-off-after.png) |
+
+| 前台 12 DIP，初始状态 | 前台 12 DIP，开启后仍不透明 |
+| --- | --- |
+| [![前台 12 DIP，初始状态](images/windows-gx7-foreground-initial.png)](images/windows-gx7-foreground-initial.png) | [![前台 12 DIP，开启后仍不透明](images/windows-gx7-foreground-requested-12.png)](images/windows-gx7-foreground-requested-12.png) |
+
+**后台对照。** 同一安装包切到后台时，两档圆角均回退为不透明背景。下图的 12 DIP 后台窗口没有出现前台的额外外框。
 
 | 12 DIP，关闭毛玻璃 | 12 DIP，开启后回退为不透明背景 |
 | --- | --- |
@@ -237,6 +251,12 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [8 DIP，后台窗口保持不透明](images/windows-gx7-fallback-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `8282e5e986c2d7bc599c26f81aedec4fa8176b299d44e11fc7a943560679be8b` |
 | [8 DIP，深色，关闭毛玻璃](images/windows-gx7-dark-off-8.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `986a11552756ecfb9469436c9887dc426d561685dc0fa71ba701780da3ecad23` |
 | [切回 12 DIP，深色，无蓝色双框](images/windows-gx7-dark-fallback-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `a931e087cf96c1dcbb48ccf44ffbc01dd1e4b91b7c99360901c339d23cdd0edd` |
+| [前台 8 DIP，开启毛玻璃](images/windows-gx7-foreground-glass-before.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `4c3afeddbc043abc5393c5f401e13fc4894eb018be934afef4821b89c382df80` |
+| [前台 8 DIP，反转底板色带](images/windows-gx7-foreground-glass-after.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `e00db06bd16089b49cc2c24443b904812817c73938dc7262eb9b1fbe349b02a6` |
+| [前台 8 DIP，关闭毛玻璃](images/windows-gx7-foreground-off-before.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `dbc471bcc9483ea69811c68ed473c62378b099b463782989415bc27bb03dd9f9` |
+| [前台 8 DIP，关闭后反转色带](images/windows-gx7-foreground-off-after.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `f8cdea984e4635b47cf2c7731c07b1cebe89c66b510a320781f5cae09e118cd9` |
+| [前台 12 DIP，初始状态](images/windows-gx7-foreground-initial.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `6e2b352ea343c561de30decd3f641bc7b3dbe4897b55a1eeeba4edbb7b873adb` |
+| [前台 12 DIP，开启后仍不透明](images/windows-gx7-foreground-requested-12.png) | [`7c751119`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7c7511199ab9dded462d748cb5961f05685477eb) | 1064×679 | `e48017ddeb948b9adf65be9bc287c49a06f4c1104730ceb10cf76f5c848ce3ae` |
 
 ## macOS arm64 外观窗口
 
