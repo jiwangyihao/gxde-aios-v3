@@ -458,7 +458,7 @@ private slots:
         dataDirectoryFeedback_data();
         QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false << false;
         QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false << false;
-        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << true << true << false;
+        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true << false;
         QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true << false;
         QTest::newRow("long-translation-large-font") << QStringLiteral("fr_CA") << true << true << true;
     }
