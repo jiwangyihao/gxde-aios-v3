@@ -215,9 +215,26 @@ async function phase(root, variant, action, operation, code) {
       await main.attachSession(SessionId('alias'));
       await other.setTitle(other.title);
       failure = { operation: 'realpath', code: 'EACCES' };
-      await main.detachSession(SessionId('alias'));
+      const detach = main.detachSession(SessionId('alias'));
+      await Promise.all([detach, assert.rejects(main.attachSession(SessionId('alias')),
+        error => error.cause?.code === 'EACCES', 'a queued detach requires a fresh admission check')]);
       assert.deepEqual(main.sessionIds, ['archived', 'keep'], 'explicit detach still removes only its named member');
       failure = undefined;
+      if (process.platform !== 'win32' && process.getuid() !== 0) {
+        // stat and realpath still work on a directory whose own search bit was revoked.
+        const mode = (await fs.stat(main.path)).mode & 0o777;
+        const before = await fs.readFile(disk);
+        await fs.chmod(main.path, 0);
+        try {
+          assert.equal(await fs.realpath(main.path), main.path);
+          await assert.rejects(fs.access(main.path, fs.constants.X_OK), { code: 'EACCES' });
+          await assert.rejects(main.attachSession(SessionId('alias')), { code: 'EACCES' });
+          await assert.rejects(commands.create({ path: main.path }), error => error.cause?.code === 'EACCES');
+          assert.deepEqual(await fs.readFile(disk), before);
+        } finally { await fs.chmod(main.path, mode); }
+        await main.attachSession(SessionId('alias'));
+        assert.deepEqual(main.sessionIds, ['alias', 'archived', 'keep']);
+      }
       const created = await commands.create({ path: join(root, 'unknown') });
       assert.equal(created.created, true, 'first visit succeeds only after a real verified observation');
       await commands.delete({ workspaceId: main.id });

@@ -1,6 +1,13 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
+@@ -1,5 +1,5 @@
+ import { randomUUID } from "node:crypto";
+-import { mkdir, realpath, stat } from "node:fs/promises";
++import { access, constants, mkdir, realpath, stat } from "node:fs/promises";
+ import { Service } from "@deepseek-ai/cordis";
+ import { posix, win32 } from "node:path";
+ import { z } from "zod";
 @@ -70,6 +70,15 @@
  		this.name = "WorkspaceMoveInvalidError";
  	}
@@ -17,16 +24,16 @@ diff --git a/lib/index.js b/lib/index.js
  /** Chain-slot abort sentinel thrown by the update fn when the record needs no change; only `mutate` observes it. */
  const unchangedSentinel = /* @__PURE__ */ new Error("workspace record unchanged (internal sentinel)");
  /** The single {@link Workspace} implementation; constructed only by the registry. */
-@@ -100,13 +109,13 @@
+@@ -100,35 +109,46 @@
  		return this.record.updatedAt;
  	}
  	get sessionIds() {
 -		return this.record.sessionIds.filter((id) => this.host.candidateMatches(id, this.record.path));
 +		return Object.freeze(this.record.sessionIds);
- 	}
++	}
 +	get orderRevision() {
 +		return this.record.orderRevision;
-+	}
+ 	}
  	async setTitle(title) {
 -		await this.mutate((record) => ({
 -			...record,
@@ -35,8 +42,43 @@ diff --git a/lib/index.js b/lib/index.js
 +		await this.mutate((record) => record.title === title ? record : { ...record, title });
  	}
  	async attachSession(sessionId) {
- 		if (!this.record.sessionIds.includes(sessionId)) {
-@@ -127,8 +136,9 @@
+-		if (!this.record.sessionIds.includes(sessionId)) {
+-			const header = await this.host.readSessionHeader(sessionId);
+-			if (header.cwd === void 0) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its stored header carries no cwd to validate against`);
+-			let cwd;
+-			try {
+-				cwd = await realpathNormalize(header.cwd);
+-			} catch (error) {
+-				throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd '${header.cwd}' does not resolve, so it cannot be validated`, { cause: error });
+-			}
+-			if (!(await stat(cwd)).isDirectory()) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd '${header.cwd}' is not a directory`);
+-			if (cwd !== this.record.path) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd resolves to '${cwd}'`);
+-			this.host.rememberSessionPath(sessionId, cwd);
++		if (this.record.sessionIds.includes(sessionId)) {
++			// A queued detach can turn a duplicate into a new admission.
++			let retained;
++			await this.mutate((record) => {
++				retained = record.sessionIds.includes(sessionId);
++				if (!retained) throw unchangedSentinel;
++				return record;
++			});
++			if (retained) return;
++		}
++		const header = await this.host.readSessionHeader(sessionId);
++		if (header.cwd === void 0) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its stored header carries no cwd to validate against`);
++		let cwd;
++		try {
++			cwd = await realpathNormalize(header.cwd);
++		} catch (error) {
++			throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd '${header.cwd}' does not resolve, so it cannot be validated`, { cause: error });
+ 		}
++		if (!(await stat(cwd)).isDirectory()) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd '${header.cwd}' is not a directory`);
++		if (cwd !== this.record.path) throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': its cwd resolves to '${cwd}'`);
++		// realpath and stat need search permission on the parents, not the leaf.
++		if (process.platform !== "win32") await access(cwd, constants.X_OK);
++		this.host.rememberSessionPath(sessionId, cwd);
+ 		await this.mutate((record) => record.sessionIds.includes(sessionId) ? record : {
+ 			...record,
  			sessionIds: [sessionId, ...record.sessionIds]
  		});
  	}
@@ -47,7 +89,7 @@ diff --git a/lib/index.js b/lib/index.js
  			if (!record.sessionIds.includes(sessionId)) throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' in workspace '${record.path}': the session is not accounted`);
  			if (beforeSessionId !== void 0 && !record.sessionIds.includes(beforeSessionId)) throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' before '${beforeSessionId}' in workspace '${record.path}': the anchor session is not accounted`);
  			if (beforeSessionId === sessionId) return record;
-@@ -151,6 +161,13 @@
+@@ -151,6 +171,13 @@
  			sessionIds: record.sessionIds.filter((id) => id !== sessionId)
  		} : record);
  	}
@@ -61,7 +103,7 @@ diff --git a/lib/index.js b/lib/index.js
  	async status() {
  		try {
  			return (await stat(this.record.path)).isDirectory() ? "ok" : "missing-dir";
-@@ -160,9 +177,9 @@
+@@ -160,9 +187,9 @@
  	}
  	/**
  	* The single write path: run `fn` on the domain write chain via
@@ -74,7 +116,7 @@ diff --git a/lib/index.js b/lib/index.js
  	*
  	* `fn` sees the value current at its chain slot, so membership decisions
  	* (attach/detach idempotence) are race-free against queued writes; a fn
-@@ -170,16 +187,18 @@
+@@ -170,16 +197,18 @@
  	* through the sentinel when pruning also finds nothing, so a no-op neither
  	* rewrites the medium nor emits a change event.
  	*/
@@ -96,7 +138,7 @@ diff --git a/lib/index.js b/lib/index.js
  					updatedAt: (/* @__PURE__ */ new Date()).toISOString()
  				};
  			});
-@@ -210,6 +229,7 @@
+@@ -210,6 +239,7 @@
  	path: z.string(),
  	title: z.string(),
  	sessionIds: z.array(sessionId),
@@ -104,7 +146,7 @@ diff --git a/lib/index.js b/lib/index.js
  	createdAt: z.string(),
  	updatedAt: z.string()
  });
-@@ -359,22 +379,43 @@
+@@ -359,22 +389,43 @@
  	entities = /* @__PURE__ */ new Map();
  	headers = /* @__PURE__ */ new Map();
  	sessionPaths = /* @__PURE__ */ new Map();
@@ -151,7 +193,7 @@ diff --git a/lib/index.js b/lib/index.js
  	/** Open the domain, finish bootstrap when required, and rebuild the ordered cache. */
  	async [Service.init]() {
  		const domain = await this.ctx.storageDomain.open(workspaceDomainSpec);
-@@ -391,8 +432,9 @@
+@@ -391,8 +442,9 @@
  		} else if (this.table.size > 0) await this.replaceHeaderIndex(await this.listStoredHeaders());
  		await this.indexLiveSessions();
  		this.validateStoredState(this.requireState());
@@ -162,7 +204,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Create or reuse a workspace for an existing directory. The fully qualified
-@@ -614,8 +656,9 @@
+@@ -614,8 +666,9 @@
  	async sessionKnown(id) {
  		if (this.ctx.get("sessions")?.get(id) !== void 0) return true;
  		if (this.headers.has(id)) return true;
@@ -174,7 +216,19 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/** Request every provider's stop; a failing provider is logged, never a reason to keep the session visible. */
  	async stopSessionActivity(sessionId) {
-@@ -649,6 +692,7 @@
+@@ -636,9 +689,11 @@
+ 	*/
+ 	async resolveByPath(path) {
+ 		const canonical = await realpathNormalize(path);
++		if (process.platform !== "win32") await access(canonical, constants.X_OK);
+ 		for (const entity of this.entities.values()) if (entity.path === canonical) return entity;
+ 	}
+ 	async createCanonical(canonical, title, firstUse = false) {
++		if (process.platform !== "win32") await access(canonical, constants.X_OK);
+ 		for (const entity of this.entities.values()) if (entity.path === canonical) return entity;
+ 		const workspaceName = title ?? defaultWorkspaceTitle(canonical);
+ 		const table = this.requireTable();
+@@ -649,6 +704,7 @@
  			path: canonical,
  			title: workspaceName,
  			sessionIds: [],
@@ -182,7 +236,7 @@ diff --git a/lib/index.js b/lib/index.js
  			createdAt: now,
  			updatedAt: now
  		};
-@@ -791,6 +835,7 @@
+@@ -791,6 +847,7 @@
  					path: group.path,
  					title: defaultWorkspaceTitle(group.path),
  					sessionIds,
@@ -190,7 +244,7 @@ diff --git a/lib/index.js b/lib/index.js
  					createdAt,
  					updatedAt: createdAt
  				};
-@@ -807,6 +852,7 @@
+@@ -807,6 +864,7 @@
  			await table.update(id, (record) => ({
  				...record,
  				sessionIds,
@@ -198,7 +252,7 @@ diff --git a/lib/index.js b/lib/index.js
  				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
  			}));
  			for (const sessionId of historical) accounted.set(sessionId, id);
-@@ -855,6 +901,21 @@
+@@ -855,6 +913,21 @@
  			}
  		}
  	}
@@ -220,7 +274,7 @@ diff --git a/lib/index.js b/lib/index.js
  	rebuildEntities() {
  		this.entities.clear();
  		for (const id of this.requireState().workspaceIds) {
-@@ -865,33 +926,45 @@
+@@ -865,33 +938,48 @@
  	async replaceHeaderIndex(headers) {
  		this.headers.clear();
  		this.sessionPaths.clear();
@@ -232,10 +286,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	async indexHeaders(headers) {
 -		for (const header of headers) await this.indexHeader(header);
-+		const scan = Symbol();
-+		for (const header of headers) this.headerScans.set(header.id, scan);
-+		for (const header of headers) await this.indexHeader(header, scan);
- 	}
+-	}
 -	async indexHeader(header) {
 -		this.headers.set(header.id, header);
 -		this.sessionPaths.delete(header.id);
@@ -249,6 +300,10 @@ diff --git a/lib/index.js b/lib/index.js
 -			if (!(await stat(path)).isDirectory()) {
 -				this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a directory`);
 -				return;
++		const scan = Symbol();
++		for (const header of headers) this.headerScans.set(header.id, scan);
++		for (const header of headers) await this.indexHeader(header, scan);
++	}
 +	async indexHeader(header, scan) {
 +		if (this.headerScans.get(header.id) !== scan) return;
 +		let path;
@@ -258,8 +313,11 @@ diff --git a/lib/index.js b/lib/index.js
 +		else {
 +			try {
 +				const canonical = await realpathNormalize(header.cwd);
-+				if ((await stat(canonical)).isDirectory()) path = canonical;
-+				else reason = `cwd '${header.cwd}' is not a directory`;
++				if ((await stat(canonical)).isDirectory()) {
++					// Only bootstrap can admit new members from this index.
++					if (!this.requireState().initialized && process.platform !== "win32") await access(canonical, constants.X_OK);
++					path = canonical;
++				} else reason = `cwd '${header.cwd}' is not a directory`;
 +			} catch (error) {
 +				// An OS lookup failure is not evidence of removal or migration.
 +				// Invalid argument errors still reject malformed cwd values.
@@ -286,7 +344,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/** Every stored session's header, projected from the persistence snapshot listing. */
  	async listStoredHeaders() {
-@@ -903,13 +976,12 @@
+@@ -903,13 +991,12 @@
  		await this.indexHeaders(sessions.list().map((session) => session.header));
  	}
  	reportFilteredCandidates() {
@@ -302,7 +360,7 @@ diff --git a/lib/index.js b/lib/index.js
  			}
  		}
  	}
-@@ -923,7 +995,8 @@
+@@ -923,7 +1010,8 @@
  		if (cached !== void 0) return cached;
  		const headers = await this.listStoredHeaders();
  		await this.indexHeaders(headers);
@@ -312,7 +370,7 @@ diff --git a/lib/index.js b/lib/index.js
  		if (header === void 0) throw new Error(`cannot validate session '${id}': session persistence holds no such session`);
  		return header;
  	}
-@@ -950,4 +1023,4 @@
+@@ -950,4 +1038,4 @@
  };
  const sameSessionIds = (left, right) => left.length === right.length && left.every((id, index) => id === right[index]);
  //#endregion
@@ -361,10 +419,12 @@ diff --git a/lib/types/entity.d.ts b/lib/types/entity.d.ts
 diff --git a/lib/types/entity.js b/lib/types/entity.js
 --- a/lib/types/entity.js
 +++ b/lib/types/entity.js
-@@ -8,6 +8,7 @@
+@@ -7,7 +7,8 @@
+  * `Workspace` interface.
   * @module @deepseek-ai/dsh-workspace/src/entity
   */
- import { stat } from 'node:fs/promises';
+-import { stat } from 'node:fs/promises';
++import { access, constants, stat } from 'node:fs/promises';
 +import { randomUUID } from 'node:crypto';
  import { realpathNormalize } from "./paths.js";
  /** An insertSessionBefore request named a session or anchor not on the account (storage failures stay plain errors). */
@@ -385,23 +445,83 @@ diff --git a/lib/types/entity.js b/lib/types/entity.js
  /** Chain-slot abort sentinel thrown by the update fn when the record needs no change; only `mutate` observes it. */
  const unchangedSentinel = new Error('workspace record unchanged (internal sentinel)');
  /** The single {@link Workspace} implementation; constructed only by the registry. */
-@@ -49,10 +59,13 @@
+@@ -49,46 +59,58 @@
          return this.record.updatedAt;
      }
      get sessionIds() {
 -        return this.record.sessionIds.filter(id => this.host.candidateMatches(id, this.record.path));
 +        return Object.freeze(this.record.sessionIds);
-     }
++    }
 +    get orderRevision() {
 +        return this.record.orderRevision;
-+    }
+     }
      async setTitle(title) {
 -        await this.mutate(record => ({ ...record, title }));
 +        await this.mutate(record => record.title === title ? record : { ...record, title });
      }
      async attachSession(sessionId) {
-         // Validation is skipped when the settled snapshot already accounts the
-@@ -87,8 +100,11 @@
+-        // Validation is skipped when the settled snapshot already accounts the
+-        // id: the cwd fact was checked when it first attached and both inputs
+-        // (stored header cwd, workspace path) are immutable. Membership itself is
+-        // decided on the write chain inside `mutate`, never on this snapshot.
+-        if (!this.record.sessionIds.includes(sessionId)) {
+-            const header = await this.host.readSessionHeader(sessionId);
+-            if (header.cwd === undefined) {
+-                throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+-                    + 'its stored header carries no cwd to validate against');
+-            }
+-            let cwd;
+-            try {
+-                cwd = await realpathNormalize(header.cwd);
+-            }
+-            catch (error) {
+-                throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+-                    + `its cwd '${header.cwd}' does not resolve, so it cannot be validated`, { cause: error });
+-            }
+-            if (!(await stat(cwd)).isDirectory()) {
+-                throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+-                    + `its cwd '${header.cwd}' is not a directory`);
+-            }
+-            if (cwd !== this.record.path) {
+-                throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+-                    + `its cwd resolves to '${cwd}'`);
+-            }
+-            this.host.rememberSessionPath(sessionId, cwd);
++        if (this.record.sessionIds.includes(sessionId)) {
++            // A queued detach can turn a duplicate into a new admission.
++            let retained;
++            await this.mutate(record => {
++                retained = record.sessionIds.includes(sessionId);
++                if (!retained) throw unchangedSentinel;
++                return record;
++            });
++            if (retained) return;
++        }
++        const header = await this.host.readSessionHeader(sessionId);
++        if (header.cwd === undefined) {
++            throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
++                + 'its stored header carries no cwd to validate against');
+         }
++        let cwd;
++        try {
++            cwd = await realpathNormalize(header.cwd);
++        }
++        catch (error) {
++            throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
++                + `its cwd '${header.cwd}' does not resolve, so it cannot be validated`, { cause: error });
++        }
++        if (!(await stat(cwd)).isDirectory()) {
++            throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
++                + `its cwd '${header.cwd}' is not a directory`);
++        }
++        if (cwd !== this.record.path) {
++            throw new Error(`cannot attach session '${sessionId}' to workspace '${this.record.path}': `
++                + `its cwd resolves to '${cwd}'`);
++        }
++        // realpath and stat need search permission on the parents, not the leaf.
++        if (process.platform !== 'win32') await access(cwd, constants.X_OK);
++        this.host.rememberSessionPath(sessionId, cwd);
+         await this.mutate(record => record.sessionIds.includes(sessionId)
              ? record
              : { ...record, sessionIds: [sessionId, ...record.sessionIds] });
      }
@@ -414,7 +534,7 @@ diff --git a/lib/types/entity.js b/lib/types/entity.js
              if (!record.sessionIds.includes(sessionId)) {
                  throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' in workspace '${record.path}': the session is not accounted`);
              }
-@@ -111,6 +127,12 @@
+@@ -111,6 +133,12 @@
              ? { ...record, sessionIds: record.sessionIds.filter(id => id !== sessionId) }
              : record);
      }
@@ -427,7 +547,7 @@ diff --git a/lib/types/entity.js b/lib/types/entity.js
      async status() {
          try {
              return (await stat(this.record.path)).isDirectory() ? 'ok' : 'missing-dir';
-@@ -123,9 +145,9 @@
+@@ -123,9 +151,9 @@
      }
      /**
       * The single write path: run `fn` on the domain write chain via
@@ -440,7 +560,7 @@ diff --git a/lib/types/entity.js b/lib/types/entity.js
       *
       * `fn` sees the value current at its chain slot, so membership decisions
       * (attach/detach idempotence) are race-free against queued writes; a fn
-@@ -133,16 +155,22 @@
+@@ -133,16 +161,22 @@
       * through the sentinel when pruning also finds nothing, so a no-op neither
       * rewrites the medium nor emits a change event.
       */
@@ -500,6 +620,30 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
      private operationTail;
      private readonly host;
      constructor(ctx: Context);
+@@ -134,9 +138,9 @@
+     protected [Service.init](): Promise<void>;
+     /**
+      * Create or reuse a workspace for an existing directory. The fully qualified
+-     * path is canonicalized through `fs.realpath`; a relative, nonexistent, or
+-     * non-directory path rejects. Repeated calls for the same canonical path
+-     * return the existing entity without changing its title.
++     * path is canonicalized through `fs.realpath`; a relative, nonexistent or
++     * non-directory path rejects. POSIX requires search permission on the
++     * directory itself. Repeated calls reuse the entity without changing its title.
+      * A newly created workspace is prepended to the durable registry order.
+      * Different canonical paths may share a display title.
+      * @param path - Existing directory to own, in a fully qualified path spelling.
+@@ -257,8 +261,8 @@
+     private stopSessionActivity;
+     /**
+      * Resolve by canonical directory path without creating or mutating a
+-     * workspace. A missing path rejects during `realpath`; an existing unowned
+-     * directory returns `undefined`.
++     * workspace. Missing paths and directories without POSIX search permission
++     * reject; an existing unowned directory returns `undefined`.
+      * @param path - Existing directory path in a fully qualified spelling.
+      * @returns the workspace owning the canonical path, when one exists.
+      */
 @@ -273,6 +277,8 @@
      private recoverPendingMutation;
      private bootstrap;
@@ -512,8 +656,12 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 diff --git a/lib/types/index.js b/lib/types/index.js
 --- a/lib/types/index.js
 +++ b/lib/types/index.js
-@@ -8,7 +8,7 @@
- import { mkdir, stat } from 'node:fs/promises';
+@@ -5,10 +5,10 @@
+  * @module @deepseek-ai/dsh-workspace
+  */
+ import { randomUUID } from 'node:crypto';
+-import { mkdir, stat } from 'node:fs/promises';
++import { access, constants, mkdir, stat } from 'node:fs/promises';
  import { Service } from '@deepseek-ai/cordis';
  import { WorkspaceEntity } from "./entity.js";
 -export { WorkspaceMoveInvalidError } from "./entity.js";
@@ -591,7 +739,23 @@ diff --git a/lib/types/index.js b/lib/types/index.js
      }
      /** Request every provider's stop; a failing provider is logged, never a reason to keep the session visible. */
      async stopSessionActivity(sessionId) {
-@@ -438,6 +461,7 @@
+@@ -418,6 +441,7 @@
+      */
+     async resolveByPath(path) {
+         const canonical = await realpathNormalize(path);
++        if (process.platform !== 'win32') await access(canonical, constants.X_OK);
+         for (const entity of this.entities.values()) {
+             if (entity.path === canonical)
+                 return entity;
+@@ -425,6 +449,7 @@
+         return undefined;
+     }
+     async createCanonical(canonical, title, firstUse = false) {
++        if (process.platform !== 'win32') await access(canonical, constants.X_OK);
+         for (const entity of this.entities.values()) {
+             if (entity.path === canonical)
+                 return entity;
+@@ -438,6 +463,7 @@
              path: canonical,
              title: workspaceName,
              sessionIds: [],
@@ -599,7 +763,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
              createdAt: now,
              updatedAt: now,
          };
-@@ -595,6 +619,7 @@
+@@ -595,6 +621,7 @@
                      path: group.path,
                      title: defaultWorkspaceTitle(group.path),
                      sessionIds,
@@ -607,7 +771,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
                      createdAt,
                      updatedAt: createdAt,
                  };
-@@ -618,6 +643,7 @@
+@@ -618,6 +645,7 @@
              await table.update(id, record => ({
                  ...record,
                  sessionIds,
@@ -615,7 +779,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
                  updatedAt: new Date().toISOString(),
              }));
              for (const sessionId of historical)
-@@ -685,6 +711,21 @@
+@@ -685,6 +713,21 @@
              }
          }
      }
@@ -637,7 +801,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
      rebuildEntities() {
          this.entities.clear();
          for (const id of this.requireState().workspaceIds) {
-@@ -695,38 +736,48 @@
+@@ -695,38 +738,51 @@
      async replaceHeaderIndex(headers) {
          this.headers.clear();
          this.sessionPaths.clear();
@@ -656,7 +820,33 @@ diff --git a/lib/types/index.js b/lib/types/index.js
 +            await this.indexHeader(header, scan);
      }
 -    async indexHeader(header) {
--        this.headers.set(header.id, header);
++    async indexHeader(header, scan) {
++        if (this.headerScans.get(header.id) !== scan) return;
++        let path;
++        let reason;
++        let unresolved = false;
++        if (header.cwd === undefined) reason = "header has no cwd";
++        else {
++            try {
++                const canonical = await realpathNormalize(header.cwd);
++                if ((await stat(canonical)).isDirectory()) {
++                    // Only bootstrap can admit new members from this index.
++                    if (!this.requireState().initialized && process.platform !== 'win32') await access(canonical, constants.X_OK);
++                    path = canonical;
++                } else reason = `cwd '${header.cwd}' is not a directory`;
++            } catch (error) {
++                // An OS lookup failure is not evidence of removal or migration.
++                // Invalid argument errors still reject malformed cwd values.
++                unresolved = fullyQualifiedWorkspacePath(header.cwd) && error instanceof Error
++                    && "code" in error && typeof error.code === "string" && !error.code.startsWith("ERR_");
++                reason = `cwd '${header.cwd}' does not resolve`;
++            }
++        }
++        if (this.headerScans.get(header.id) !== scan) return;
++        this.headerScans.delete(header.id);
++        // Publish one resolved observation without yielding: a queued workspace
++        // mutation must never interpret an in-flight filesystem read as absence.
+         this.headers.set(header.id, header);
 -        this.sessionPaths.delete(header.id);
 -        this.missingSessionPaths.delete(header.id);
 -        if (header.cwd === undefined) {
@@ -668,27 +858,10 @@ diff --git a/lib/types/index.js b/lib/types/index.js
 -            if (!(await stat(path)).isDirectory()) {
 -                this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a directory`);
 -                return;
-+    async indexHeader(header, scan) {
-+        if (this.headerScans.get(header.id) !== scan) return;
-+        let path;
-+        let reason;
-+        let unresolved = false;
-+        if (header.cwd === undefined) reason = "header has no cwd";
-+        else {
-+            try {
-+                const canonical = await realpathNormalize(header.cwd);
-+                if ((await stat(canonical)).isDirectory()) path = canonical;
-+                else reason = `cwd '${header.cwd}' is not a directory`;
-+            } catch (error) {
-+                // An OS lookup failure is not evidence of removal or migration.
-+                // Invalid argument errors still reject malformed cwd values.
-+                unresolved = fullyQualifiedWorkspacePath(header.cwd) && error instanceof Error
-+                    && "code" in error && typeof error.code === "string" && !error.code.startsWith("ERR_");
-+                reason = `cwd '${header.cwd}' does not resolve`;
-             }
+-            }
 -            this.sessionPaths.set(header.id, path);
 -            this.invalidSessionPaths.delete(header.id);
-         }
+-        }
 -        catch (error) {
 -            if (fullyQualifiedWorkspacePath(header.cwd)
 -                && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
@@ -696,11 +869,6 @@ diff --git a/lib/types/index.js b/lib/types/index.js
 -            }
 -            this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' does not resolve`);
 -        }
-+        if (this.headerScans.get(header.id) !== scan) return;
-+        this.headerScans.delete(header.id);
-+        // Publish one resolved observation without yielding: a queued workspace
-+        // mutation must never interpret an in-flight filesystem read as absence.
-+        this.headers.set(header.id, header);
 +        if (path === undefined) this.sessionPaths.delete(header.id);
 +        else this.sessionPaths.set(header.id, path);
 +        if (unresolved) this.unresolvedSessionPaths.add(header.id);
@@ -710,7 +878,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
      }
      /** Every stored session's header, projected from the persistence snapshot listing. */
      async listStoredHeaders() {
-@@ -740,8 +791,7 @@
+@@ -740,8 +796,7 @@
          await this.indexHeaders(sessions.list().map(session => session.header));
      }
      reportFilteredCandidates() {
@@ -720,7 +888,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
              for (const sessionId of record.sessionIds) {
                  if (this.host.candidateMatches(sessionId, record.path))
                      continue;
-@@ -750,7 +800,7 @@
+@@ -750,7 +805,7 @@
                      ?? (this.headers.has(sessionId)
                          ? `canonical cwd '${path}' differs from workspace path '${record.path}'`
                          : 'session header is missing');
@@ -729,7 +897,7 @@ diff --git a/lib/types/index.js b/lib/types/index.js
              }
          }
      }
-@@ -765,7 +815,8 @@
+@@ -765,7 +820,8 @@
              return cached;
          const headers = await this.listStoredHeaders();
          await this.indexHeaders(headers);
@@ -799,6 +967,21 @@ diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
      /**
       * Replace the display title durably.
       * @param title - New title; any string, duplicates across workspaces allowed.
+@@ -97,10 +101,10 @@
+      * Prepend a session to this workspace's candidate account. An already
+      * accounted id resolves without writing, aside from the durable
+      * filtered-candidate prune every accepted mutation performs. A new id's
+-     * live or persisted
+-     * header cwd must resolve to an existing directory equal to {@link path};
+-     * unknown ids, missing or invalid cwd values, and mismatches reject without
+-     * writing.
++     * live or persisted header cwd must resolve to an existing directory equal
++     * to {@link path}, with POSIX search permission on the directory itself.
++     * Unknown ids, inaccessible or invalid cwd values, and mismatches reject
++     * without writing.
+      * @param sessionId - The session to record.
+      * @returns resolution after durability.
+      */
 @@ -115,9 +119,10 @@
       * chain.
       * @param sessionId - The accounted session to move.
