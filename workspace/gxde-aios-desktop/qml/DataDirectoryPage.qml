@@ -70,6 +70,9 @@ ColumnLayout {
     }
     SettingsActionButton {
         id: applyDirectory
+        Layout.fillWidth: true
+        Layout.maximumWidth: implicitWidth
+        wrapMode: Text.Wrap
         visible: !page.store.dataDirectoryFixed
         highlighted: true
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
@@ -82,7 +85,7 @@ ColumnLayout {
         }
     }
     GX.Label {
-        id: result; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+        id: result; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
         visible: text.length > 0
         padding: Metrics.spaceM
         color: GX.GxdePalette.text

@@ -4,12 +4,14 @@ import "ShellMetrics.js" as Metrics
 
 GX.Button {
     id: action
+    property alias wrapMode: caption.wrapMode
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     leftPadding: Metrics.spaceL
     rightPadding: Metrics.spaceL
     Accessible.name: text
     contentItem: GX.Label {
+        id: caption
         text: action.text
         font: action.font
         horizontalAlignment: Text.AlignHCenter

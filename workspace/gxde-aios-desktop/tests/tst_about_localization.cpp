@@ -441,23 +441,33 @@ private slots:
         QCOMPARE(accessible->text(QAccessible::Name), text);
     }
 
-    void settingsGroupNavigation_data()
+    void dataDirectoryFeedback_data()
     {
         QTest::addColumn<QString>("localeName");
         QTest::addColumn<bool>("narrow");
         QTest::addColumn<bool>("longCaption");
         QTest::addColumn<bool>("largeFont");
-        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false << false;
-        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false << false;
-        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false << false;
         QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false << false;
-        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true << false;
-        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true << false;
+        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false << false;
         QTest::newRow("zh_CN-large-font") << QStringLiteral("zh_CN") << true << false << true;
+        QTest::newRow("fr_CA-large-font") << QStringLiteral("fr_CA") << true << false << true;
+    }
+
+    void settingsGroupNavigation_data()
+    {
+        dataDirectoryFeedback_data();
+        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false << false;
+        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false << false;
+        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << true << true << false;
+        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true << false;
         QTest::newRow("long-translation-large-font") << QStringLiteral("fr_CA") << true << true << true;
     }
 
-    void settingsGroupNavigation()
+    void dataDirectoryFeedback() { exerciseSettings(true); }
+    void settingsGroupNavigation() { exerciseSettings(false); }
+
+private:
+    static void exerciseSettings(bool dataOnly)
     {
         QFETCH(QString, localeName); QFETCH(bool, narrow); QFETCH(bool, longCaption);
         QFETCH(bool, largeFont);
@@ -622,6 +632,17 @@ private slots:
                     auto *alertRole = QAccessible::queryAccessibleInterface(alert);
                     QVERIFY(alertRole && alertRole->role() == QAccessible::AlertMessage);
                     QCOMPARE(alertRole->text(QAccessible::Name), rejection);
+                    auto *caption = submit->property("contentItem").value<QQuickItem *>();
+                    QVERIFY(caption);
+                    QString problem;
+                    const auto feedbackFits = [&] {
+                        problem = itemBoundsProblem(submit, dialog);
+                        if (problem.isEmpty()) problem = captionProblem(caption, dialog);
+                        if (problem.isEmpty()) problem = captionProblem(alert, dialog);
+                        return problem.isEmpty();
+                    };
+                    // Also change the font after the rejection is already visible.
+                    if (dataOnly) QVERIFY2(QTest::qWaitFor(feedbackFits), qPrintable(problem));
                     const QFont originalFont = QApplication::font();
                     const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
                     const auto initialWidth = submit->implicitWidth();
@@ -632,9 +653,9 @@ private slots:
                         large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
                     QApplication::setFont(large);
                     QTRY_VERIFY(submit->implicitWidth() > initialWidth);
-                    QString problem;
-                    QTRY_VERIFY2((problem = itemBoundsProblem(alert, dialog)).isEmpty(), qPrintable(problem));
-                    QTRY_VERIFY2((problem = itemBoundsProblem(submit, dialog)).isEmpty(), qPrintable(problem));
+                    // Check both controls in the same layout pass. QTRY stops polling after
+                    // any previous group failed in this row, before the queued reveal runs.
+                    QVERIFY2(QTest::qWaitFor(feedbackFits), qPrintable(problem));
                     QCOMPARE(dialog->activeFocusItem(), submit);
                     QTest::keyClick(dialog, Qt::Key_Backtab);
                     QTRY_COMPARE(QAccessible::queryAccessibleInterface(dialog->activeFocusItem()), browse);
@@ -651,6 +672,13 @@ private slots:
             QTest::keyClick(dialog, Qt::Key_Backtab);
             QTRY_VERIFY(navigation->hasActiveFocus());
         };
+        if (dataOnly) {
+            QTRY_VERIFY(navigation->hasActiveFocus());
+            for (int index = 0; index < Data; ++index) QTest::keyClick(dialog, Qt::Key_Down);
+            checkPage(Data);
+            enterPage(Data);
+            return;
+        }
         for (int index = 0; index < GroupCount; ++index) {
             if (index) QTest::keyClick(dialog, Qt::Key_Down);
             checkPage(index);
@@ -680,6 +708,7 @@ private slots:
         QTRY_VERIFY(win->isActive());
     }
 
+private slots:
     void workspaceExtensionNameUsesPackageAndTitle() {
         DesktopTranslations translations;
         QVERIFY(translations.install(QLocale(QStringLiteral("zh_CN"))));
