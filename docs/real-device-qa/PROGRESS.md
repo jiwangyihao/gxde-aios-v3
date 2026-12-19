@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 227 张截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [Windows 双版通知说明](GXDE-VISUAL-IMAGES.md#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
+**当前图库收录 250 张截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。** [聊天输入框（隔离）](GXDE-VISUAL-IMAGES.md#聊天输入框隔离) · [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [Windows 双版通知说明](GXDE-VISUAL-IMAGES.md#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
 Linux `0.1.0-r2`（`c6029449`）的这 12 张 GXDE OS 私有 X11 原图包括六张聊天与菜单图、六张设置图。浅深色聊天均为无壁纸的合成历史，思考展开，工具卡收起，未打开分支菜单，未发起新推理或执行工具。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权。Code 提问卡仅点选一次合成单选题的「自然观察」，状态为「待提交」，未提交答案、未授权。
 
@@ -992,6 +992,14 @@ GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试
 
 新版传送门会把链接名称和原始地址分开显示。[查看新版实测](#传送门多格式复制)。
 
+## 聊天输入框的隔离对照
+
+[23 张候选原窗与逐图摘要](GXDE-VISUAL-IMAGES.md#聊天输入框隔离)覆盖首页 4 张、菜单 7 张、普通聊天 3 张、Code 3 张、双会话草稿 2 张和配色 4 张。仅作输入框外观对照，不增加实机通过项。历史提问卡出现时取代了聊天输入框，不在此次换图范围内。
+
+- **程序。** 运行 [`e02b2e4d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e02b2e4d381cdcec9571ea51124de3965a380cb9) 的 Release 桌面程序（ELF SHA-256 `1bb2e41069bff522331331e44cea776b5d8b3429d02bde5080c37e1fa0514643`），配用 `0.1.0+r135.linuxpack1` 完整安装的依赖与本机宿主（deb SHA-256 `8826849b31774fdcf6ad6efc882a203784284faee6e08bd531aea6623ac7bbe3`）。对照程序是该包原带的 `e810edbd`，不是候选。
+- **环境。** Debian 13.8 x86-64，普通用户，断网容器内独立 Xvfb、D-Bus 和合成资料，Qt 6.8.2 / xcb 软件绘制，无桌面合成器。简体中文，96 DPI、1×，首选 Noto Sans CJK SC，实际字形与字号未测。12 场桌面均正常退出，10 场本机宿主也正常退出；两场配色未启动宿主。
+- **同条件复拍。** 父版与候选各拍 4 张首页和 6 张标题菜单，900×620。逐张对照后核算整窗，两版变化限于输入框周边；摄影背景下浅、深色的 RGB 单通道最大差值分别为 3、4，无背景时分别为 1、5（满量程 255）。这不是与原版小埃或旧版 GXDE OS 实拍的像素比较。
+
 ## 联合版：用同一张摄影壁纸复查首页和菜单
 
 `81409ecf` 的浅色首页、关闭壁纸和菜单已勾选三态通过了人工目检。深色八个状态中，每帧扫描 475,888 个内框像素，全透明点为 0；T 型接缝 4× 裁区内全部像素均不透明。外窗圆弧的抗锯齿不与内部接缝混计。以下两张保留同一签收版本、同一照片及各自的菜单状态。
@@ -1004,7 +1012,7 @@ GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试
 
 ### 同一联合版的主聊天
 
-`81409ecf` 的历史签收保留：浅色无壁纸下，展开和收起思考内容时表格均宽 527 像素，阅读列宽 530 像素。`524515b7` 改了成功工具卡的分享入口，三张旧聊天图随之撤下。新版浅色无壁纸的[思考收起态](images/current-chat-collapsed.png)来自 `34881735`，摄影壁纸展开态仍待拍。
+`81409ecf` 的历史签收保留：浅色无壁纸下，展开和收起思考内容时表格均宽 527 像素，阅读列宽 530 像素。`524515b7` 改了成功工具卡的分享入口，三张旧聊天图随之撤下。历史浅色无壁纸的[思考收起态](images/current-chat-collapsed.png)来自 `34881735`，摄影壁纸展开态仍待拍。
 
 另在 GXDE OS 实机私有 X11 中，分别点开 r2 合成会话「整理本机样例」的思考内容（[浅色](images/current-chat-reasoning-plain-light-r2.png) / [深色](images/current-chat-reasoning-plain-dark-r2.png)）。正文和两行清单可见，工具卡仍收起，无分支菜单，历史未改写，无新推理或工具调用。每场两种取样只收一张，不证明同窗切换主题，不扩大四组历史签收或功能、设备验收范围。
 

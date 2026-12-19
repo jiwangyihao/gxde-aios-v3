@@ -1,12 +1,69 @@
 # GXDE AIOS 实机图库
 
-本页展示 **227 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **250 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅展示自有应用、合成资料及对应的系统提示。部分全帧截图保留私有显示区的窗外黑边。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
+## 聊天输入框（隔离）
+
+**这 23 张是 [`e02b2e4d`][composer-build] 的 Debian 13.8 私有 X11 原窗，不是 GXDE OS 实机图或发行包截图。** 输入框在首页居中，在会话里贴近底部。逐张目审时，浅色框下沿可见柔和投影，深色框与底图可以分辨；四角未见断线，阴影没有盖住文字和按钮。[取景版本和对照范围](PROGRESS.md#聊天输入框的隔离对照)
+
+| 浅色首页 · 摄影背景 | 深色外观菜单 · 同一张照片 |
+| --- | --- |
+| [![浅色首页 · 摄影背景](images/R135-composer-home-light-photo.png)](images/R135-composer-home-light-photo.png) | [![深色外观菜单 · 同一张照片](images/R135-composer-menu-dark-appearance.png)](images/R135-composer-menu-dark-appearance.png) |
+
+| 普通聊天 · 思考收起 | Code · 两张子任务卡展开 |
+| --- | --- |
+| [![普通聊天 · 思考收起](images/R135-composer-chat-collapsed.png)](images/R135-composer-chat-collapsed.png) | [![Code · 两张子任务卡展开](images/R135-composer-chat-code-two-live-children.png)](images/R135-composer-chat-code-two-live-children.png) |
+
+| Bravo 的未发送草稿 | 切回 Alpha 后的草稿 |
+| --- | --- |
+| [![Bravo 的未发送草稿](images/R135-composer-chat-draft-bravo.png)](images/R135-composer-chat-draft-bravo.png) | [![切回 Alpha 后的草稿](images/R135-composer-chat-draft-alpha.png)](images/R135-composer-chat-draft-alpha.png) |
+
+| 橙色背景 · 跟随浅色 | 橙色背景 · 同窗转为深色 |
+| --- | --- |
+| [![橙色背景 · 跟随浅色](images/R135-composer-chat-theme-follow-light.png)](images/R135-composer-chat-theme-follow-light.png) | [![橙色背景 · 同窗转为深色](images/R135-composer-chat-theme-follow-dark.png)](images/R135-composer-chat-theme-follow-dark.png) |
+
+- **首页和菜单。** 摄影图使用上方署名的同一原件。浅、深色分别拍摄；标题菜单的背景勾选与照片显示一致。侧栏「更多」位于开关上方，首项「搜索与筛选」高亮，未执行动作。
+- **聊天和草稿。** 「整理本机样例」使用合成历史，思考展开后工具卡仍收起，表格两行可见。Alpha、Bravo 的合成回复已预置，分别输入草稿后切换会话，未发送；这不是[丢失回执后的重连复验](PROGRESS.md#回执丢失与跨会话重连)。
+- **Code。** 三图均用「清单核对」「摘要整理」的合成场景，双开图不同于旧版的 Native Alpha / Beta。卡头均为「进行中」，展开的内部事件显示「状态未知」。停止键可见，不表示任务已完成。
+- **配色。** 未连接引擎，草稿为 `Native theme sample HHH 888`。一组在同一窗口跟随私有会话的明暗变化，另一组在深色下从菜单重新启用已保存的橙色测试图。不是 [KWin 背景恢复实测](PROGRESS.md#聊天配色和背景恢复)。
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [首页 · 浅色摄影背景，白色输入框边缘可辨](images/R135-composer-home-light-photo.png) | [`e02b2e4d`][composer-build] | 900×620 | `11eded30fa1837d1d0074624e2eeb51af50ed4a3a2e4a1a85b69c479b1931081` |
+| [首页 · 深色摄影背景，输入框与底图分开](images/R135-composer-home-dark-photo.png) | [`e02b2e4d`][composer-build] | 900×620 | `d1e3a7910908f578c9b51425a24d1bd918c96f93bf0ff31871f8242677452177` |
+| [首页 · 浅色无背景，四角和下沿可见](images/R135-composer-home-light-plain.png) | [`e02b2e4d`][composer-build] | 900×620 | `21a75ca68014a79e4fe2de389a6199addae52551ab9fca00e318001400c0bccd` |
+| [首页 · 深色无背景，空输入提示完整](images/R135-composer-home-dark-plain.png) | [`e02b2e4d`][composer-build] | 900×620 | `37b074c10d0362c0e5582a6c7e61488a67ffd43cf80aa0cc9bf0a637506a8a1b` |
+| [浅色外观子菜单 · 勾选浅色和窗口背景](images/R135-composer-menu-light-appearance.png) | [`e02b2e4d`][composer-build] | 900×620 | `613343c7168646b8a9b5803cb2a4ef6f8935361b90c983119fa95f238f9df58d` |
+| [深色外观子菜单 · 勾选深色和窗口背景](images/R135-composer-menu-dark-appearance.png) | [`e02b2e4d`][composer-build] | 900×620 | `bb1a9b56828af27e2dcf31bdae5d9d0cf8637045f7fe04a8639f244a50a1e329` |
+| [浅色标题菜单 · 窗口背景已勾选](images/R135-composer-menu-light-background-on.png) | [`e02b2e4d`][composer-build] | 900×620 | `194b509dbd54eab8c69952474fc187e5dddb4e69709426497f71a26bc1e6e6f2` |
+| [深色标题菜单 · 窗口背景已勾选](images/R135-composer-menu-dark-background-on.png) | [`e02b2e4d`][composer-build] | 900×620 | `0a21eb2917fd8b50d06a32345a828605cf914df0f280b48fb7fa143c14220a76` |
+| [浅色标题菜单 · 窗口背景未勾选](images/R135-composer-menu-light-background-off.png) | [`e02b2e4d`][composer-build] | 900×620 | `4616ceff687d697da7534c42d1e4936f3d54df01504d5eaa64c0e427726a2951` |
+| [深色标题菜单 · 窗口背景未勾选](images/R135-composer-menu-dark-background-off.png) | [`e02b2e4d`][composer-build] | 900×620 | `45eeadea6bc05a48ea6fcbe310a58075f459d1c2126c34e33efb94119339d619` |
+| [侧栏「更多」 · 五项可见，首项高亮](images/R135-composer-menu-sidebar-more-left.png) | [`e02b2e4d`][composer-build] | 1180×780 | `7efdd183d57fba1671ae3abb6f57b3ff6192b12f8be28ee0a1088d8d3998199e` |
+| [普通聊天 · 浅色，思考与工具卡均收起](images/R135-composer-chat-collapsed.png) | [`e02b2e4d`][composer-build] | 900×620 | `49cc102ef44b78e6a08967b10e51ee51e1549bc212cd6e7f99580c33514fc0ef` |
+| [普通聊天 · 浅色，思考展开](images/R135-composer-chat-reasoning-plain-light.png) | [`e02b2e4d`][composer-build] | 956×756 | `afd0005860b339f4b1bdf9e412220c858df6147ee2606590937047e92b9a12b0` |
+| [普通聊天 · 深色，思考展开](images/R135-composer-chat-reasoning-plain-dark.png) | [`e02b2e4d`][composer-build] | 956×756 | `b6b1e159adc3bf0010fbb4f6cab3c210dd1c360bcd3b759c6a887e17d4e40960` |
+| [Code · 两个进行中的子任务均展开](images/R135-composer-chat-code-two-live-children.png) | [`e02b2e4d`][composer-build] | 900×620 | `c8cf548864336cb0c63d7bdbd73e4e3446b22f8f9c9ac84ac402ad6c46630bfa` |
+| [Code · 两个子任务均收起](images/R135-composer-chat-code-both-collapsed.png) | [`e02b2e4d`][composer-build] | 1180×780 | `732eb6f9a62785341511586576e7a9f0e3ecfeda0c465690c88c260d8a0dc015` |
+| [Code · 仅「清单核对」展开](images/R135-composer-chat-code-only-first-open.png) | [`e02b2e4d`][composer-build] | 1180×780 | `a93ee0eac5c46fb472aecf2608e566e219bc8cde17c5dd6070f78eddebdf9b7d` |
+| [会话 B · Bravo 回复和未发送草稿](images/R135-composer-chat-draft-bravo.png) | [`e02b2e4d`][composer-build] | 1380×900 | `4320d899ecc758c77e715a5f756e0ec50de0acc04334d52ccace20d952a7dbd9` |
+| [切回会话 A · Alpha 回复和未发送草稿](images/R135-composer-chat-draft-alpha.png) | [`e02b2e4d`][composer-build] | 1380×900 | `d59519d4368ca1820cf090a375b97b4af4690897f7240300fc3c16181d602aea` |
+| [跟随配色 · 橙色背景、浅色窗口](images/R135-composer-chat-theme-follow-light.png) | [`e02b2e4d`][composer-build] | 1180×780 | `90a2a877be9ebf792cb191ba3b1da061eb892ddc3753db292399d42a56dbee7a` |
+| [跟随配色 · 同一窗口切为深色](images/R135-composer-chat-theme-follow-dark.png) | [`e02b2e4d`][composer-build] | 1180×780 | `3560a667b386268085dff1c4b046baba7e39d26ab2e356b899e02d812004324b` |
+| [深色窗口 · 已保存的背景关闭](images/R135-composer-chat-theme-background-off.png) | [`e02b2e4d`][composer-build] | 1180×780 | `e7fe3d4eee6b6e1fa6f63a81da114d58398eb993aae2f38b439668b67ee2e49f` |
+| [深色窗口 · 重新启用橙色背景](images/R135-composer-chat-theme-background-on.png) | [`e02b2e4d`][composer-build] | 1180×780 | `e75aef1fe2a4ab85bfa94955580d593845a38eafc9e861df825d2224984fd1a1` |
+
+[composer-build]: https://github.com/jiwangyihao/gxde-aios-v3/commit/e02b2e4d381cdcec9571ea51124de3965a380cb9
+
+截图按应用窗口边界直接采集，保留标题栏、侧栏和输入区，不含窗外黑边。未缩放、拼接、遮盖或重编码。RGB 图不能验证原始透明度。旧版的[聊天和菜单](#首页主聊天与菜单)、[配色切换](#聊天配色与背景)、[冷启动](#聊天冷启动与设置窗口)及其他平台实测保留各自的版本和结论。
+
 ## 首页、主聊天与菜单
+
+以下为各受测版本的历史原件。[新版输入框](#聊天输入框隔离)另列；两张提问卡显示的是答题区，不是聊天输入框。
 
 | ACP 提问：两项未选、提交禁用 | r2 侧栏「更多」：五项动作贴左下开关上方 |
 | --- | --- |
@@ -80,6 +137,8 @@ r2 侧栏「更多」原图独立展示菜单贴在左下开关上方，五项�
 浅、深两场分别取景，不证明同窗切换主题。每场的屏幕取样和原生 RGBA 取样只计一张，均展示实机回传的 RGB 原图，未使用服务器隔离图。摄影壁纸下的思考展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的「更多」展开态仍待实拍。
 
 ## 聊天配色与背景
+
+本节保留 `61cb7276` 的实机操作记录。[新版输入框的隔离配色图](#聊天输入框隔离)不替代该记录。
 
 上排为 KWin 开启合成时同一窗口跟随系统切换明暗。下排为关闭合成后，移走源图并重启，再重新启用窗口背景。[操作和回退结果](PROGRESS.md#聊天配色和背景恢复)。
 
