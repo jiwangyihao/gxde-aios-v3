@@ -27,6 +27,9 @@ import verify
 from test_pe import _image
 
 
+BROWSER_SCRIPTS = ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json')
+
+
 def _write(root: Path, relative: str, content: bytes | str) -> Path:
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,8 +61,9 @@ class PackageDesktopTests(unittest.TestCase):
         _write(host, "node_modules/node/bin/node.exe", node_bytes)
         _write(host, "node_modules/node/LICENSE", license_bytes)
         for name in package_desktop.HOST_SCRIPTS:
-            original = PLUGINS / 'scripts' / name
-            data = original.read_bytes() if original.exists() else f'// synthetic Host fixture: {name}\n'.encode()
+            if computer and not browser and name in BROWSER_SCRIPTS:
+                continue
+            data = (PLUGINS / 'scripts' / name).read_bytes()
             _write(self.source, 'scripts/' + name, data)
             _write(host, 'scripts/' + name, data)
         deps = json.loads((PLUGINS / "package.json").read_text(encoding="utf-8"))["dependencies"]
@@ -100,13 +104,28 @@ class PackageDesktopTests(unittest.TestCase):
         _write(self.source, 'scripts/windows-node-release.json', json.dumps(pin))
         return host
 
-    def test_control_only_gate_rejects_bundled_and_unpinned_verifiers(self):
+    def test_control_only_gate_rejects_a_validator_from_the_candidate(self):
         host = self._build_host(computer=True, browser=False)
-        with self.assertRaisesRegex(ValueError, 'outside the candidate Host'):
-            package_desktop._require_control_only(host, host / 'node_modules/node/bin/node.exe')
-        other = _write(self.root, 'build/node.exe', 'different Node release')
-        with self.assertRaisesRegex(ValueError, 'pinned Windows x64 build Node'):
-            package_desktop._require_control_only(host, other)
+        build_node = _write(self.root, 'build/node.exe', (host / 'node_modules/node/bin/node.exe').read_bytes())
+        pin = 'scripts/windows-node-release.json'
+        _write(host, pin, (self.source / pin).read_bytes())
+        with patch.object(package_desktop, 'PLUGINS', host), self.assertRaisesRegex(ValueError, 'validator outside'):
+            package_desktop._require_control_only(host, build_node)
+
+    def test_control_only_cannot_write_an_archive_without_external_admission(self):
+        host = self._build_host(computer=True, browser=False)
+        desktop = self.root / 'bin'
+        _write(desktop, 'gxde-aios-desktop.exe', bytes(_image()))
+        archive = self.root / 'control.zip'
+        notices = self._build_notices()
+        candidates = [(None, 'requires the official Windows x64 build Node'),
+                      (host / 'node_modules/node/bin/node.exe', 'outside the candidate Host'),
+                      (_write(self.root, 'build/node.exe', 'wrong Node'), 'pinned Windows x64 build Node')]
+        for node, reason in candidates:
+            with self.subTest(node=node), self.assertRaisesRegex(ValueError, reason):
+                package_desktop._write_archive(archive, desktop, host, notices,
+                                               edition='computer-use-only', build_node=node)
+            self.assertFalse(archive.exists())
 
     def _add_computer_use(self, host, manifest):
         versions = manifest['versions']
@@ -302,7 +321,12 @@ class PackageDesktopTests(unittest.TestCase):
             with self.subTest(edition=edition):
                 host = self._build_host(computer=computer, browser=browser)
                 archive = self.root / (edition + '.zip')
-                package_desktop._write_archive(archive, desktop, host, notices, edition=edition)
+                if edition == 'computer-use-only':
+                    # Exercise ZIP layout with synthetic PEs, not a substitute native release gate.
+                    files = sorted(package_desktop.host_files(host, edition=edition))
+                    package_desktop._write_zip(archive, desktop, host, notices, files)
+                else:
+                    package_desktop._write_archive(archive, desktop, host, notices, edition=edition)
                 moved = self.root / ('Moved ' + edition)
                 with ZipFile(archive) as z:
                     z.extractall(moved)
@@ -311,20 +335,46 @@ class PackageDesktopTests(unittest.TestCase):
                 self.assertEqual('node_modules/gxde-dsh-windows-consent/local-safety.ps1' in members, computer)
                 self.assertEqual('browsers/chromium-999/chrome-win64/chrome.exe' in members, browser)
                 self.assertEqual('node_modules/playwright-core/index.js' in members, edition != 'computer-use-only')
+                for script in BROWSER_SCRIPTS:
+                    self.assertEqual('scripts/' + script in members, edition != 'computer-use-only')
                 for wrong in editions.keys() - {edition}:
                     with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                         list(package_desktop.host_files(installed, installed=True, edition=wrong))
 
+    def test_browser_scripts_are_forbidden_only_for_control_and_pinned_elsewhere(self):
+        for edition, (computer, browser) in caps.EDITIONS.items():
+            host = self._build_host(computer=computer, browser=browser)
+            for script in BROWSER_SCRIPTS:
+                path = host / 'scripts' / script
+                with self.subTest(edition=edition, script=script):
+                    if edition == 'computer-use-only':
+                        for name in (script, script.upper()):
+                            extra = _write(host, 'scripts/' + name, (PLUGINS / 'scripts' / script).read_bytes())
+                            with self.assertRaisesRegex(ValueError, 'unexpected Browser Use script or pin'):
+                                list(package_desktop.host_files(host, edition=edition))
+                            extra.unlink()
+                    else:
+                        original = path.read_bytes()
+                        path.unlink()
+                        with self.assertRaisesRegex(ValueError, 'missing dependency'):
+                            list(package_desktop.host_files(host, edition=edition))
+                        path.write_bytes(original + b' ')
+                        with self.assertRaisesRegex(ValueError, 'Host script does not match'):
+                            list(package_desktop.host_files(host, installed=True, edition=edition))
+                        path.write_bytes(original)
+
     def test_single_editions_reject_missing_members_and_undeclared_copies(self):
         cases = {
             'computer-use-only': (
-                ['node_modules/gxde-dsh-windows-consent/local-safety.ps1',
+                ['scripts/runtime-manifest.mjs', 'scripts/computer-use-runtime.mjs', 'scripts/start-host.mjs',
+                 'node_modules/gxde-dsh-windows-consent/local-safety.ps1',
                  'node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_sdk.dll',
                  'node_modules/@trycua/cua-driver-win32-x64-msvc/node-runtime-NOTICE.md',
                  'node_modules/@deepseek-ai/dsh-experimental-computer-use-cua-driver-native/LICENSE',
                  'node_modules/@deepseek-ai/dsh-computer-use/lib/types/brand.js'],
                 ['Browsers/chromium-999/First Run', 'cache/CHROME.EXE', 'node_modules/playwright/index.js',
                  'node_modules/other/node_modules/@playwright/mcp/index.js', 'node_modules/.bin/playwright-core.cmd',
+                 'node_modules/.bin/Playwright-MCP.bunx', 'node_modules/other/node_modules/.bin/playwright.ps1',
                  'node_modules/@deepseek-ai/dsh-experimental-browser-use-runtime/lib/index.js']),
             'browser-use-only': (
                 ['browsers/chromium-999/chrome-win64/chrome.dll', 'node_modules/playwright-core/NOTICE',

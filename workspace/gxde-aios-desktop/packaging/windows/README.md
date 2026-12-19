@@ -29,11 +29,11 @@ python -B packaging/windows/verify.py --complete --arch x64 'D:\GXDE Desktop'
 | `--browser-use-only` | `--browser-cache C:/build/browser-cache` | 受管 Chromium |
 | `--complete` | `--computer-use --browser-cache C:/build/browser-cache` | 两项 |
 
-普通启动不启用上述能力。需要时给 `host\scripts\start-host.mjs` 显式传 `--computer-use` 或 `--browser-use`；缺少对应能力会拒绝启用，不回退到系统浏览器或其他驱动。仅控制版不带浏览器专属 JS 包；精简版保留原有 Playwright 依赖，但不带 Chromium。缺件、错版、摘要不符或夹带未选能力都会拒绝打包和验包，不要裁剪旧包、补拷文件或修改清单。
+普通启动不启用上述能力。需要时给 `host\scripts\start-host.mjs` 显式传 `--computer-use` 或 `--browser-use`；缺少对应能力会拒绝启用，不回退到系统浏览器或其他驱动。仅控制版不得带浏览器专属 JS 包、启动链接或 `scripts` 下的 `browser-cache.mjs`、`browser-runtime.mjs`、`browser-pins.json`。其余三版都须保留这三件，精简版保留 Playwright 依赖但不带 Chromium。缺件、错版、摘要不符或夹带未选能力都会拒绝打包和验包，不要裁剪旧包、补拷文件或修改清单。
 
 仅控制版还会用外部锁版 Windows x64 Node 执行同版源码中的 Host 验收，不从待验包加载校验脚本。配置桌面时指定 `-DGXDE_BUILD_NODE=C:/sdk/node-v24.12.0-win-x64/node.exe`；在原生 Windows 上运行 `verify.py --computer-use-only --arch x64` 时，将同版官方 Node 目录置于当前构建进程的 `PATH` 首位，不使用发行目录中的 Node。
 
-原机解包后可用 `host\node_modules\node\bin\node.exe host\scripts\start-host.mjs --check-computer-use` 预检同意层和官方后端，用同一 Node 执行 `host\scripts\browser-cache.mjs verify --host <Host绝对路径> --launch` 实启受管浏览器。预检不申请权限，不能证明真实授权、撤销或急停。
+在带对应能力的版本中，原机解包后可用 `host\node_modules\node\bin\node.exe host\scripts\start-host.mjs --check-computer-use` 预检同意层和官方后端，或用同一 Node 执行 `host\scripts\browser-cache.mjs verify --host <Host绝对路径> --launch` 实启受管浏览器。预检不申请权限，不能证明真实授权、撤销或急停。
 
 `--notices` 仅放同版可再分发声明：Qt、MinGW 和 GCC 的六份原文同 `package_gx7_window.py`，另附 `qt/<模块>/` 和 `msys2/<库>/` 的原始许可树。四种验包选项均只校验搬移后的目录，不启动程序。以下 `deploy.py` 只部署图形组件，不能单独作为完整发行包。
 
