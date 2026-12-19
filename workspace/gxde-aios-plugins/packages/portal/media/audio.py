@@ -110,22 +110,35 @@ def recognizer(*, deadline=None):
                 child.wait()
 
 
-def transcribe(data):
+def _decode(data):
     # The private seekable descriptor also supports MP4 with a trailing moov
     # atom. Do not let a playlist, reference or subtitle open other inputs.
-    with tempfile.TemporaryFile() as source:
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as left:
         source.write(data)
         source.seek(0)
+        # Keep the standard mix and a stereo-only first channel in one decode.
+        # The second output is muted for mono and multichannel layouts.
+        output = ['-map', '0:a:0', '-vn', '-sn', '-dn', '-t', str(SECONDS + 1),
+                  '-ac', '1', '-ar', str(RATE), '-f', 's16le']
         pcm = subprocess.run([
-            FFMPEG, '-nostdin', '-v', 'error', '-xerror', '-threads', '2',
+            FFMPEG, '-nostdin', '-v', 'error', '-xerror', '-threads', '2', '-filter_threads', '1',
             '-protocol_whitelist', 'fd', '-format_whitelist', 'wav,mp3,flac,ogg,aac,mov,matroska,webm,avi,asf,flv,mpegts',
-            '-fd', '0', '-i', 'fd:', '-map', '0:a:0', '-vn', '-sn', '-dn',
-            '-t', str(SECONDS + 1), '-ac', '1', '-ar', str(RATE), '-f', 's16le', 'pipe:1',
-        ], stdin=source, stdout=subprocess.PIPE, check=True, timeout=25).stdout
-    if len(pcm) > RATE * SECONDS * 2:
-        raise ValueError('limit')
-    if not pcm:
-        raise ValueError('no-speech')
+            '-fd', '0', '-i', 'fd:', *output, 'pipe:1',
+            *output, '-af', "volume='eq(nb_channels,2)':precision=fixed,pan=mono|c0=c0", f'pipe:{left.fileno()}',
+        ], stdin=source, stdout=subprocess.PIPE, pass_fds=(left.fileno(),), check=True, timeout=25).stdout
+        if len(pcm) > RATE * SECONDS * 2:
+            raise ValueError('limit')
+        if not pcm:
+            raise ValueError('no-speech')
+        # Opposite polarities can cancel every sample. Never replace a partial mix.
+        if pcm.count(0) == len(pcm) and left.tell() == len(pcm):
+            left.seek(0)
+            return left.read()
+        return pcm
+
+
+def transcribe(data):
+    pcm = _decode(data)
     audio = BytesIO()
     with wave.open(audio, 'wb') as wav:
         wav.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
