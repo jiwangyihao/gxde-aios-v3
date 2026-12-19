@@ -21,7 +21,7 @@ import build_deb
 from build_deb import (DEFAULT_MAINTAINER, SOURCE, environment, parallel_jobs, validate_cache,
                        validate_identity, write_control, write_documentation)
 from dependencies import DependencyError, external_computer_use, inspect_elf
-from host_profile import _require_provider, _require_slim, check_host
+from host_profile import _require_layout, _require_provider, check_host
 from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
                     inspect_payload, safe_member, verify_package)
 
@@ -73,7 +73,7 @@ class BuildCacheContract(unittest.TestCase):
             args = SimpleNamespace(build_dir=root / 'build', output=root / 'out',
                                    version='0.1.0+local1', maintainer=DEFAULT_MAINTAINER,
                                    expect_system=None, dsh_runtime_dir=None, external_computer_use=False,
-                                   project_release=False, slim=False, build_node=None, portal_media_dir=None)
+                                   profile=None, build_node=None, portal_media_dir=None)
             with patch.object(build_deb.os, 'cpu_count', return_value=12), \
                     patch.object(build_deb, 'validate_identity'), \
                     patch.object(build_deb, 'preflight_gxtk7', return_value={'qml_root': '/usr/lib/qml', 'bernese_prefix': '/usr'}), \
@@ -143,8 +143,8 @@ class PackageContract(unittest.TestCase):
         metadata = self.dependencies()
         metadata['depends'] += ', gxde-computer-use (= 1.1.0)'
         metadata['helper_binding'] = {'helperSha256': 'a' * 64}
-        write_documentation(self.stage, metadata, project_release=True)
-        write_control(self.stage, '0.1.0', build_deb.PROJECT_MAINTAINER, metadata, project_release=True)
+        write_documentation(self.stage, metadata, profile='full')
+        write_control(self.stage, '0.1.0', build_deb.PROJECT_MAINTAINER, metadata, profile='full')
         readme = (self.stage / 'usr/share/doc' / APP / 'README.Debian').read_text()
         control = (self.stage / 'DEBIAN/control').read_text()
         for text in (readme, control):
@@ -154,22 +154,36 @@ class PackageContract(unittest.TestCase):
         self.assertIn('apt remove gxde-aios-desktop', readme)
         self.assertNotIn('example.invalid', control)
 
-    def test_project_release_refuses_missing_prepared_host(self):
-        args = SimpleNamespace(project_release=True, slim=False, dsh_runtime_dir=None)
-        with self.assertRaisesRegex(ValueError, 'requires --dsh-runtime-dir'):
-            build_deb.build_package(args)
+    def test_managed_modes_require_prepared_host_and_are_mutually_exclusive(self):
+        command = [sys.executable, '-B', build_deb.__file__, '--build-dir', str(self.root / 'build'),
+                   '--output', str(self.root / 'out'), '--version', '1']
+        for flag in ('--project-release', '--complete', '--computer-use-only', '--browser-use-only', '--slim'):
+            with self.subTest(flag=flag):
+                result = subprocess.run([*command, flag], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('requires --dsh-runtime-dir', result.stderr)
+                other = '--browser-use-only' if flag == '--computer-use-only' else '--computer-use-only'
+                self.assertEqual(subprocess.run([*command, flag, other], capture_output=True).returncode, 2)
+        for profile in ('browser-use-only', 'slim'):
+            args = SimpleNamespace(profile=profile, dsh_runtime_dir=self.root, portal_media_dir=self.root,
+                                   external_computer_use=True)
+            with self.assertRaisesRegex(ValueError, 'cannot be combined with --external-computer-use'):
+                build_deb.build_package(args)
 
-    def package(self, qt='6.10.0', depends=None, project_release=False, slim=False):
+    def package(self, qt='6.10.0', depends=None, profile=None, extra=''):
         metadata = self.dependencies(qt)
-        if project_release:
+        if profile in ('full', 'computer-use-only'):
+            metadata['depends'] += ', gxde-computer-use (= 1.1.0)'
             metadata['helper_binding'] = {'helperSha256': 'a' * 64}
         if depends is not None:
             metadata['depends'] = depends
         control = self.stage / 'DEBIAN'
         if control.exists():
             shutil.rmtree(control)
-        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata,
-                      project_release=project_release, slim=slim)
+        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata, profile=profile)
+        if extra:
+            with (control / 'control').open('a') as stream:
+                stream.write(extra + '\n')
         package = self.root / 'fixture.deb'
         subprocess.run(['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd', '--build', self.stage, package],
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -210,8 +224,40 @@ class PackageContract(unittest.TestCase):
         self.assertFalse(result['applicationStarted'])
 
     def test_project_release_deb_cannot_omit_the_media_component(self):
-        with self.assertRaisesRegex(ValueError, 'required PortalMedia component'):
-            verify_package(self.package(project_release=True), self.root / 'missing-media')
+        (self.stage / 'usr/bin' / NATIVE_HELPER).unlink()
+        (self.stage / 'usr/share/applications' / SAFETY_ENTRY).unlink()
+        for profile in ('full', 'browser-use-only', 'computer-use-only'):
+            with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, 'required PortalMedia component'):
+                verify_package(self.package(profile=profile), self.root / ('missing-media-' + profile))
+
+    def test_debian_capability_metadata_must_match_the_profile(self):
+        base = self.dependencies()['depends']
+        bound = base + ', gxde-computer-use (= 1.1.0)'
+        for profile, depends in [('computer-use-only', base), ('full', base), ('browser-use-only', bound)]:
+            with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, 'conflicting helper'):
+                verify_package(self.package(profile=profile, depends=depends), self.root / 'bad-dependency')
+        for profile, extra, error in [('browser-use-only', 'X-GXDE-Computer-Use-SHA256: ' + 'a' * 64, 'helper SHA256'),
+                                      ('slim', 'X-GXDE-Portal-Media: 1', 'PortalMedia release marker'),
+                                      (None, 'X-GXDE-Host-Profile: mystery', 'invalid Debian Host profile')]:
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, error):
+                verify_package(self.package(profile=profile, extra=extra), self.root / 'bad-marker')
+        with self.assertRaisesRegex(DependencyError, 'system browser'):
+            verify_package(self.package(profile='computer-use-only', depends=bound + ', chromium | other'),
+                           self.root / 'system-chromium')
+        with self.assertRaisesRegex(DependencyError, 'gxde-computer-use in Pre-Depends'):
+            verify_package(self.package(profile='browser-use-only', extra='Pre-Depends: gxde-computer-use'),
+                           self.root / 'hidden-dependency')
+
+    def test_single_capability_package_cannot_hide_a_second_backend(self):
+        (self.stage / 'usr/bin' / NATIVE_HELPER).unlink()
+        (self.stage / 'usr/share/applications' / SAFETY_ENTRY).unlink()
+        for profile, name in [('computer-use-only', 'chrome'), ('browser-use-only', 'gxde-dsh-computer-use'),
+                              ('full', 'gxde-dsh-windows-consent'), ('slim', 'chrome_crashpad_handler')]:
+            member = self.stage / 'usr/bin' / name
+            shutil.copy2(self.stage / 'usr/bin' / APP, member)
+            with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, name):
+                verify_package(self.package(profile=profile), self.root / name)
+            member.unlink()
 
     def test_external_helper_requires_independent_versioned_dependency_and_no_duplicate_files(self):
         base = self.dependencies()['depends']
@@ -245,28 +291,68 @@ class PackageContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate computer-use'):
             inspect_payload(self.stage, external_helper=True)
         with self.assertRaisesRegex(ValueError, 'duplicate computer-use'):
-            inspect_payload(self.stage, slim=True)
+            inspect_payload(self.stage, profile='slim')
 
     def test_slim_neither_owns_nor_requires_the_helper_but_requires_a_host(self):
         (self.stage / 'usr/bin' / NATIVE_HELPER).unlink()
         (self.stage / 'usr/share/applications' / SAFETY_ENTRY).unlink()
         with self.assertRaisesRegex(ValueError, 'requires the Host'):
-            verify_package(self.package(slim=True), self.root / 'no-host')
+            verify_package(self.package(profile='slim'), self.root / 'no-host')
         with self.assertRaisesRegex(ValueError, 'conflicting helper'):
-            verify_package(self.package(slim=True, depends=self.dependencies()['depends'] +
+            verify_package(self.package(profile='slim', depends=self.dependencies()['depends'] +
                                         ', gxde-computer-use (= 1.1.0)'), self.root / 'conflicting')
 
-    def test_slim_rejects_unadvertised_cache_and_provider_or_stale_binding(self):
+    def test_declared_profiles_must_match_both_component_roots_and_manifest(self):
+        profiles = {'slim': (False, False), 'computer-use-only': (True, False),
+                    'browser-use-only': (False, True), 'full': (True, True)}
+        for actual, (computer, browser) in profiles.items():
+            host = self.root / actual
+            host.mkdir()
+            manifest = {'browserExecutable': None, 'versions': {}}
+            if computer:
+                manifest['computerUse'] = {'schemaVersion': 2}
+                manifest['versions']['gxde-dsh-computer-use'] = '1.0.2'
+                (host / 'node_modules/gxde-dsh-computer-use').mkdir(parents=True)
+            if browser:
+                manifest.update(browserExecutable='browsers/chrome', browserRevision='1243',
+                                browserSha256='a' * 64, browserTreeSha256='b' * 64)
+                manifest['versions']['chromium'] = '153.0.8010.12'
+                (host / 'browsers').mkdir()
+            for declared in profiles:
+                with self.subTest(actual=actual, declared=declared):
+                    if actual == declared:
+                        _require_layout(host, manifest, declared)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'mismatch'):
+                            _require_layout(host, manifest, declared)
+            for key in manifest.keys() - {'versions'}:
+                with self.subTest(actual=actual, missing=key), self.assertRaisesRegex(ValueError, 'mismatch'):
+                    _require_layout(host, {k: v for k, v in manifest.items() if k != key}, actual)
+            for name in manifest['versions']:
+                versions = manifest['versions'].copy()
+                del versions[name]
+                with self.subTest(actual=actual, missing=name), self.assertRaisesRegex(ValueError, 'mismatch'):
+                    _require_layout(host, {**manifest, 'versions': versions}, actual)
+            for name in ('browsers', 'node_modules/gxde-dsh-computer-use'):
+                member = host / name
+                if member.exists():
+                    member.rmdir()
+                else:
+                    member.parent.mkdir(exist_ok=True)
+                    member.symlink_to('absent')
+                with self.subTest(actual=actual, changed=name), self.assertRaisesRegex(ValueError, 'mismatch'):
+                    _require_layout(host, manifest, actual)
+                if member.is_symlink():
+                    member.unlink()
+                else:
+                    member.mkdir()
+
+    def test_disabled_capabilities_reject_stale_declarations(self):
         slim = {'browserExecutable': None, 'versions': {}}
-        for key, value in (('computerUse', {}), ('browserRevision', '1243'), ('browserExecutable', '../chrome')):
+        for key, value in (('computerUse', None), ('browserRevision', '1243'), ('browserExecutable', '../chrome'),
+                           ('versions', {'chromium': '153'}), ('versions', {'gxde-dsh-computer-use': '1.0.2'})):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'slim Host'):
-                _require_slim(self.stage, {**slim, key: value})
-        for path in ('browsers', 'node_modules/gxde-dsh-computer-use'):
-            member = self.stage / path
-            member.mkdir(parents=True)
-            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'slim Host'):
-                _require_slim(self.stage, slim)
-            member.rmdir()
+                _require_layout(self.stage, {**slim, key: value}, 'slim')
 
     def test_candidate_node_cannot_be_its_own_verifier(self):
         node = self.stage / 'usr/bin' / APP

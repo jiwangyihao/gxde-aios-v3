@@ -448,6 +448,19 @@ def external_computer_use(expression: str, *, bound_version: str | None = None) 
     return True
 
 
+def require_managed_relations(control: dict) -> None:
+    """The only optional backend supplied by APT is the helper, via Depends."""
+    for field in ('Depends', 'Pre-Depends', 'Recommends', 'Suggests', 'Conflicts', 'Breaks', 'Provides', 'Replaces'):
+        if field not in control:
+            continue
+        for group in _parse_depends(control[field]):
+            for name, *_ in group:
+                if name == COMPUTER_USE_PACKAGE and field != 'Depends':
+                    raise DependencyError(f'Unexpected {COMPUTER_USE_PACKAGE} in {field}')
+                if name in ('chromium', 'chromium-browser', 'chromium-headless-shell', 'google-chrome-stable'):
+                    raise DependencyError(f'Managed Host must not depend on a system browser: {name}')
+
+
 def _helper_dependency(packages: _Packages, binding: dict) -> tuple[str, dict]:
     record = packages.named(COMPUTER_USE_PACKAGE)
     version = record['version']

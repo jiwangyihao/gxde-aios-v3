@@ -182,8 +182,10 @@ class MediaPackageContract(unittest.TestCase):
 
 class ReleaseMediaRequirements(unittest.TestCase):
     def test_project_release_cannot_silently_omit_component(self):
-        with self.assertRaisesRegex(ValueError, '--portal-media-dir'):
-            build_deb.build_package(SimpleNamespace(project_release=True, dsh_runtime_dir=Path('/unused'), portal_media_dir=None))
+        for profile in ('full', 'computer-use-only', 'browser-use-only'):
+            args = SimpleNamespace(profile=profile, dsh_runtime_dir=Path('/unused'), portal_media_dir=None)
+            with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, '--portal-media-dir'):
+                build_deb.build_package(args)
 
     def test_required_dependencies_cannot_be_replaced_by_optional_alternatives(self):
         names = media.RUNTIME_PACKAGES

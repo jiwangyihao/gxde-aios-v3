@@ -14,9 +14,13 @@ WORKSPACE = Path(__file__).resolve().parents[3]
 PLUGINS = WORKSPACE / 'gxde-aios-plugins'
 PROVIDER = WORKSPACE / 'gxde-aios-platform/provider'
 PROVIDER_NAME = 'gxde-dsh-computer-use'
-CU_PACKAGES = {PROVIDER_NAME, 'gxde-dsh-windows-consent', '@deepseek-ai/dsh-experimental-cua-macos',
-               '@deepseek-ai/dsh-cua', '@deepseek-ai/dsh-cua-bundle',
-               '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'}
+BROWSER_PROFILES = frozenset(('full', 'browser-use-only'))
+COMPUTER_PROFILES = frozenset(('full', 'computer-use-only'))
+RELEASE_PROFILES = BROWSER_PROFILES | COMPUTER_PROFILES
+HOST_PROFILES = RELEASE_PROFILES | {'slim'}
+FOREIGN_PROVIDERS = {'gxde-dsh-windows-consent', '@deepseek-ai/dsh-experimental-cua-macos',
+                     '@deepseek-ai/dsh-cua', '@deepseek-ai/dsh-cua-bundle',
+                     '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', '@trycua', '@ubjs'}
 HELPER_PATH = '/usr/bin/' + COMPUTER_USE_PACKAGE
 
 
@@ -44,7 +48,7 @@ def _require_provider(host, manifest):
             or not re.fullmatch(r'[0-9][A-Za-z0-9.+:~\-]*', binding['helperVersion'])
             or not isinstance(binding.get('helperSha256'), str)
             or not re.fullmatch(r'[0-9a-f]{64}', binding['helperSha256'])):
-        raise ValueError('full Host requires the versioned independent /usr/bin/gxde-computer-use binding')
+        raise ValueError('Computer Use requires the versioned independent /usr/bin/gxde-computer-use binding')
     source = _metadata(PROVIDER / 'package.json')
     prefix = 'node_modules/' + PROVIDER_NAME + '/'
     expected = {}
@@ -68,14 +72,24 @@ def _require_provider(host, manifest):
     return binding
 
 
-def _require_slim(host, manifest):
-    if (manifest.get('browserExecutable', False) is not None
-            or {'browserRevision', 'browserSha256', 'browserTreeSha256', 'computerUse'} & manifest.keys()
-            or (CU_PACKAGES | {'chromium'}) & manifest['versions'].keys()
-            or any(name.startswith(('@trycua/', '@ubjs/')) for name in manifest['versions'])
-            or os.path.lexists(host / 'browsers')
-            or any(os.path.lexists(host / 'node_modules' / name) for name in CU_PACKAGES | {'@trycua', '@ubjs'})):
-        raise ValueError('slim Host must be prepared without --browser-cache and --computer-use')
+def _require_layout(host, manifest, profile):
+    """Require both the declarations and their roots, including explicit absence."""
+    if profile not in HOST_PROFILES:
+        raise ValueError('unknown managed Linux Host profile: ' + str(profile))
+    versions = manifest['versions']
+    browser = profile in BROWSER_PROFILES
+    computer = profile in COMPUTER_PROFILES
+    modules = host / 'node_modules'
+    if (FOREIGN_PROVIDERS & versions.keys() or any(name.startswith(('@trycua/', '@ubjs/')) for name in versions)
+            or any(os.path.lexists(modules / name) for name in FOREIGN_PROVIDERS)):
+        raise ValueError('foreign computer-use provider in Linux Host')
+    if (('computerUse' in manifest) != computer or (PROVIDER_NAME in versions) != computer
+            or os.path.lexists(modules / PROVIDER_NAME) != computer):
+        raise ValueError(profile + ' Host computer-use binding, version or provider mismatch')
+    if ('browserExecutable' not in manifest or (manifest['browserExecutable'] is not None) != browser
+            or any((key in manifest) != browser for key in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
+            or ('chromium' in versions) != browser or os.path.lexists(host / 'browsers') != browser):
+        raise ValueError(profile + ' Host browser declaration, version or cache mismatch')
 
 
 def _trusted_node(host, build_node):
@@ -108,10 +122,12 @@ def check_host(host, profile, architecture=None, *, build_node=None):
             or not isinstance(versions, dict)
             or any(versions.get(name) != expected[name] for name in ('node', '@deepseek-ai/dsh'))):
         raise ValueError('managed Linux Host schema, architecture, Node or DSH version mismatch')
+    _require_layout(host, manifest, profile)
     if os.path.lexists(host / 'bin' / COMPUTER_USE_PACKAGE):
         raise ValueError('Host must not bundle a second gxde-computer-use executable')
     for name in ('start-host.mjs', 'start-cli.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'computer-use-runtime.mjs',
-                 'browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
+                 'browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json', 'native-runtime.mjs',
+                 'windows-runtime.mjs', 'start-portal.mjs', 'acp-client.mjs', 'acp-session.mjs', 'restricted-control.mjs'):
         if _file(host, 'scripts/' + name).read_bytes() != (PLUGINS / 'scripts' / name).read_bytes():
             raise ValueError('managed Host file differs from release source: ' + name)
 
@@ -122,19 +138,18 @@ def check_host(host, profile, architecture=None, *, build_node=None):
             raise ValueError(label + ' verification failed with ' + str(checker) + ': '
                              + (result.stderr or result.stdout).strip())
 
-    if profile == 'slim':
-        _require_slim(host, manifest)
-        return None
-    binding = _require_provider(host, manifest)
-    # Use the packager API, not requireInstalledComputerUse: only the builder
-    # has the target's dpkg database. Offline extraction checks the payload.
-    verify('computer-use payload', '--input-type=module', '--eval',
-           'import {installedRuntime,requireComputerUsePayload} from "./runtime-manifest.mjs";'
-           'requireComputerUsePayload(installedRuntime(process.argv[1]));', host)
-    # The repository verifier checks the pinned Playwright dependency graph, target,
-    # executable and tree hashes offline. Only --launch would execute the browser.
-    verify('full Host browser-cache', 'browser-cache.mjs', 'verify', '--host', host)
-    chrome = manifest['browserExecutable']
-    _file(host, chrome, executable=True)
-    _file(host, str(Path(chrome).with_name('chrome_crashpad_handler')), executable=True)
+    binding = _require_provider(host, manifest) if profile in COMPUTER_PROFILES else None
+    # Resolve the default plugins without importing them. Only the builder has the
+    # target dpkg database; the archive must pass the payload-only provider gate.
+    verify('managed Host payload', '--input-type=module', '--eval',
+           'import * as gate from "./runtime-manifest.mjs";'
+           'const runtime=gate.installedRuntime(process.argv[1]); gate.requireInstalledPackages(runtime);'
+           'if (process.argv[2]==="computer-use-only") gate.requireControlOnlyPayload(runtime);'
+           'else if (process.argv[2]==="full") gate.requireComputerUsePayload(runtime);', host, profile)
+    if profile in BROWSER_PROFILES:
+        # Checks the pinned Playwright graph, executable and tree hashes offline.
+        verify('managed browser-cache', 'browser-cache.mjs', 'verify', '--host', host)
+        chrome = manifest['browserExecutable']
+        _file(host, chrome, executable=True)
+        _file(host, str(Path(chrome).with_name('chrome_crashpad_handler')), executable=True)
     return binding

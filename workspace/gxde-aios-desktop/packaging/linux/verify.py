@@ -20,8 +20,9 @@ import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 from dependencies import (COMPUTER_USE_PACKAGE, external_computer_use, inspect_elf,
-                          require_gxtk7_depends, require_portal_media_depends)
-from host_profile import check_host
+                          require_gxtk7_depends, require_managed_relations, require_portal_media_depends)
+from host_profile import (BROWSER_PROFILES, COMPUTER_PROFILES, FOREIGN_PROVIDERS, HOST_PROFILES,
+                          PROVIDER_NAME, RELEASE_PROFILES, check_host)
 from portal_media import HOST_PATH, inspect_stage
 
 APP = 'gxde-aios-desktop'
@@ -102,7 +103,7 @@ def safety_entry(path):
             'tryExec': entry['TryExec'], 'sha256': digest(path)}
 
 
-def inspect_payload(root, architecture=None, *, external_helper=False, slim=False):
+def inspect_payload(root, architecture=None, *, external_helper=False, profile=None):
     root = Path(root).resolve(strict=True)
     app = local_file(root, 'usr/bin/' + APP)
     if app.is_symlink() or not app.stat().st_mode & 0o111:
@@ -113,7 +114,8 @@ def inspect_payload(root, architecture=None, *, external_helper=False, slim=Fals
     helper_path = 'usr/bin/' + NATIVE_HELPER
     safety_path = 'usr/share/applications/' + SAFETY_ENTRY
     native_helper = safety = None
-    if external_helper or slim:
+    omit_helper = external_helper or profile is not None
+    if omit_helper:
         for relative in (helper_path, safety_path):
             if os.path.lexists(root / relative):
                 raise ValueError('external gxde-computer-use already owns ' + relative)
@@ -140,8 +142,19 @@ def inspect_payload(root, architecture=None, *, external_helper=False, slim=Fals
     files = []
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
-        if (external_helper or slim) and path.name in (NATIVE_HELPER, SAFETY_ENTRY):
+        if omit_helper and path.name in (NATIVE_HELPER, SAFETY_ENTRY):
             raise ValueError('duplicate computer-use payload: ' + relative)
+        if profile:
+            if path.name == PROVIDER_NAME and (profile not in COMPUTER_PROFILES or
+                    relative != HOST_PATH + '/node_modules/' + PROVIDER_NAME):
+                raise ValueError('unexpected computer-use provider: ' + relative)
+            if path.name in FOREIGN_PROVIDERS or (path.parent.name == '@deepseek-ai'
+                                                  and '@deepseek-ai/' + path.name in FOREIGN_PROVIDERS):
+                raise ValueError('foreign computer-use provider: ' + relative)
+            if (path.name in ('chrome', 'chrome_crashpad_handler', 'chrome_sandbox', 'chrome-headless-shell', 'browsers')
+                    or path.name == 'chromium' and not path.is_dir()):
+                if profile not in BROWSER_PROFILES or not path.is_relative_to(root / HOST_PATH / 'browsers'):
+                    raise ValueError('unexpected managed browser payload: ' + relative)
         if relative == 'DEBIAN' or relative.startswith('DEBIAN/'):
             continue
         if relative.split('/')[0] != 'usr':
@@ -275,26 +288,32 @@ def verify_package(package, destination, *, build_node=None):
     control = read_control(package)
     external = external_computer_use(control['Depends'])
     profile = control.get('X-GXDE-Host-Profile')
-    if profile not in (None, 'full', 'slim') or (profile == 'slim' and external):
-        raise ValueError('invalid Debian Host profile or conflicting helper dependency')
+    if profile is not None:
+        if profile not in HOST_PROFILES or external != (profile in COMPUTER_PROFILES):
+            raise ValueError('invalid Debian Host profile or conflicting helper dependency')
+        require_managed_relations(control)
+    if control.get('X-GXDE-Portal-Media') != ('1' if profile in RELEASE_PROFILES else None):
+        raise ValueError('PortalMedia release marker does not match Debian Host profile')
+    if ('X-GXDE-Computer-Use-SHA256' in control) != (profile in COMPUTER_PROFILES):
+        raise ValueError('helper SHA256 declaration does not match Debian Host profile')
     counts = {'control': audit_archive(package, True), 'payload': audit_archive(package)}
     destination.mkdir(parents=True, mode=0o700)
     subprocess.run(['dpkg-deb', '--extract', str(package), str(destination)], check=True)
-    payload = inspect_payload(destination, control['Architecture'], external_helper=external, slim=profile == 'slim')
-    if (profile == 'full' or control.get('X-GXDE-Portal-Media') == '1') and not payload['portalMedia']:
+    payload = inspect_payload(destination, control['Architecture'], external_helper=external, profile=profile)
+    if profile in RELEASE_PROFILES and not payload['portalMedia']:
         raise ValueError('release package omitted the required PortalMedia component')
-    if control.get('X-GXDE-Portal-Media') == '1' and profile != 'full':
-        raise ValueError('project release requires the full Host profile')
     if profile:
         if not payload['managedHost'] or not payload['managedHost']['cliPresent']:
             raise ValueError('managed package requires the Host and gxde-aios-cli')
         binding = check_host(destination / HOST_PATH, profile, payload['architecture'], build_node=build_node)
-        if binding is not None:
+        if profile in COMPUTER_PROFILES:
             external_computer_use(control['Depends'], bound_version=binding['helperVersion'])
             if control.get('X-GXDE-Computer-Use-SHA256') != binding['helperSha256']:
                 raise ValueError('Host helper SHA256 does not match Debian control')
             if any(f['sha256'] == binding['helperSha256'] for f in payload['files']):
                 raise ValueError('desktop package must not duplicate the independent helper')
+    elif payload['managedHost'] and 'computerUse' in payload['managedHost']['manifest']:
+        raise ValueError('managed computer-use binding requires an explicit Debian Host profile')
     if payload['portalMedia']:
         require_portal_media_depends(control['Depends'])
     return {'status': 'passed', 'package': {'path': str(package), 'sha256': digest(package),

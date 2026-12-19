@@ -20,7 +20,7 @@ import time
 
 sys.dont_write_bytecode = True
 from dependencies import analyze, external_computer_use, preflight_gxtk7
-from host_profile import check_host
+from host_profile import BROWSER_PROFILES, COMPUTER_PROFILES, RELEASE_PROFILES, check_host
 from verify import APP, MIN_QT, digest, inspect_payload, verify_package
 from portal_media import inspect_media
 
@@ -91,23 +91,29 @@ def environment(work):
     return env
 
 
-def write_documentation(stage, dependencies, *, project_release=False, slim=False):
+def write_documentation(stage, dependencies, *, profile=None):
     doc = stage / 'usr/share/doc' / APP
     doc.mkdir(parents=True, exist_ok=True)
     for path in (stage / 'usr/share/doc', doc):
         path.chmod(0o755)
     target = dependencies['target']
+    project_release = profile in RELEASE_PROFILES
     if project_release:
         text = ('GXDE AIOS desktop — independent project release, not an official OS package.\n\n'
                 'Chat, Portal and Todo use system Qt and GXTK7. Install their dependencies with APT.\n'
                 'The managed Node/DSH host is in /usr/libexec/gxde-aios/host; start the local engine\n'
-                'from desktop settings. Installation does not start the host or enable autostart.\n'
-                'Browser Use uses only the matching packaged Chromium. Computer Use requires the exact\n'
-                'gxde-computer-use version in Depends. Install both packages in the same APT transaction.\n'
-                'That package owns the helper and safety center; installation grants no access.\n'
-                'apt remove gxde-aios-desktop removes the desktop and its host, not the independently\n'
-                'installed helper. Remove gxde-computer-use separately only when no longer needed.\n')
-    elif slim:
+                'from desktop settings. Installation does not start the host or enable autostart.\n')
+        text += ('Browser Use uses only the matching packaged Chromium.\n' if profile in BROWSER_PROFILES else
+                 'Browser Use is unavailable. A system browser cannot enable it.\n')
+        if profile in COMPUTER_PROFILES:
+            text += ('Computer Use requires the exact gxde-computer-use version in Depends.\n'
+                     'Install both packages in the same APT transaction. The separate package owns the\n'
+                     'helper and safety center; installation grants no access.\n'
+                     'apt remove gxde-aios-desktop removes the desktop and its host, not the independently\n'
+                     'installed helper. Remove gxde-computer-use separately only when no longer needed.\n')
+        else:
+            text += 'Computer Use is unavailable. Installing a separate helper cannot enable it.\n'
+    elif profile == 'slim':
         text = ('GXDE AIOS desktop — slim managed Host, without Browser Use or Computer Use.\n'
                 'Installing a system browser or separate helper does not enable these capabilities.\n')
     else:
@@ -119,9 +125,9 @@ def write_documentation(stage, dependencies, *, project_release=False, slim=Fals
                 'CMake managed payload is reused only if the supplied build already configured one.\n'
                 'An opt-in ordinary-user GXDE K9 task is included; installation does not enable it or start K9.\n'
                 'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
-    if project_release or slim:
-        text += ('Both capabilities are opt-in. Normal startup needs neither. Explicit Host requests\n'
-                 'for missing or inconsistent components fail; reinstall the matching packages.\n')
+    if profile:
+        text += ('Normal startup needs neither capability. Available capabilities require explicit selection.\n'
+                 'Explicit Host requests for missing or inconsistent components fail.\n')
     text += ('Build environment: ' + target['id'] + ' ' + target['version_id'] + '.\n'
              'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
              'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n')
@@ -137,7 +143,7 @@ def write_documentation(stage, dependencies, *, project_release=False, slim=Fals
             path.chmod(0o644)
 
 
-def write_control(stage, version, maintainer, dependencies, *, project_release=False, slim=False):
+def write_control(stage, version, maintainer, dependencies, *, profile=None):
     control = stage / 'DEBIAN'; control.mkdir(mode=0o755); control.chmod(0o755)
     target = dependencies['target']
     depends = one_line(dependencies['depends'], 'Depends')
@@ -146,11 +152,13 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
     size = sum(path.stat().st_size for path in stage.rglob('*')
                if path.is_file() and not path.is_symlink() and not path.is_relative_to(control))
     description = 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
-    if project_release:
+    if profile in RELEASE_PROFILES:
         description += (' Independent project release using system Qt and GXTK7.\n'
-                        ' Includes the Node/DSH host in /usr/libexec/gxde-aios/host and managed Chromium.\n'
-                        ' The helper and safety center are provided separately by gxde-computer-use.')
-    elif slim:
+                        ' Includes the Node/DSH host in /usr/libexec/gxde-aios/host.\n')
+        description += ' Includes managed Chromium.\n' if profile in BROWSER_PROFILES else ' No Browser Use.\n'
+        description += (' The helper and safety center are provided separately by gxde-computer-use.'
+                        if profile in COMPUTER_PROFILES else ' No Computer Use.')
+    elif profile == 'slim':
         description += ' Slim managed Host without Browser Use or Computer Use.'
     else:
         description += (' Local build using system Qt libraries and QML modules.\n'
@@ -163,12 +171,12 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
               ('Homepage', 'https://github.com/jiwangyihao/gxde-aios-v3'),
               ('X-GXDE-Target-System', target_name), ('X-GXDE-Minimum-Qt', MIN_QT),
               ('Description', description)]
-    if project_release:
-        fields.append(('X-GXDE-Portal-Media', '1'))
-        fields.append(('X-GXDE-Host-Profile', 'full'))
-        fields.append(('X-GXDE-Computer-Use-SHA256', dependencies['helper_binding']['helperSha256']))
-    elif slim:
-        fields.append(('X-GXDE-Host-Profile', 'slim'))
+    if profile:
+        fields.append(('X-GXDE-Host-Profile', profile))
+        if profile in RELEASE_PROFILES:
+            fields.append(('X-GXDE-Portal-Media', '1'))
+        if profile in COMPUTER_PROFILES:
+            fields.append(('X-GXDE-Computer-Use-SHA256', dependencies['helper_binding']['helperSha256']))
     elif not external_computer_use(depends):
         fields.append(('Conflicts', 'gxde-computer-use'))
     (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
@@ -184,15 +192,15 @@ def write_control(stage, version, maintainer, dependencies, *, project_release=F
 def build_package(args):
     if sys.platform != 'linux':
         raise ValueError('Linux and the target Debian-family system package database are required')
-    release = args.project_release
-    slim = args.slim
-    profile = 'full' if release else 'slim' if slim else None
-    if slim and (release or args.external_computer_use):
-        raise ValueError('--slim cannot be combined with --project-release or --external-computer-use')
+    profile = args.profile
+    release = profile in RELEASE_PROFILES
+    option = '--project-release' if profile == 'full' else '--' + profile if profile else None
     if profile and args.dsh_runtime_dir is None:
-        raise ValueError(('--project-release' if release else '--slim') + ' requires --dsh-runtime-dir')
+        raise ValueError(option + ' requires --dsh-runtime-dir')
     if release and args.portal_media_dir is None:
-        raise ValueError('--project-release requires --portal-media-dir')
+        raise ValueError(option + ' requires --portal-media-dir')
+    if profile and profile not in COMPUTER_PROFILES and args.external_computer_use:
+        raise ValueError(option + ' cannot be combined with --external-computer-use')
     binding = check_host(args.dsh_runtime_dir, profile, build_node=args.build_node) if profile else None
     if args.portal_media_dir is not None:
         if args.dsh_runtime_dir is None:
@@ -232,8 +240,8 @@ def build_package(args):
                     raise ValueError(name + ' failed; inspect ' + str(checks / (name + '.log')))
             jobs = parallel_jobs()
             dsh_runtime = args.dsh_runtime_dir
-            external = release or args.external_computer_use
-            omit_helper = external or slim
+            external = binding is not None or args.external_computer_use
+            omit_helper = external or profile is not None
             if not (build / 'CMakeCache.txt').exists():
                 configure = ['cmake', '-S', SOURCE, '-B', build, '-G', 'Ninja',
                              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
@@ -271,7 +279,7 @@ def build_package(args):
             if configured_media:
                 command('install-portal-media', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
                         '--component', 'PortalMedia'], {'DESTDIR': str(stage)}, umask=0o022)
-            staged = inspect_payload(stage, external_helper=external, slim=slim)
+            staged = inspect_payload(stage, external_helper=external, profile=profile)
             if release and not staged['portalMedia']:
                 raise ValueError('project release requires the prepared PortalMedia component')
             if profile and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
@@ -284,8 +292,8 @@ def build_package(args):
             if args.expect_system and args.expect_system != target:
                 raise ValueError('native build system is ' + target + ', not requested ' + args.expect_system)
             report['dependencies'] = dependencies
-            write_documentation(stage, dependencies, project_release=release, slim=slim)
-            write_control(stage, args.version, maintainer, dependencies, project_release=release, slim=slim)
+            write_documentation(stage, dependencies, profile=profile)
+            write_control(stage, args.version, maintainer, dependencies, profile=profile)
             name = APP + '_' + args.version + '_' + dependencies['architecture'] + '.deb'
             candidate = work / name
             command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zzstd',
@@ -317,9 +325,13 @@ def main():
     parser.add_argument('--version', required=True, help='Debian version; use an explicitly local suffix for evaluation builds')
     parser.add_argument('--maintainer', help='authorized identity; defaults to the local or project build identity')
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument('--project-release', action='store_true',
+    modes.add_argument('--project-release', '--complete', dest='profile', action='store_const', const='full',
                        help='require managed Chromium and the exact independently packaged computer-use helper')
-    modes.add_argument('--slim', action='store_true',
+    modes.add_argument('--computer-use-only', dest='profile', action='store_const', const='computer-use-only',
+                       help='require the bound independent helper and Linux provider, without managed Chromium')
+    modes.add_argument('--browser-use-only', dest='profile', action='store_const', const='browser-use-only',
+                       help='require managed Chromium, without a computer-use provider or helper dependency')
+    modes.add_argument('--slim', dest='profile', action='store_const', const='slim',
                        help='require a managed Host prepared without Browser Use and Computer Use; omit the helper')
     parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
     parser.add_argument('--dsh-runtime-dir', type=Path, help='optional prepared managed DSH runtime payload directory')
