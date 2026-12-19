@@ -67,6 +67,8 @@ python3 -B packaging/linux/build_deb.py \
 
 以下为完整模式。仅控制时省去浏览器准备和 `--browser-cache`；仅浏览器时省去独立包解包、provider 制备和全部 `--computer-use*` 参数。分别将打包命令中的 `--project-release` 换为表中对应选项。只选已获相应分发许可的组件；构建通过不等于获得分发授权。
 
+仅控制版的 Host 不携带 `scripts/browser-cache.mjs`、`scripts/browser-runtime.mjs`、`scripts/browser-pins.json`、Playwright 启动链接或浏览器专用依赖。验包拒绝这些文件的残留（包括断链）和指向 Host 外的链接。其他三档仍需同版的上述三个文件；精简版保留检查脚本并不表示提供 Chromium。
+
 按插件工作区的冻结依赖构建步骤准备 JS 包，在 `../gxde-aios-plugins` 下执行（`work` 为独立绝对路径，`helper_deb` 为已核摘要的独立包绝对路径）：
 
 ```sh
@@ -185,7 +187,7 @@ python3 -B packaging/linux/verify.py package.deb --build-node /path/to/trusted/n
 
 验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。内置模式必须包含同架构的可执行 `/usr/bin/gxde-computer-use` 和 `gxde-computer-use-safety.desktop`；独立模式必须声明足够版本的控制包依赖且不得重复安装这两个文件。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝普通用户无法遍历的目录、维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
-在独立 Debian 13 安装根内，以普通用户、新 HOME、私有显示和会话总线运行。前两条分别做浏览器实际启动和控制包绑定预检；只有提供对应能力的版本才应通过。缺少该能力时，预检和显式启用都应拒绝，不能改用系统组件；普通启动在四种模式下都应可用。不要公开 Host 启动链接。
+在独立 Debian 13 安装根内，以普通用户、新 HOME、私有显示和会话总线运行。前两条分别做浏览器实际启动和控制包绑定预检；只有提供对应能力的版本才应通过。仅控制版没有第一条所用的脚本，改用 `node_modules/node/bin/node scripts/start-host.mjs web --browser-use` 验证拒绝。缺少能力时不能改用系统组件；普通启动在四种模式下都应可用。不要公开 Host 启动链接。
 
 ```sh
 cd /usr/libexec/gxde-aios/host

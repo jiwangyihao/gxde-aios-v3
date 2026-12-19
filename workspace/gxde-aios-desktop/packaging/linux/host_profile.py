@@ -22,6 +22,7 @@ FOREIGN_PROVIDERS = {'gxde-dsh-windows-consent', '@deepseek-ai/dsh-experimental-
                      '@deepseek-ai/dsh-cua', '@deepseek-ai/dsh-cua-bundle',
                      '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', '@trycua', '@ubjs'}
 HELPER_PATH = '/usr/bin/' + COMPUTER_USE_PACKAGE
+_BROWSER_SCRIPTS = ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json')
 
 
 def _file(host, name, *, executable=False):
@@ -72,6 +73,36 @@ def _require_provider(host, manifest):
     return binding
 
 
+def _require_script(host, name):
+    source = PLUGINS / 'scripts' / name
+    if source.resolve().is_relative_to(host):
+        raise ValueError('trusted release script must be outside the candidate Host: ' + name)
+    if _file(host, 'scripts/' + name).read_bytes() != source.read_bytes():
+        raise ValueError('managed Host file differs from release source: ' + name)
+
+
+def _require_control_links(host):
+    # The payload gate checks package and launcher names without following links.
+    # Workspace links must resolve inside this Host, not just inside the deb.
+    def visit(directory):
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    visit(entry.path)
+                elif entry.is_symlink():
+                    link = Path(entry.path)
+                    if link.readlink().is_absolute():
+                        raise ValueError('absolute Host link: ' + str(link.relative_to(host)))
+                    try:
+                        target = link.resolve(strict=True)
+                    except (OSError, RuntimeError) as error:
+                        raise ValueError('broken Host link: ' + str(link.relative_to(host))) from error
+                    if not target.is_relative_to(host) or target in link.parents:
+                        raise ValueError('invalid Host link: ' + str(link.relative_to(host)))
+
+    visit(host)
+
+
 def _require_layout(host, manifest, profile):
     """Require both the declarations and their roots, including explicit absence."""
     if profile not in HOST_PROFILES:
@@ -90,6 +121,12 @@ def _require_layout(host, manifest, profile):
             or any((key in manifest) != browser for key in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
             or ('chromium' in versions) != browser or os.path.lexists(host / 'browsers') != browser):
         raise ValueError(profile + ' Host browser declaration, version or cache mismatch')
+    # Slim still ships the verifier and pins; only the control-only payload omits them.
+    for name in _BROWSER_SCRIPTS:
+        if profile != 'computer-use-only':
+            _require_script(host, name)
+        elif os.path.lexists(host / 'scripts' / name):
+            raise ValueError('unexpected browser file in computer-use-only Host: scripts/' + name)
 
 
 def _trusted_node(host, build_node):
@@ -125,11 +162,12 @@ def check_host(host, profile, architecture=None, *, build_node=None):
     _require_layout(host, manifest, profile)
     if os.path.lexists(host / 'bin' / COMPUTER_USE_PACKAGE):
         raise ValueError('Host must not bundle a second gxde-computer-use executable')
-    for name in ('start-host.mjs', 'start-cli.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'computer-use-runtime.mjs',
-                 'browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json', 'native-runtime.mjs',
-                 'windows-runtime.mjs', 'start-portal.mjs', 'acp-client.mjs', 'acp-session.mjs', 'restricted-control.mjs'):
-        if _file(host, 'scripts/' + name).read_bytes() != (PLUGINS / 'scripts' / name).read_bytes():
-            raise ValueError('managed Host file differs from release source: ' + name)
+    for name in ('start-host.mjs', 'start-cli.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
+                 'computer-use-runtime.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'start-portal.mjs',
+                 'acp-client.mjs', 'acp-session.mjs', 'restricted-control.mjs'):
+        _require_script(host, name)
+    if profile == 'computer-use-only':
+        _require_control_links(host)
 
     def verify(label, *args):
         result = subprocess.run([checker, *args], cwd=PLUGINS / 'scripts',

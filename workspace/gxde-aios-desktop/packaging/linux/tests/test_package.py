@@ -21,7 +21,7 @@ import build_deb
 from build_deb import (DEFAULT_MAINTAINER, SOURCE, environment, parallel_jobs, validate_cache,
                        validate_identity, write_control, write_documentation)
 from dependencies import DependencyError, external_computer_use, inspect_elf
-from host_profile import _require_layout, _require_provider, check_host
+from host_profile import PLUGINS, _require_control_links, _require_layout, _require_provider, check_host
 from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
                     inspect_payload, safe_member, verify_package)
 
@@ -318,6 +318,12 @@ class PackageContract(unittest.TestCase):
                                 browserSha256='a' * 64, browserTreeSha256='b' * 64)
                 manifest['versions']['chromium'] = '153.0.8010.12'
                 (host / 'browsers').mkdir()
+            scripts = host / 'scripts'
+            scripts.mkdir()
+            browser_files = ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json')
+            if actual != 'computer-use-only':
+                for name in browser_files:
+                    shutil.copy(PLUGINS / 'scripts' / name, scripts / name)
             for declared in profiles:
                 with self.subTest(actual=actual, declared=declared):
                     if actual == declared:
@@ -325,6 +331,25 @@ class PackageContract(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, 'mismatch'):
                             _require_layout(host, manifest, declared)
+            for name in browser_files:
+                path = scripts / name
+                if actual == 'computer-use-only':
+                    shutil.copy(PLUGINS / 'scripts' / name, path)
+                else:
+                    path.unlink()
+                with self.subTest(actual=actual, changed=name), self.assertRaisesRegex(ValueError, name):
+                    _require_layout(host, manifest, actual)
+                path.write_text('different release')
+                with self.subTest(actual=actual, stale=name), self.assertRaisesRegex(ValueError, name):
+                    _require_layout(host, manifest, actual)
+                path.unlink()
+                for target in ('absent', PLUGINS / 'scripts' / name):
+                    path.symlink_to(target)
+                    with self.subTest(actual=actual, link=name, target=target), self.assertRaisesRegex(ValueError, name):
+                        _require_layout(host, manifest, actual)
+                    path.unlink()
+                if actual != 'computer-use-only':
+                    shutil.copy(PLUGINS / 'scripts' / name, path)
             for key in manifest.keys() - {'versions'}:
                 with self.subTest(actual=actual, missing=key), self.assertRaisesRegex(ValueError, 'mismatch'):
                     _require_layout(host, {k: v for k, v in manifest.items() if k != key}, actual)
@@ -346,6 +371,20 @@ class PackageContract(unittest.TestCase):
                     member.unlink()
                 else:
                     member.mkdir()
+
+    def test_control_workspace_links_cannot_import_external_or_missing_payloads(self):
+        modules = self.stage / 'node_modules'
+        modules.mkdir()
+        (self.stage / 'packages/workspace').mkdir(parents=True)
+        (modules / 'gxde-plugin-workspace').symlink_to('../packages/workspace')
+        _require_control_links(self.stage)
+        link = modules / 'alias'
+        (self.root / 'external').mkdir()
+        for target in ('../scripts/browser-cache.mjs', '../../external', self.stage / 'packages/workspace', '..', 'alias'):
+            link.symlink_to(target)
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'Host link: node_modules/alias'):
+                _require_control_links(self.stage)
+            link.unlink()
 
     def test_disabled_capabilities_reject_stale_declarations(self):
         slim = {'browserExecutable': None, 'versions': {}}
