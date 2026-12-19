@@ -127,6 +127,16 @@ class InputAdmission(TemporaryInputs):
         with self.assertRaisesRegex(ValueError, 'regular local notice'):
             deployment.stage_notices(notices, contents)
 
+    def test_control_auditor_refuses_the_payload_node_even_through_an_alias(self):
+        host = self.root / 'host'
+        node = write_input(host, 'bin/node', 'not executed')
+        node.chmod(0o755)
+        alias = self.root / 'path'
+        alias.symlink_to(node.parent, target_is_directory=True)
+        with patch.dict(deployment.os.environ, PATH=str(alias)):
+            with self.assertRaisesRegex(ValueError, 'external build-host Node'):
+                deployment.control_auditor(host)
+
     def test_separate_toolkit_prefix_is_required(self):
         diagnostic = io.StringIO()
         with redirect_stderr(diagnostic), self.assertRaises(SystemExit) as rejected:

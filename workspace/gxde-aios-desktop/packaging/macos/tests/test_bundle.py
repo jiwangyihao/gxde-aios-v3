@@ -413,7 +413,8 @@ def main():
     link(runtime / 'node_modules/native-fixture/addon.node', deps=[support, qr], module=True)
     scripts = runtime / 'scripts'; scripts.mkdir()
     plugin_source = Path(__file__).resolve().parents[4] / 'gxde-aios-plugins'
-    for name in ('start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'):
+    bound_scripts = ('start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'computer-use-runtime.mjs')
+    for name in bound_scripts:
         shutil.copy2(plugin_source / 'scripts' / name, scripts / name)
     (runtime / 'package.json').write_text(json.dumps({'name': 'static-host-fixture', 'type': 'module'}))
     host_metadata = {'schemaVersion': 1, 'platform': 'darwin', 'arch': 'arm64',
@@ -561,7 +562,7 @@ def main():
         for key, value in previous.items():
             if value is None: os.environ.pop(key, None)
             else: os.environ[key] = value
-    for name in ('start-host.mjs', 'local-profile.mjs'):
+    for name in bound_scripts:
         script = runtime / 'scripts' / name
         with absent(script):
             script.write_text('// stale Host script\n')
@@ -607,6 +608,10 @@ def main():
             link(addon, module=True, minimum=minimum)
             reject('addon requires macOS ' + minimum, f'addon.node: macOS minos {minimum} exceeds deployment target 14.0')
             addon.unlink()
+    for name in ('libwidevinecdm.dylib', 'Google Chrome for Testing', 'dsh-cua-native'):
+        loose = link(c / 'Resources' / name)
+        reject('unmanaged copy outside Host: ' + name, 'outside the admitted application')
+        loose.unlink()
     with absent(c/'Info.plist'):
         info = plistlib.loads((out/'displaced').read_bytes())
         info['LSMinimumSystemVersionByArchitecture'] = {'arm64': '15.0'}
@@ -614,9 +619,9 @@ def main():
         reject('arm64 plist override', 'LSMinimumSystemVersion 14.0')
         (c/'Info.plist').unlink()
     browser = runtime / 'bin/browser'
-    assert verify(relocated, complete=False)['managedHost']['profile'] == 'slim'
+    assert verify(relocated, profile='slim')['managedHost']['profile'] == 'slim'
     try:
-        verify(relocated, complete=True)
+        verify(relocated, profile='complete')
     except ValueError as err:
         assert '--browser-cache' in str(err)
     else:
@@ -624,7 +629,7 @@ def main():
     link(browser)
     try:
         manifest.write_text(json.dumps({**host_metadata, 'browserExecutable': 'bin/browser'}))
-        reject('arbitrary arm64 binary cannot replace Chromium', '--browser-cache')
+        reject('arbitrary arm64 binary cannot replace Chromium', 'scripts/browser-pins.json')
         with absent(browser): reject('missing managed browser', 'bin/browser')
     finally:
         manifest.write_bytes(original_manifest); browser.unlink(); browser.parent.rmdir()

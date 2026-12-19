@@ -6,7 +6,7 @@ from pathlib import Path
 import plistlib
 import re
 
-from gxtk7_layout import read_json, sha
+from gxtk7_layout import fingerprint, read_json, sha
 from macho import MACOS_TARGET, inspect, version_string
 from qt_layout import local
 
@@ -22,6 +22,29 @@ FOREIGN_PACKAGES = ('gxde-dsh-computer-use', 'gxde-dsh-windows-consent', '@trycu
 CUA_VERSION = '0.2.2-rc.1'
 CUA_BUNDLE = 'f0879ec551751eaefd3402b3980575207183f0bf60590e02fb1591e34b740644'
 CUA_SHA256 = '87800c34d6fcacd26cf58b127c317df012245f6cace2d0b409452cb521c5f18d'
+# Digest of the three locked npm file inventories after omitting only native/bin/darwin-x64.
+# Bind the permission UI, Cordis patch and notices too, not just a self-reported file list.
+CUA_INVENTORY = '87f917c4acee8237113e0e31f3bae440b5daf44714ed55b9eeea7fdd78047cdd'
+PROFILES = {frozenset(): 'slim', frozenset({'chromium', 'computerUse'}): 'complete',
+            frozenset({'computerUse'}): 'computer-use-only', frozenset({'chromium'}): 'browser-use-only'}
+
+
+def add_profile_arguments(parser, *, default=None):
+    group = parser.add_mutually_exclusive_group()
+    for name in PROFILES.values():
+        group.add_argument('--' + name, dest='profile', action='store_const', const=name)
+    parser.set_defaults(profile=default)
+
+
+def excluded_packages(metadata):
+    # Legacy slim Hosts keep JS peers; the dedicated control distribution does not.
+    if 'computerUse' not in metadata:
+        return (*FOREIGN_PACKAGES, *PACKAGES)
+    if metadata['browserExecutable'] is None:
+        return (*FOREIGN_PACKAGES, *read_json(PINS)['browserVersions'],
+                '@deepseek-ai/dsh-experimental-browser-use-runtime',
+                '.bin/playwright', '.bin/playwright-core', '.bin/playwright-mcp')
+    return FOREIGN_PACKAGES
 
 
 def _regular(root, name):
@@ -123,7 +146,7 @@ def _computer_use(root, metadata):
             or not isinstance(capability.get('files'), dict)
             or any(metadata['versions'].get(name) != CUA_VERSION for name in (*PACKAGES, '@deepseek-ai/dsh-computer-use'))):
         raise ValueError('expected the official DSH macOS computerUse v2 binding')
-    _regular(root, 'scripts/computer-use-runtime.mjs')
+    _regular(root, 'node_modules/@deepseek-ai/cordis/lib/index.js')
     _regular(root, 'node_modules/@deepseek-ai/dsh-computer-use/lib/index.js')
     inventory = {}
     for name in PACKAGES:
@@ -145,6 +168,8 @@ def _computer_use(root, metadata):
                     raise ValueError(f'invalid computerUse member: {path.relative_to(root)}')
     if inventory != capability['files']:
         raise ValueError('computerUse.files does not match the installed DSH packages')
+    if fingerprint(inventory) != CUA_INVENTORY:
+        raise ValueError('computerUse packages differ from the official arm64 application and permission UI')
     _regular(root, f'node_modules/{BUNDLE}/cordis.patch.yml')
     native = Path('node_modules') / ADAPTER / 'native/bin/darwin-arm64'
     if set((root / native.parent).iterdir()) != {root / native}:
@@ -160,18 +185,27 @@ def _computer_use(root, metadata):
     return app
 
 
-def inspect_apps(root, metadata, complete):
-    """Auto-detect for CMake/static inspection. Delivery always specifies the intended profile."""
+def inspect_apps(root, metadata, profile):
+    """Validate both the selected applications and the absence of every unselected backend."""
+    versions = metadata['versions']
     browser = metadata['browserExecutable'] is not None
     computer = 'computerUse' in metadata
-    if any((root / 'node_modules' / name).exists() or name in metadata['versions'] for name in FOREIGN_PACKAGES):
-        raise ValueError('unexpected foreign computerUse package in the Darwin Host')
-    if browser != computer or (complete is not None and browser != complete):
-        raise ValueError('complete Host requires both --browser-cache and --computer-use; --slim requires neither')
-    if not browser:
-        if (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
-                or 'chromium' in metadata['versions'] or (root / 'browsers').exists()
-                or any(name in metadata['versions'] or (root / 'node_modules' / name).exists() for name in PACKAGES)):
-            raise ValueError('slim Host contains undeclared browser or computerUse components')
-        return {}
-    return {'chromium': _browser(root, metadata), 'computerUse': _computer_use(root, metadata)}
+    apps = {}
+    excluded = excluded_packages(metadata)
+    for name in versions:
+        if name in excluded or name.partition('/')[0] in FOREIGN_PACKAGES:
+            raise ValueError(f'unexpected capability package version in the Darwin Host: {name}')
+    for name in excluded:
+        if (root / 'node_modules' / name).exists():
+            raise ValueError(f'unexpected capability package in the Darwin Host: {name}')
+    if browser:
+        apps['chromium'] = _browser(root, metadata)
+    elif (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
+          or 'chromium' in versions or (root / 'browsers').exists()):
+        raise ValueError('Host contains undeclared browser components')
+    if computer:
+        apps['computerUse'] = _computer_use(root, metadata)
+    actual = PROFILES[frozenset(apps)]
+    if profile is not None and actual != profile:
+        raise ValueError(f'expected --{profile} Host, found --{actual}; check --browser-cache and --computer-use inputs')
+    return apps
