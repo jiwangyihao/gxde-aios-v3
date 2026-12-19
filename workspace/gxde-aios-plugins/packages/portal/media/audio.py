@@ -1,6 +1,6 @@
 """Offline, bounded processing of one confirmed audio/video attachment."""
 from contextlib import contextmanager
-from hashlib import sha256
+from hashlib import file_digest
 from http.client import HTTPConnection
 from io import BytesIO
 import json
@@ -10,6 +10,7 @@ import secrets
 import selectors
 import subprocess
 import tempfile
+import time
 import wave
 
 HERE = Path(__file__).resolve().parent
@@ -23,9 +24,16 @@ FFMPEG = '/usr/bin/ffmpeg'
 AUDIO_LIMIT = 8 * 1024 * 1024
 RATE = 16000
 SECONDS = 120
+STARTUP_SECONDS = 20
+STOP_SECONDS = 2
+# The desktop gives the whole probe 30 s. Include Demucs and hashing in
+# that budget; reserve time for both worker shutdown and helper exit.
+READY_SECONDS = 30 - STOP_SECONDS - 2
 
 
 def capabilities(kind, probe):
+    if probe:
+        deadline = time.monotonic() + READY_SECONDS
     offered = {}
     if kind == 'audio':
         try:
@@ -41,7 +49,7 @@ def capabilities(kind, probe):
             # Do not infer availability from installed files alone: the native
             # binding, acoustic model and VAD must actually load together.
             try:
-                with recognizer():
+                with recognizer(deadline=deadline):
                     pass
             except (OSError, ValueError, subprocess.SubprocessError):
                 return offered
@@ -49,34 +57,54 @@ def capabilities(kind, probe):
     return offered
 
 
+def _wait_for_worker(child, deadline):
+    with selectors.DefaultSelector() as selector:
+        selector.register(child.stdout, selectors.EVENT_READ)
+        started = time.monotonic()
+        if started >= deadline:
+            raise TimeoutError('recognizer')
+        if selector.select(min(STARTUP_SECONDS, deadline - started)):
+            return
+        if time.monotonic() >= deadline:
+            raise TimeoutError('recognizer')
+        # Linux schedstat counts runnable time waiting for a CPU, not sleep or
+        # blocked I/O. Credit only the worker main thread, once, never a sum
+        # over its inference threads. Missing stats fail closed at the caller.
+        _, queued_ns, _ = Path(f'/proc/{child.pid}/schedstat').read_text(encoding='ascii').split()
+        remaining = min(deadline, started + STARTUP_SECONDS + int(queued_ns) / 1e9) - time.monotonic()
+        if remaining <= 0 or not selector.select(remaining):
+            raise TimeoutError('recognizer')
+
+
 @contextmanager
-def recognizer():
+def recognizer(*, deadline=None):
+    if deadline is None:
+        deadline = time.monotonic() + READY_SECONDS
     config = {'dataRoot': str(MODELS), 'maxAudioBytes': RATE * SECONDS * 2 + 44}
     for key, (name, expected) in ASSETS.items():
         path = MODELS / name
         with path.open('rb') as model:
-            digest = sha256()
-            while chunk := model.read(1 << 20):
-                digest.update(chunk)
-            if digest.hexdigest() != expected:
+            if file_digest(model, 'sha256').hexdigest() != expected:
                 raise ValueError('model')
         config[key] = str(path)
     token = secrets.token_hex(32)
+    if time.monotonic() >= deadline:
+        raise TimeoutError('recognizer')
     with subprocess.Popen([NODE, WORKER, json.dumps(config)], env={'DSH_SPEECH_TOKEN': token},
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as child:
         try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(child.stdout, selectors.EVENT_READ)
-                if not selector.select(20):
-                    raise TimeoutError('recognizer')
-                port = json.loads(child.stdout.readline(256)).get('port')
-                if not isinstance(port, int) or not 0 < port <= 65535:
-                    raise ValueError('port')
+            _wait_for_worker(child, deadline)
+            # The worker emits one atomic JSON line. Never block waiting for
+            # a second write from a stalled or incompatible worker.
+            ready = json.loads(child.stdout.read1(256))
+            port = ready.get('port') if isinstance(ready, dict) else None
+            if type(port) is not int or not 0 < port <= 65535:
+                raise ValueError('port')
             yield port, token
         finally:
             child.terminate()
             try:
-                child.wait(timeout=2)
+                child.wait(timeout=STOP_SECONDS)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
