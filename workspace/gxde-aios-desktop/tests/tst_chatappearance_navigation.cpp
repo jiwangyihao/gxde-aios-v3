@@ -56,7 +56,21 @@ bool openMenuAction(QQuickWindow *main, const char *action)
     if (!QTest::qWaitFor([&] { return menu->property("opened").toBool() && menu->property("activeFocus").toBool(); }))
         return failed("menu did not acquire focus");
     auto *item = menu->findChild<QQuickItem *>(action);
-    if (!item || !item->window()) return failed("action has no window");
+    auto *owner = item ? item->property("menu").value<QObject *>() : nullptr;
+    if (!owner) return failed("action has no menu");
+    if (owner != menu) {
+        // Popup.Item attaches its actions to Main only when the submenu opens.
+        QTest::keyClick(main, Qt::Key_Down);
+        auto *entry = main->activeFocusItem();
+        if (!entry || entry->property("subMenu").value<QObject *>() != owner)
+            return failed("Down did not focus the action's submenu");
+        QTest::keyClick(main, Qt::Key_Right);
+        menu = owner;
+        if (!QTest::qWaitFor([&] { return menu->property("opened").toBool() && menu->property("activeFocus").toBool(); }))
+            return failed("submenu did not acquire focus");
+    }
+    if (item->window() != main || QGuiApplication::focusWindow() != main)
+        return failed("action does not belong to focused Main");
     for (int i = 0; i < menu->property("count").toInt() && !item->hasActiveFocus(); ++i) {
         const auto previous = menu->property("currentIndex").toInt();
         const auto *previousFocus = main->activeFocusItem();
