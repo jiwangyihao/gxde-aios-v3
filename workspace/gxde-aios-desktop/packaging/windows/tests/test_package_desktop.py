@@ -1,7 +1,10 @@
-"""Synthetic fixtures for the complete Windows x64 desktop packager."""
+"""Synthetic fixtures for the managed Windows x64 desktop editions."""
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr
+from itertools import combinations
+import io
 import hashlib
 import json
 from pathlib import Path
@@ -20,6 +23,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 
 import package_desktop
 import managed_capabilities as caps
+import verify
 from test_pe import _image
 
 
@@ -47,8 +51,8 @@ class PackageDesktopTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def _build_host(self, *, slim=False) -> Path:
-        host = self.root / "host"
+    def _build_host(self, *, computer=True, browser=True) -> Path:
+        host = self.root / f'host-{computer}-{browser}'
         node_bytes = bytes(_image(dll=False, machine=0x8664))
         license_bytes = b"Synthetic official Node license fixture\n"
         _write(host, "node_modules/node/bin/node.exe", node_bytes)
@@ -61,6 +65,8 @@ class PackageDesktopTests(unittest.TestCase):
         deps = json.loads((PLUGINS / "package.json").read_text(encoding="utf-8"))["dependencies"]
         versions = {}
         for name, spec in deps.items():
+            if computer and not browser and name in caps.BROWSER_PACKAGES:
+                continue
             version = spec if spec[0].isdigit() else "0.1.0"
             versions[name] = version
             _write(host, f"node_modules/{name}/package.json",
@@ -80,9 +86,12 @@ class PackageDesktopTests(unittest.TestCase):
             "versions": versions,
             'browserExecutable': None,
         }
-        browser_pins = {} if slim else self._add_capabilities(host, manifest)
-        for root in (host, self.source):
-            _write(root, 'scripts/browser-pins.json', json.dumps(browser_pins))
+        if computer:
+            self._add_computer_use(host, manifest)
+        if browser or not computer:
+            browser_pins = self._browser_packages(host, manifest, include_cache=browser)
+            for root in (host, self.source):
+                _write(root, 'scripts/browser-pins.json', json.dumps(browser_pins))
         _write(host, 'gxde-host-runtime.json', json.dumps(manifest))
         pin = {
             "executableSha256": hashlib.sha256(node_bytes).hexdigest(),
@@ -91,7 +100,15 @@ class PackageDesktopTests(unittest.TestCase):
         _write(self.source, 'scripts/windows-node-release.json', json.dumps(pin))
         return host
 
-    def _add_capabilities(self, host, manifest):
+    def test_control_only_gate_rejects_bundled_and_unpinned_verifiers(self):
+        host = self._build_host(computer=True, browser=False)
+        with self.assertRaisesRegex(ValueError, 'outside the candidate Host'):
+            package_desktop._require_control_only(host, host / 'node_modules/node/bin/node.exe')
+        other = _write(self.root, 'build/node.exe', 'different Node release')
+        with self.assertRaisesRegex(ValueError, 'pinned Windows x64 build Node'):
+            package_desktop._require_control_only(host, other)
+
+    def _add_computer_use(self, host, manifest):
         versions = manifest['versions']
         modules = host / 'node_modules'
         guard = package_desktop.read_json(caps.CONSENT / 'package.json')
@@ -111,9 +128,10 @@ class PackageDesktopTests(unittest.TestCase):
         _write(modules, '@deepseek-ai/dsh-computer-use/lib/types/brand.js', 'export {};\n')
         for name, pin in caps.CUA.items():
             entries = {
-                '@trycua/cua-driver-win32-x64-msvc': ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node'],
+                '@trycua/cua-driver-win32-x64-msvc': ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node', 'node-runtime-NOTICE.md'],
                 '@trycua/cua-driver': ['dist/index.js', 'dist/native/node-runtime.js'],
                 '@ubjs/node-win32-x64-msvc': ['uniffi-runtime-napi.win32-x64-msvc.node'],
+                '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native': ['lib/index.js', 'LICENSE'],
             }.get(name, ['lib/index.js'])
             package(name, pin['version'], entries)
         bound = {}
@@ -128,21 +146,32 @@ class PackageDesktopTests(unittest.TestCase):
                 caps.CUA[name]['runtimeSha256'] = caps._tree_digest(members)
         manifest['computerUse'] = {'schemaVersion': 2, 'package': caps.GUARD, 'provider': 'cua-driver-native', 'files': bound}
 
+    def _browser_packages(self, host, manifest, *, include_cache):
+        modules = host / 'node_modules'
+        versions = manifest['versions']
         browser_versions = {name: versions.get(name, '1.2.3') for name in caps.BROWSER_ENTRIES}
         for name, entries in caps.BROWSER_ENTRIES.items():
-            package(name, browser_versions[name], entries)
+            versions[name] = browser_versions[name]
+            _write(modules / name, 'package.json', json.dumps({'name': name, 'version': versions[name]}))
+            for entry in (*entries, 'LICENSE'):
+                _write(modules / name, entry, 'fixture\n')
+            if name in ('playwright', 'playwright-core'):
+                _write(modules / name, 'NOTICE', 'notice\n')
         descriptor = {'name': 'chromium', 'browserVersion': '123.0', 'revision': '999'}
         _write(modules, 'playwright-core/browsers.json', json.dumps({'browsers': [descriptor]}))
-        versions['chromium'] = descriptor['browserVersion']
+        pins = {'chromiumVersion': '123.0', 'browserRevision': '999', 'browserVersions': browser_versions}
         chrome = 'browsers/chromium-999/chrome-win64/'
         tree = {}
         for name, data in [('chrome.exe', bytes(_image())), ('chrome.dll', bytes(_image(dll=True))), ('First Run', b'')]:
-            _write(host, chrome + name, data)
+            if include_cache:
+                _write(host, chrome + name, data)
             tree['chrome-win64/' + name] = hashlib.sha256(data).hexdigest()
         exe, digest = tree['chrome-win64/chrome.exe'], caps._tree_digest(tree)
-        manifest.update(browserExecutable=chrome + 'chrome.exe', browserRevision='999', browserSha256=exe, browserTreeSha256=digest)
-        return {'chromiumVersion': '123.0', 'browserRevision': '999', 'browserVersions': browser_versions,
-                'targets': {'win32-x64': {'target': 'win64', 'executableSha256': exe, 'treeSha256': digest}}}
+        if include_cache:
+            versions['chromium'] = descriptor['browserVersion']
+            manifest.update(browserExecutable=chrome + 'chrome.exe', browserRevision='999', browserSha256=exe, browserTreeSha256=digest)
+        pins['targets'] = {'win32-x64': {'target': 'win64', 'executableSha256': exe, 'treeSha256': digest}}
+        return pins
 
     def _build_notices(self) -> Path:
         root = self.root / "notices"
@@ -207,7 +236,7 @@ class PackageDesktopTests(unittest.TestCase):
         desktop = self.root / 'bin'
         _write(desktop, 'gxde-aios-desktop.exe', bytes(_image()))
         archive = self.root / 'desktop.zip'
-        package_desktop._write_archive(archive, desktop, host, self._build_notices(), slim=False)
+        package_desktop._write_archive(archive, desktop, host, self._build_notices(), edition='complete')
         moved = self.root / 'Relocated Desktop'
         with ZipFile(archive) as z:
             z.extractall(moved)
@@ -255,13 +284,118 @@ class PackageDesktopTests(unittest.TestCase):
                     list(package_desktop.host_files(host))
 
     def test_slim_must_be_explicit_and_cannot_hide_a_partial_payload(self):
-        host = self._build_host(slim=True)
-        self.assertIn('scripts/start-host.mjs', list(package_desktop.host_files(host, slim=True)))
-        with self.assertRaisesRegex(ValueError, 'complete Windows release'):
+        host = self._build_host(computer=False, browser=False)
+        self.assertIn('scripts/start-host.mjs', list(package_desktop.host_files(host, edition='slim')))
+        with self.assertRaises(ValueError):
             list(package_desktop.host_files(host))
         _write(host, 'node_modules/gxde-dsh-windows-consent/index.mjs', 'export {};')
         with self.assertRaisesRegex(ValueError, 'unexpected computer-use'):
-            list(package_desktop.host_files(host, slim=True))
+            list(package_desktop.host_files(host, edition='slim'))
+
+    def test_each_zip_accepts_only_its_own_declared_and_installed_capabilities(self):
+        editions = {'complete': (True, True), 'slim': (False, False),
+                    'computer-use-only': (True, False), 'browser-use-only': (False, True)}
+        desktop = self.root / 'bin'
+        _write(desktop, 'gxde-aios-desktop.exe', bytes(_image()))
+        notices = self._build_notices()
+        for edition, (computer, browser) in editions.items():
+            with self.subTest(edition=edition):
+                host = self._build_host(computer=computer, browser=browser)
+                archive = self.root / (edition + '.zip')
+                package_desktop._write_archive(archive, desktop, host, notices, edition=edition)
+                moved = self.root / ('Moved ' + edition)
+                with ZipFile(archive) as z:
+                    z.extractall(moved)
+                installed = moved / 'host'
+                members = set(package_desktop.host_files(installed, installed=True, edition=edition))
+                self.assertEqual('node_modules/gxde-dsh-windows-consent/local-safety.ps1' in members, computer)
+                self.assertEqual('browsers/chromium-999/chrome-win64/chrome.exe' in members, browser)
+                self.assertEqual('node_modules/playwright-core/index.js' in members, edition != 'computer-use-only')
+                for wrong in editions.keys() - {edition}:
+                    with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                        list(package_desktop.host_files(installed, installed=True, edition=wrong))
+
+    def test_single_editions_reject_missing_members_and_undeclared_copies(self):
+        cases = {
+            'computer-use-only': (
+                ['node_modules/gxde-dsh-windows-consent/local-safety.ps1',
+                 'node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_sdk.dll',
+                 'node_modules/@trycua/cua-driver-win32-x64-msvc/node-runtime-NOTICE.md',
+                 'node_modules/@deepseek-ai/dsh-experimental-computer-use-cua-driver-native/LICENSE',
+                 'node_modules/@deepseek-ai/dsh-computer-use/lib/types/brand.js'],
+                ['Browsers/chromium-999/First Run', 'cache/CHROME.EXE', 'node_modules/playwright/index.js',
+                 'node_modules/other/node_modules/@playwright/mcp/index.js', 'node_modules/.bin/playwright-core.cmd',
+                 'node_modules/@deepseek-ai/dsh-experimental-browser-use-runtime/lib/index.js']),
+            'browser-use-only': (
+                ['browsers/chromium-999/chrome-win64/chrome.dll', 'node_modules/playwright-core/NOTICE',
+                 'node_modules/@playwright/mcp/cli.js', 'node_modules/playwright-core/browsers.json'],
+                ['node_modules/gxde-dsh-windows-consent/index.mjs', 'private/CUA_DRIVER_SDK.DLL',
+                 'node_modules/other/node_modules/@trycua/cua-driver/package.json',
+                 'node_modules/@ubjs/node-win32-x64-msvc/index.js']),
+        }
+        for edition, (missing, extra) in cases.items():
+            host = self._build_host(computer=edition == 'computer-use-only', browser=edition == 'browser-use-only')
+            for member in missing:
+                with self.subTest(edition=edition, missing=member):
+                    path = host / member
+                    content = path.read_bytes()
+                    path.unlink()
+                    with self.assertRaises(ValueError):
+                        list(package_desktop.host_files(host, edition=edition))
+                    path.write_bytes(content)
+            for member in [*extra, 'bin/gxde-computer-use', 'node_modules/@deepseek-ai/dsh-cua/package.json',
+                           'node_modules/@trycua/cua-driver-win32-arm64-msvc/package.json']:
+                with self.subTest(edition=edition, extra=member):
+                    path = _write(host, member, 'not part of the release')
+                    with self.assertRaises(ValueError):
+                        list(package_desktop.host_files(host, installed=True, edition=edition))
+                    path.unlink()
+                    for parent in path.parents:
+                        if parent == host or any(parent.iterdir()):
+                            break
+                        parent.rmdir()
+
+    def test_manifest_only_claims_and_foreign_bindings_are_rejected(self):
+        for computer in (True, False):
+            host = self._build_host(computer=computer, browser=not computer)
+            original = package_desktop.read_json(host / 'gxde-host-runtime.json')
+            versions = original['versions']
+            if computer:
+                edition = 'computer-use-only'
+                binding = original['computerUse']
+                changes = [{'browserExecutable': 'chrome.exe'}, {'browserRevision': '999'},
+                           {'browserTreeSha256': None}, {'browserSha256': '0' * 64},
+                           {'versions': {**versions, 'chromium': '123.0'}},
+                           {'versions': {**versions, 'playwright': '1.2.3'}},
+                           {'computerUse': {**binding, 'helper': '/usr/bin/gxde-computer-use'}},
+                           {'computerUse': {**binding, 'files': {}}}, {'computerUse': None}]
+            else:
+                edition = 'browser-use-only'
+                changes = [{'computerUse': None}, {'computerUse': {'package': caps.GUARD}},
+                           {'versions': {**versions, caps.GUARD: '1.0.0'}},
+                           {'versions': {**versions, '@trycua/cua-driver': '0.28.0'}},
+                           {'browserExecutable': None}, {'browserRevision': 'bad'}, {'browserSha256': '0' * 64}]
+            for change in changes:
+                with self.subTest(edition=edition, field=next(iter(change))):
+                    _write(host, 'gxde-host-runtime.json', json.dumps({**original, **change}))
+                    with self.assertRaises(ValueError):
+                        list(package_desktop.host_files(host, edition=edition))
+
+    def test_both_commands_reject_conflicting_editions_and_non_x64_releases(self):
+        build = ['--build', 'b', '--qt', 'q', '--gxtk7-prefix', 'g', '--notices', 'n', '--out', 'a.zip']
+        for module, args in [(package_desktop, build), (verify, ['--arch', 'x64', 'moved'])]:
+            for a, b in combinations(caps.EDITIONS, 2):
+                with self.subTest(command=module.__name__, flags=(a, b)), redirect_stderr(io.StringIO()) as stderr:
+                    with patch.object(sys, 'argv', [module.__name__, *args, '--' + a, '--' + b]), self.assertRaises(SystemExit) as err:
+                        module.main()
+                    self.assertEqual(err.exception.code, 2)
+                    self.assertIn('not allowed with argument', stderr.getvalue())
+        for edition in caps.EDITIONS:
+            with patch.object(sys, 'argv', ['verify', '--arch', 'arm64', '--' + edition, 'moved']), redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as err:
+                    verify.main()
+                self.assertEqual(err.exception.code, 2)
+                self.assertIn('requires x64', stderr.getvalue())
 
     def test_notices_and_verify_release_enforce_layout_and_launchers(self) -> None:
         host = self._build_host()
@@ -286,6 +420,11 @@ class PackageDesktopTests(unittest.TestCase):
             self.assertEqual(summary["status"], "passed")
             self.assertEqual(summary["desktopFiles"], 1)
             self.assertFalse(summary["appLaunched"])
+            _write(release, 'browser/chrome.exe', bytes(_image()))
+            with self.assertRaisesRegex(ValueError, 'unexpected Windows release member'):
+                package_desktop.verify_release(release)
+            (release / 'browser/chrome.exe').unlink()
+            (release / 'browser').rmdir()
 
             _write(release, "chat.cmd", b"@echo spoofed\r\n")
             with self.assertRaisesRegex(ValueError, "invalid chat entry"):

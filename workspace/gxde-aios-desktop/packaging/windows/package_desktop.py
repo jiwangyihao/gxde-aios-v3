@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 sys.dont_write_bytecode = True
 from deploy import ENTRY, stage_release
 from gxtk7 import file_info, local_file, read_json
-from managed_capabilities import check_capabilities
+from managed_capabilities import BROWSER_PACKAGES, add_edition_options, check_capabilities
 from pe import read_imports
 from qt_layout import _Stage
 from verify import verify
@@ -44,7 +45,7 @@ def selected(name):
     return not (name.startswith(pty + 'third_party/conpty/') and name.endswith(('.dll', '.exe', '.lib')))
 
 
-def host_files(root, *, installed=False, slim=False):
+def host_files(root, *, installed=False, edition='complete'):
     inventory = _Stage(root)
     manifest = read_json(inventory.require('gxde-host-runtime.json', 'managed desktop'))
     pin = read_json(PLUGINS / 'scripts/windows-node-release.json')
@@ -61,8 +62,11 @@ def host_files(root, *, installed=False, slim=False):
             raise ValueError(f'Host script does not match this source: {name}')
     versions = manifest['versions']
     for name, version in read_json(PLUGINS / 'package.json')['dependencies'].items():
+        # These dependencies must be absent, not optional, in the pruned control Host.
+        if edition == 'computer-use-only' and name in BROWSER_PACKAGES:
+            continue
         meta = read_json(inventory.require(f'node_modules/{name}/package.json', 'Host dependency'))
-        if (meta.get('name') != name or not meta.get('version') or versions.get(name) != meta['version']
+        if (not isinstance(meta, dict) or meta.get('name') != name or not meta.get('version') or versions.get(name) != meta['version']
                 or (version[0].isdigit() and version != meta['version'])):
             raise ValueError(f'Host dependency mismatch: {name}')
     for name in ('@deepseek-ai/dsh', '@deepseek-ai/dsh-computer-use'):
@@ -70,7 +74,7 @@ def host_files(root, *, installed=False, slim=False):
     inventory.require(f"notices/dsh-tui-{versions.get('@deepseek-harness-tui/dsh-tui')}.THIRD_PARTY_LICENSES", 'TUI notices')
     for name in STARTUP_BINARIES:
         inventory.require('node_modules/' + name, 'Windows Host startup')
-    check_capabilities(inventory, manifest, read_json(PLUGINS / 'scripts/browser-pins.json'), slim=slim)
+    check_capabilities(inventory, manifest, read_json(PLUGINS / 'scripts/browser-pins.json'), edition=edition)
     for name in inventory.files:
         if not selected(name):
             if installed:
@@ -83,6 +87,9 @@ def host_files(root, *, installed=False, slim=False):
 
 def notices(root):
     inventory = _Stage(root)
+    for name in inventory.files:
+        if name.lower().endswith(('.exe', '.dll', '.node', '.cmd', '.bat', '.ps1')):
+            raise ValueError(f'unexpected executable in notices: {name}')
     for name in NOTICES:
         inventory.require(name, 'Qt and compiler notices')
     for name in ('qt/qtwebsockets', 'msys2/qrencode', 'msys2/icu'):
@@ -91,19 +98,43 @@ def notices(root):
     return inventory.files
 
 
-def verify_release(root, *, slim=False):
+def _require_control_only(host, build_node):
+    # Resolve the release gate from the checkout, never from the candidate Host.
+    if not build_node:
+        raise ValueError('control-only admission requires the official Windows x64 build Node')
+    node = Path(build_node).resolve(strict=True)
+    host = host.resolve(strict=True)
+    pin = read_json(PLUGINS / 'scripts/windows-node-release.json')
+    if node.is_relative_to(host) or file_info(node)['sha256'] != pin['executableSha256']:
+        raise ValueError('expected the pinned Windows x64 build Node outside the candidate Host')
+    gate = (PLUGINS / 'scripts/runtime-manifest.mjs').as_uri()
+    script = ('const { installedRuntime, requireControlOnlyPayload } = await import(process.argv[1]);'
+              'requireControlOnlyPayload(installedRuntime(process.argv[2]));')
+    result = subprocess.run([node, '--no-addons', '--input-type=module', '--eval', script, gate, host],
+                            cwd=PLUGINS, env={k: os.environ[k] for k in ('SystemRoot', 'WINDIR') if k in os.environ})
+    if result.returncode:
+        raise ValueError('trusted Host validation rejected the control-only payload')
+
+
+def verify_release(root, *, edition='complete'):
+    allowed = {'bin', 'host', 'licenses', *(intent + '.cmd' for intent in INTENTS)}
+    for path in root.iterdir():
+        if path.name not in allowed:
+            raise ValueError(f'unexpected Windows release member: {path.name}')
     result = verify(root / 'bin', 'x64')
     for intent in INTENTS:
         if local_file(root, intent + '.cmd').read_bytes() != launcher(intent):
             raise ValueError(f'invalid {intent} entry')
-    count = sum(1 for _ in host_files(root / 'host', installed=True, slim=slim))
+    count = sum(1 for _ in host_files(root / 'host', installed=True, edition=edition))
+    if edition == 'computer-use-only':
+        _require_control_only(root / 'host', shutil.which('node.exe'))
     return {'status': result['status'], 'platform': result['platform'], 'appLaunched': False,
-            'edition': 'slim' if slim else 'complete',
+            'edition': edition,
             'hostFiles': count, 'notices': len(notices(root / 'licenses')), 'desktopFiles': len(result['provenance']['files'])}
 
 
-def _write_archive(archive, desktop, host, notice_root, *, slim):
-    members = sorted(host_files(host, slim=slim))
+def _write_archive(archive, desktop, host, notice_root, *, edition):
+    members = sorted(host_files(host, edition=edition))
     # Reproducible upstream notices can be dated at the Unix epoch, before DOS time.
     with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as z:
         for intent in INTENTS:
@@ -139,17 +170,19 @@ def package(args):
         stage_release(build, args.qt, desktop, args.runtime_dir, None, args.gxtk7_prefix,
                       'x64', HERE.parents[1], executable=exe)
         archive = Path(scratch) / output.name
-        _write_archive(archive, desktop, host, args.notices, slim=args.slim)
+        _write_archive(archive, desktop, host, args.notices, edition=args.edition)
+        if args.edition == 'computer-use-only':
+            _require_control_only(host, values.get('GXDE_BUILD_NODE'))
         archive.rename(output)
-    return {'archive': output.name, 'edition': 'slim' if args.slim else 'complete', **file_info(output)}
+    return {'archive': output.name, 'edition': args.edition, **file_info(output)}
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ('build', 'qt', 'gxtk7-prefix', 'notices', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
-    parser.add_argument('--slim', action='store_true', help='require a Host prepared without Computer Use or Chromium')
+    add_edition_options(parser, default='complete')
     args = parser.parse_args()
     try:
         print(json.dumps(package(args)))
