@@ -28,25 +28,33 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 > **第一优先：在 GXDE OS 逐项完成功能实机验收。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。Windows 原机已验同一会话收发和主托盘退出。Mac 的正式聊天窗已绘出可读内容并正常退出，前台点按待验。
 
-## GXDE OS 实机界面
+## 桌面界面
 
-| 摄影壁纸首页 | 提问卡：两项均未选 |
+### 聊天输入框
+
+以下画面来自 [`e02b2e4d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e02b2e4d381cdcec9571ea51124de3965a380cb9) 在 Debian 13.8 隔离 X11 环境中的应用原窗，使用合成会话，不是发行包或 GXDE OS 实机截图。[查看全部 23 张原图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#聊天输入框隔离)
+
+| 摄影壁纸首页 | 深色外观菜单 |
 | --- | --- |
-| ![摄影壁纸首页](docs/real-device-qa/images/current-home-light-photo.png) | ![提问卡：两项均未选](docs/real-device-qa/images/current-chat-question-unselected.png) |
+| ![摄影壁纸首页](docs/real-device-qa/images/R135-composer-home-light-photo.png) | ![深色外观菜单](docs/real-device-qa/images/R135-composer-menu-dark-appearance.png) |
 
-| 深色外观菜单 | Code：两个进行中的子任务均展开 |
+首页和菜单中的摄影作品为 Jim Peaco / National Park Service 拍摄的 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)（PD-USGov-NPS）。
+
+| 普通聊天：思考收起 | Code：两个进行中的子任务均展开 |
 | --- | --- |
-| ![深色外观菜单](docs/real-device-qa/images/current-menu-dark-appearance.png) | ![Code：两个进行中的子任务均展开](docs/real-device-qa/images/current-chat-code-two-live-children.png) |
-
-四张均为 `81409ecf` 的 GXDE OS 25.5 应用原窗，900×620，1×。首页和菜单使用 Jim Peaco / National Park Service 拍摄的 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)（PD-USGov-NPS）。[查看各页面实拍、受测版本及待补状态](docs/real-device-qa/GXDE-VISUAL-IMAGES.md)
-
-![普通聊天：浅色、无壁纸、思考收起](docs/real-device-qa/images/current-chat-collapsed.png)
-
-`34881735` 的 GXDE OS 原窗，只放行浅色无壁纸的思考收起态，不代表整场退出或其他画面通过。
+| ![浅色聊天窗，思考收起](docs/real-device-qa/images/R135-composer-chat-collapsed.png) | ![Code：两个进行中的子任务均展开](docs/real-device-qa/images/R135-composer-chat-code-two-live-children.png) |
 
 | 跟随系统：浅色 | 跟随系统：深色 |
 | --- | --- |
-| ![浅色聊天窗与已保存的背景](docs/real-device-qa/images/current-chat-theme-follow-light.png) | ![切换深色后的同一聊天窗](docs/real-device-qa/images/current-chat-theme-follow-dark.png) |
+| ![橙色背景上的浅色聊天窗](docs/real-device-qa/images/R135-composer-chat-theme-follow-light.png) | ![切换深色后的同一聊天窗](docs/real-device-qa/images/R135-composer-chat-theme-follow-dark.png) |
+
+切换会话后，输入框分别显示[会话 A 的草稿](docs/real-device-qa/images/R135-composer-chat-draft-alpha.png)和[会话 B 的草稿](docs/real-device-qa/images/R135-composer-chat-draft-bravo.png)。
+
+## GXDE OS 实机界面
+
+![提问卡：两项均未选](docs/real-device-qa/images/current-chat-question-unselected.png)
+
+提问卡取自 `81409ecf` 的 GXDE OS 25.5 应用原窗，900×620，1×。[查看各页面实拍、受测版本及待补状态](docs/real-device-qa/GXDE-VISUAL-IMAGES.md)
 
 [聊天配色和背景恢复](docs/real-device-qa/PROGRESS.md#聊天配色和背景恢复)：重启后仍能切换明暗，关闭桌面合成时窗外底色不会透进窗口。
 
