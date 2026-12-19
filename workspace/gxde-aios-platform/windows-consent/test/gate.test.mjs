@@ -61,6 +61,29 @@ test('local observe lease permits only exact-window reads, not control, routes o
   assert.equal(calls, 1)
 })
 
+test('observe denies dispatch when either deadline is reached while awaiting a valid window check', async t => {
+  const { local, gate } = context(t); local.approved = true
+  let wall = 0, monotonic = 0
+  t.mock.method(Date, 'now', () => wall)
+  t.mock.method(performance, 'now', () => monotonic)
+  const ttlMs = 10000
+  for (const clock of ['wall', 'monotonic']) {
+    let reads = 0
+    const observe = () => gate.run(read, bounds, exec, () => ++reads)
+    await gate.acquire(permission('observe', ttlMs), exec)
+    wall += ttlMs - 1; monotonic += ttlMs - 1
+    assert.equal(await observe(), 1)
+    const pending = observe() // Local.check has answered; run resumes in a microtask.
+    if (clock === 'wall') wall++
+    else monotonic++
+    await assert.rejects(pending, { code: 'denied', message: /expired/ })
+    assert.deepEqual(gate.snapshot(), { state: 'idle', reason: 'expired' })
+    wall++; monotonic++
+    await assert.rejects(observe(), /No local window lease/)
+    assert.equal(reads, 1)
+  }
+})
+
 test('expiry aborts in-flight work, rejects late success and denies subsequent work', async t => {
   const { local, gate } = context(t); local.approved = true
   await gate.acquire(permission('control', 30), exec)

@@ -21,10 +21,15 @@ export class WindowGate {
       this.#invalidate(event.event)
     })
   }
-  snapshot() {
+  #currentLease() {
     const lease = this.#lease
-    if (lease && performance.now() >= lease.deadline) this.#invalidate('expired')
-    return this.#lease ? { state: 'active', pid: lease.pid, window_id: lease.window_id,
+    if (lease && (Date.now() >= lease.expiresAt || performance.now() >= lease.deadline))
+      this.#invalidate('expired')
+    return this.#lease
+  }
+  snapshot() {
+    const lease = this.#currentLease()
+    return lease ? { state: 'active', pid: lease.pid, window_id: lease.window_id,
       level: lease.level, expiresAt: lease.expiresAt } : this.#stopped
       ? { state: 'stopped', source: this.#stopSource ?? 'provider-disposed' }
       : { state: 'idle', ...(this.#reason ? { reason: this.#reason } : {}) }
@@ -67,8 +72,7 @@ export class WindowGate {
   async run(name, args, exec, invoke) {
     this.#live()
     if (this.#busy) throw denied('Another Windows operation is pending')
-    this.snapshot()
-    const lease = this.#lease, method = name.startsWith(prefix) ? name.slice(prefix.length) : ''
+    const lease = this.#currentLease(), method = name.startsWith(prefix) ? name.slice(prefix.length) : ''
     if (!lease || lease.owner !== exec?.agent) throw denied('No local window lease for this live agent')
     if (!reads.has(method) && !inputs.has(method)) throw denied('This operation is not bounded to the locally approved window')
     if (!target(args) || args.pid !== lease.pid || args.window_id !== lease.window_id ||
@@ -88,10 +92,12 @@ export class WindowGate {
       }
       this.#live(); signal.throwIfAborted()
       // Session labels are lifecycle only. The private label cannot acquire or restore permission.
-      const result = await invoke({ ...args, session: lease.session }, signal)
+      const bounded = { ...args, session: lease.session }
+      // A valid native reply can arrive after expiry, before the timer has run.
+      if (this.#currentLease() !== lease) throw denied('Windows local permission expired before dispatch')
+      const result = await invoke(bounded, signal)
       signal.throwIfAborted()
-      this.snapshot()
-      if (this.#lease !== lease) throw denied('Windows local permission expired or was revoked during execution')
+      if (this.#currentLease() !== lease) throw denied('Windows local permission expired or was revoked during execution')
       return result
     } finally { this.#busy = undefined }
   }
