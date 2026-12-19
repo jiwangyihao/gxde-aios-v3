@@ -18,7 +18,7 @@ SOURCE = Path(__file__).resolve().parents[2].parent / 'gxde-aios-plugins/package
 MEDIA_PATH = 'usr/libexec/gxde-aios/portal-media'
 HOST_PATH = 'usr/libexec/gxde-aios/host'
 MANIFEST = 'gxde-portal-media.json'
-SOURCE_FILES = ('gxde-portal-media', 'audio.py', 'background.py', 'vocals.py', 'model-lock.json',
+SOURCE_FILES = ('gxde-portal-media', 'audio.py', 'transcribe.cjs', 'background.py', 'vocals.py', 'model-lock.json',
                 'background-lock.json', 'licenses/Background-Apache-2.0.txt', 'licenses/rembg-MIT.txt',
                 'demucs-lock.json', 'licenses/Demucs-MIT.txt',
                 'licenses/FunASR-MODEL-LICENSE.txt', 'licenses/Silero-MIT.txt', 'licenses/NOTICE.txt')

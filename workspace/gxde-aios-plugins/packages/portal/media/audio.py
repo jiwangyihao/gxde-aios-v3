@@ -1,22 +1,18 @@
 """Offline, bounded processing of one confirmed audio/video attachment."""
-from contextlib import contextmanager
 from hashlib import file_digest
-from http.client import HTTPConnection
-from io import BytesIO
 import json
 import os
 from pathlib import Path
-import secrets
 import selectors
 import subprocess
 import tempfile
 import time
-import wave
 
 HERE = Path(__file__).resolve().parent
 MODULES = HERE.parent / 'host/node_modules'
 NODE = MODULES / 'node/bin/node'
 WORKER = MODULES / '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice/lib/worker.js'
+TRANSCRIBER = HERE / 'transcribe.cjs'
 MODELS = HERE / 'sensevoice'
 ASSETS = {key: (asset['name'], asset['sha256']) for key, asset in
           json.loads((HERE / 'model-lock.json').read_text(encoding='utf-8'))['assets'].items()}
@@ -44,13 +40,13 @@ def capabilities(kind, probe):
             if available(probe):
                 offered['extract_vocals'] = (AUDIO_LIMIT, extract_vocals)
     if (os.access(FFMPEG, os.X_OK) and os.access(NODE, os.X_OK) and WORKER.is_file()
+            and TRANSCRIBER.is_file()
             and all((MODELS / name).is_file() for name, _ in ASSETS.values())):
         if probe:
             # Do not infer availability from installed files alone: the native
             # binding, acoustic model and VAD must actually load together.
             try:
-                with recognizer(deadline=deadline):
-                    pass
+                _recognize(b'', deadline=deadline)
             except (OSError, ValueError, subprocess.SubprocessError):
                 return offered
         offered['transcribe'] = (30 << 20, transcribe)
@@ -76,31 +72,30 @@ def _wait_for_worker(child, deadline):
             raise TimeoutError('recognizer')
 
 
-@contextmanager
-def recognizer(*, deadline=None):
+def _recognize(pcm, *, deadline=None):
     if deadline is None:
         deadline = time.monotonic() + READY_SECONDS
-    config = {'dataRoot': str(MODELS), 'maxAudioBytes': RATE * SECONDS * 2 + 44}
+    config = {}
     for key, (name, expected) in ASSETS.items():
         path = MODELS / name
         with path.open('rb') as model:
             if file_digest(model, 'sha256').hexdigest() != expected:
                 raise ValueError('model')
         config[key] = str(path)
-    token = secrets.token_hex(32)
     if time.monotonic() >= deadline:
         raise TimeoutError('recognizer')
-    with subprocess.Popen([NODE, WORKER, json.dumps(config)], env={'DSH_SPEECH_TOKEN': token},
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as child:
+    with subprocess.Popen([NODE, TRANSCRIBER, WORKER, json.dumps(config)], env={},
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         try:
             _wait_for_worker(child, deadline)
-            # The worker emits one atomic JSON line. Never block waiting for
-            # a second write from a stalled or incompatible worker.
-            ready = json.loads(child.stdout.read1(256))
-            port = ready.get('port') if isinstance(ready, dict) else None
-            if type(port) is not int or not 0 < port <= 65535:
-                raise ValueError('port')
-            yield port, token
+            if child.stdout.read(1) != b'1':
+                raise ValueError('recognizer')
+            if not pcm:
+                return b''
+            text, _ = child.communicate(pcm, timeout=90)
+            if child.returncode or len(text) > 1 << 20:
+                raise ValueError('recognition')
+            return text
         finally:
             child.terminate()
             try:
@@ -138,21 +133,7 @@ def _decode(data):
 
 
 def transcribe(data):
-    pcm = _decode(data)
-    audio = BytesIO()
-    with wave.open(audio, 'wb') as wav:
-        wav.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
-        wav.writeframes(pcm)
-    with recognizer() as (port, token):
-        connection = HTTPConnection('127.0.0.1', port, timeout=90)
-        try:
-            connection.request('POST', '/transcribe', audio.getvalue(), {'Authorization': 'Bearer ' + token})
-            reply = connection.getresponse()
-            if reply.status != 200:
-                raise ValueError('recognition')
-            text = json.loads(reply.read(1 << 20))['text'].strip()
-        finally:
-            connection.close()
+    text = _recognize(_decode(data))
     if not text:
         raise ValueError('no-speech')
-    return text.encode('utf-8')
+    return text
