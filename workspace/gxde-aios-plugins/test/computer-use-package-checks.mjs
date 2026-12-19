@@ -209,6 +209,7 @@ export async function checkComputerUsePackage(parent) {
     assert.throws(() => requireControlOnlyPayload({ ...solo, manifest: { ...solo.manifest, ...metadata } }), /must not declare a browser/);
   }
   for (const path of ['browsers/stray', 'bin/chrome.exe', 'node_modules/.bin/playwright-mcp.exe',
+    'scripts/browser-cache.mjs', 'scripts/browser-runtime.mjs', 'scripts/browser-pins.json',
     'node_modules/@deepseek-ai/dsh-browser-use/package.json', 'node_modules/@deepseek-ai/dsh-base/node_modules/playwright-core/package.json']) {
     const fixture = await hostFixture(parent);
     fixture.runtime.manifest.browserExecutable = null;
@@ -216,6 +217,21 @@ export async function checkComputerUsePackage(parent) {
     assert.throws(() => requireControlOnlyPayload(fixture.runtime), /Control-only Host contains/, path);
     requireComputerUsePayload(fixture.runtime); // Probing control is independent of release-profile checks.
   }
+  const metadata = join(solo.root, 'package.json');
+  const original = await readFile(metadata);
+  for (const record of [{ dependencies: { 'playwright-core': '1' } }, { optionalDependencies: { alias: 'npm:@playwright/mcp@0.0.80' } },
+    { peerDependencies: { '@deepseek-ai/dsh-browser-use': '*' } }, { bundledDependencies: ['playwright'] },
+    { main: './scripts/browser-runtime.mjs' }, { exports: { '.': { import: './node_modules/playwright/index.mjs' } } },
+    { bin: { prepare: './scripts/browser-cache.mjs' } }, { scripts: { postinstall: 'npx playwright install' } }]) {
+    await writeFile(metadata, JSON.stringify(record));
+    assert.throws(() => requireControlOnlyPayload(solo), /browser reference/, JSON.stringify(record));
+  }
+  await writeFile(metadata, original);
+  const nested = join(solo.root, 'node_modules/@deepseek-ai/dsh-base/node_modules/alias/package.json');
+  await put(nested, JSON.stringify({ name: '@deepseek-ai/dsh-experimental-browser-use-runtime' }));
+  assert.throws(() => requireControlOnlyPayload(solo), /browser reference.*alias/);
+  await writeFile(nested, JSON.stringify({ name: 'default-browser', devDependencies: { playwright: '^1.49.0' },
+    scripts: { 'install:ci': 'npm ci && npx playwright install --with-deps' } }));
   await put(join(solo.root, 'third_party/chromium/LICENSE'), 'attribution');
   assert.equal(requireControlOnlyPayload(solo).providerName, 'gxde-computer-use-linux');
   for (const broken of ['helper', 'provider']) {

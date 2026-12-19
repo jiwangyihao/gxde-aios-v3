@@ -15,8 +15,9 @@ const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
 const browserVersions = ['playwright', 'playwright-core', '@playwright/mcp',
   '@deepseek-ai/dsh-browser-use', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp'];
 export const browserPackages = Object.freeze([...browserVersions, '@deepseek-ai/dsh-experimental-browser-use-runtime']);
+export const browserScripts = Object.freeze(['browser-runtime.mjs', 'browser-cache.mjs', 'browser-pins.json']);
 export const browserLauncher = /^playwright(?:-core|-mcp)?(?:\.(?:bunx|exe|cmd|ps1))?$/i;
-const optionalVersions = new Set(['chromium', ...browserVersions,
+const optionalVersions = new Set(['chromium', ...browserPackages,
   '@deepseek-ai/dsh-computer-use', ...Object.keys(computerUseTargets[process.platform]?.versions ?? {})]);
 
 function relativeFile(value, label) {
@@ -135,6 +136,45 @@ export function requireInstalledComputerUse(runtime) {
   return binding;
 }
 
+// A renamed package or an npm alias can still install the browser backend. Ignore
+// upstream devDependencies and test scripts: they do not participate in Host startup.
+function checkControlPackage(path) {
+  const pkg = JSON.parse(readFileSync(path, 'utf8'));
+  const reject = name => { throw new Error(`Control-only Host contains a browser reference in ${path}: ${name}`); };
+  const check = name => {
+    if (name === 'chromium' || browserPackages.includes(name)) reject(name);
+  };
+  check(pkg.name);
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+    for (const [name, spec] of Object.entries(pkg[field] ?? {})) {
+      check(name);
+      if (typeof spec === 'string' && spec.startsWith('npm:')) check(spec.slice(4).replace(/@[^@/]*$/, ''));
+    }
+  }
+  for (const names of [pkg.bundleDependencies, pkg.bundledDependencies]) {
+    if (Array.isArray(names)) names.forEach(check);
+  }
+  function checkEntry(value) {
+    if (typeof value === 'string') {
+      const target = value.replaceAll('\\', '/');
+      const marker = 'node_modules/';
+      const specifier = target.includes(marker) ? target.slice(target.lastIndexOf(marker) + marker.length) : target;
+      if (browserScripts.includes(target.slice(target.lastIndexOf('/') + 1))
+        || browserPackages.some(name => specifier === name || specifier.startsWith(name + '/'))) reject(value);
+    } else if (value && typeof value === 'object') {
+      for (const target of Object.values(value)) checkEntry(target);
+    }
+  }
+  if (pkg.bin && typeof pkg.bin === 'object') {
+    for (const name of Object.keys(pkg.bin)) if (browserLauncher.test(name)) reject(name);
+  }
+  for (const target of [pkg.bin, pkg.main, pkg.exports, pkg.imports]) checkEntry(target);
+  for (const key of ['preinstall', 'install', 'postinstall', 'prestart', 'start', 'poststart']) {
+    const command = pkg.scripts?.[key];
+    if (command && /(?:^|[\s/\\])(?:playwright(?:-core|-mcp)?|browser-(?:runtime|cache)\.mjs)(?:\s|$)/.test(command)) reject(key);
+  }
+}
+
 /** Release gate only: an installed dual-capability Host can still use control if its browser is damaged. */
 export function requireControlOnlyPayload(runtime) {
   const { root, manifest } = runtime;
@@ -143,6 +183,11 @@ export function requireControlOnlyPayload(runtime) {
     throw new Error('Control-only Host must not declare a browser');
   }
   if (lstatSync(join(root, 'browsers'), { throwIfNoEntry: false })) throw new Error('Control-only Host contains browsers');
+  for (const name of browserScripts) {
+    if (lstatSync(join(root, 'scripts', name), { throwIfNoEntry: false })) {
+      throw new Error('Control-only Host contains a browser script or pin: ' + name);
+    }
+  }
 
   // Check nested packages and launchers, including materialized Windows shims. A directory
   // named chromium containing a third-party LICENSE is not a browser executable.
@@ -157,6 +202,10 @@ export function requireControlOnlyPayload(runtime) {
         throw new Error('Control-only Host contains a browser component: ' + join(directory, name));
       }
       if (entry.isDirectory()) checkTree(join(directory, name), name);
+      else if (name === 'package.json') {
+        const path = join(directory, name);
+        checkControlPackage(entry.isSymbolicLink() ? runtimeFile(runtime, relative(root, path).split(sep).join('/'), 'package metadata') : path);
+      }
     }
   }
   checkTree(root);

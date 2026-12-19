@@ -1,4 +1,4 @@
-"""Static checks for the two editions of the managed Windows x64 Host."""
+"""Static admission of independently packaged Windows x64 Host capabilities."""
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +18,29 @@ BROWSER_ENTRIES = {
     'playwright': ('index.js', 'index.mjs'),
     'playwright-core': ('index.js', 'index.mjs', 'lib/coreBundle.js', 'lib/utilsBundle.js'),
 }
+BROWSER_PACKAGES = {*BROWSER_ENTRIES, '@deepseek-ai/dsh-experimental-browser-use-runtime'}
+BROWSER_COMMANDS = {'playwright', 'playwright-core', 'playwright-mcp'}
+EDITIONS = {
+    # (Computer Use, Browser Use)
+    'complete': (True, True),
+    'slim': (False, False),
+    'computer-use-only': (True, False),
+    'browser-use-only': (False, True),
+}
+DRIVER_BINARIES = {
+    'cua_driver_sdk.dll': '@trycua/cua-driver-win32-x64-msvc',
+    'cua_driver_node_runtime.node': '@trycua/cua-driver-win32-x64-msvc',
+    'uniffi-runtime-napi.win32-x64-msvc.node': '@ubjs/node-win32-x64-msvc',
+    'local-safety.ps1': GUARD,
+}
+
+
+def add_edition_options(parser, *, default=None):
+    group = parser.add_mutually_exclusive_group()
+    for name, (computer, browser) in EDITIONS.items():
+        group.add_argument('--' + name, dest='edition', action='store_const', const=name,
+                           help=f'managed x64 Host: Windows consent/driver={computer}, Chromium={browser}')
+    parser.set_defaults(edition=default)
 
 
 def _tree_digest(files):
@@ -38,10 +61,10 @@ def _package(stage, versions, name, expected):
 
 def _computer_use(stage, manifest, packages):
     binding = manifest.get('computerUse')
-    if (not isinstance(binding, dict) or binding.get('schemaVersion') != 2
-            or binding.get('package') != GUARD or binding.get('provider') != 'cua-driver-native'
-            or not isinstance(binding.get('files'), dict)):
-        raise ValueError('complete Windows release requires the GXDE Windows consent binding (--computer-use)')
+    if (not isinstance(binding, dict) or set(binding) != {'schemaVersion', 'package', 'provider', 'files'}
+            or binding['schemaVersion'] != 2 or binding['package'] != GUARD
+            or binding['provider'] != 'cua-driver-native' or not isinstance(binding['files'], dict)):
+        raise ValueError('expected the GXDE Windows consent binding (--computer-use)')
     versions = manifest['versions']
     source = read_json(CONSENT / 'package.json')
     _package(stage, versions, GUARD, source['version'])
@@ -60,7 +83,7 @@ def _computer_use(stage, manifest, packages):
     for name, pin in CUA.items():
         _package(stage, versions, name, pin['version'])
         runtime = {path: digest for path, digest in packages[name].items()
-                   if path.endswith(('.js', '.mjs', '.cjs', '.dll', '.node', '.json'))
+                   if path.lower().endswith(('.js', '.mjs', '.cjs', '.dll', '.node', '.json', '.exe', '.ps1', '.cmd', '.bat'))
                    or path in ('NOTICE', 'LICENSE', 'node-runtime-NOTICE.md')}
         if _tree_digest(runtime) != pin['runtimeSha256']:
             raise ValueError(f'incomplete or modified official Windows runtime: {name}')
@@ -70,25 +93,33 @@ def _computer_use(stage, manifest, packages):
         raise ValueError('computerUse.files does not match the installed Windows packages')
 
 
-def _browser(stage, manifest, pins, files):
-    versions = manifest['versions']
-    target = pins['targets']['win32-x64']
-    revision, version = pins['browserRevision'], pins['chromiumVersion']
-    root = f'browsers/chromium-{revision}/'
-    exe = f"chrome-{target['target']}/chrome.exe"
-    if (manifest.get('browserExecutable') != root + exe or manifest.get('browserRevision') != revision
-            or versions.get('chromium') != version or manifest.get('browserSha256') != target['executableSha256']
-            or manifest.get('browserTreeSha256') != target['treeSha256']):
-        raise ValueError('complete Windows release requires the pinned Chromium (--browser-cache)')
+def _browser_packages(stage, versions, pins):
+    # The legacy slim Host still ships the JS chain; only the control-only Host omits it.
     for name, entries in BROWSER_ENTRIES.items():
         _package(stage, versions, name, pins['browserVersions'][name])
         for entry in entries:
             stage.require(f'node_modules/{name}/{entry}', 'managed Browser Use')
+        stage.require(f'node_modules/{name}/LICENSE', 'Browser Use notices')
+    for name in ('playwright', 'playwright-core'):
+        stage.require(f'node_modules/{name}/NOTICE', 'Playwright notices')
     descriptor = read_json(stage.require('node_modules/playwright-core/browsers.json', 'Playwright'))
     browsers = descriptor.get('browsers') if isinstance(descriptor, dict) else None
     chromium = [row for row in browsers if isinstance(row, dict) and row.get('name') == 'chromium'] if isinstance(browsers, list) else []
-    if len(chromium) != 1 or chromium[0].get('revision') != revision or chromium[0].get('browserVersion') != version:
+    if (len(chromium) != 1 or chromium[0].get('revision') != pins['browserRevision']
+            or chromium[0].get('browserVersion') != pins['chromiumVersion']):
         raise ValueError('Playwright browsers.json does not describe the pinned Chromium')
+
+
+def _browser(stage, manifest, pins, files):
+    target = pins['targets']['win32-x64']
+    revision = pins['browserRevision']
+    root = f'browsers/chromium-{revision}/'
+    exe = f"chrome-{target['target']}/chrome.exe"
+    if (manifest.get('browserExecutable') != root + exe or manifest.get('browserRevision') != revision
+            or manifest['versions'].get('chromium') != pins['chromiumVersion']
+            or manifest.get('browserSha256') != target['executableSha256']
+            or manifest.get('browserTreeSha256') != target['treeSha256']):
+        raise ValueError('expected the pinned Chromium (--browser-cache)')
     if any(not name.startswith(root) for name in files):
         raise ValueError('unexpected browser outside the pinned Chromium directory')
     # First Run in the upstream archive is legitimately zero bytes. _Stage already
@@ -98,25 +129,51 @@ def _browser(stage, manifest, pins, files):
         raise ValueError('incomplete or modified official Windows Chromium tree')
 
 
-def check_capabilities(stage, manifest, pins, *, slim):
-    versions = manifest['versions']
-    packages = {name: {} for name in (*CUA, GUARD)}
-    browsers = []
-    for name in (*OTHER_BACKENDS, *(packages if slim else ())):
-        if name in versions or ('node_modules/' + name).casefold() in stage.spellings:
+def _check_package(name, *, computer, control_only, nested=False):
+    if name in OTHER_BACKENDS or name == GUARD or name in CUA or name.startswith(('@trycua/', '@ubjs/')):
+        if not computer or nested or (name != GUARD and name not in CUA):
             raise ValueError(f'unexpected computer-use package in this Windows edition: {name}')
-    if 'bin/gxde-computer-use' in stage.spellings:
-        raise ValueError('Linux computer-use helper is not part of Windows')
-    if slim:
-        if ('computerUse' in manifest or manifest.get('browserExecutable', False) is not None
-                or {'browserRevision', 'browserSha256', 'browserTreeSha256'} & manifest.keys()
-                or 'chromium' in versions or 'browsers' in stage.spellings):
-            raise ValueError('--slim requires a Host prepared without --computer-use and --browser-cache')
-        return
+    if name in BROWSER_PACKAGES and (control_only or nested):
+        raise ValueError(f'unexpected Browser Use package: {name}')
+
+
+def check_capabilities(stage, manifest, pins, *, edition):
+    computer, browser = EDITIONS[edition]
+    control_only = computer and not browser
+    versions = manifest['versions']
+    if not computer and 'computerUse' in manifest:
+        raise ValueError(f'--{edition} requires a Host without --computer-use')
+    if not browser and (manifest.get('browserExecutable', False) is not None
+                        or {'browserRevision', 'browserSha256', 'browserTreeSha256'} & manifest.keys()
+                        or 'chromium' in versions or 'browsers' in stage.spellings):
+        raise ValueError(f'--{edition} requires a Host without --browser-cache')
+    for name in versions:
+        _check_package(name.casefold(), computer=computer, control_only=control_only)
+    if not control_only:
+        _browser_packages(stage, versions, pins)
+
+    # Check nested package roots as well: Node resolves them before a top-level copy.
+    for path in stage.directories:
+        parent, marker, name = path.casefold().rpartition('node_modules/')
+        if marker and name.count('/') == (1 if name.startswith('@') else 0):
+            _check_package(name, computer=computer, control_only=control_only, nested=bool(parent))
+
+    packages = {name: {} for name in (*CUA, GUARD)} if computer else {}
+    browsers = []
     for path in stage.files:
-        if path.casefold().startswith('browsers/'):
+        key = path.casefold()
+        filename = key.rsplit('/', 1)[-1]
+        if control_only and '/.bin/' in key and filename.partition('.')[0] in BROWSER_COMMANDS:
+            raise ValueError(f'unexpected Browser Use command: {path}')
+        if filename in ('gxde-computer-use', 'gxde-computer-use.exe'):
+            raise ValueError('Linux computer-use helper is not part of Windows')
+        if filename in DRIVER_BINARIES and (not computer or path != f'node_modules/{DRIVER_BINARIES[filename]}/{filename}'):
+            raise ValueError(f'unexpected Windows driver or consent file: {path}')
+        if key.startswith('browsers/'):
             browsers.append(path)
-        if not path.startswith('node_modules/'):
+        elif filename in ('chrome.exe', 'chrome.dll', 'chromium.exe', 'headless_shell.exe', 'msedge.exe'):
+            raise ValueError(f'unexpected browser outside the managed cache: {path}')
+        if not computer or not path.startswith('node_modules/'):
             continue
         member = path[len('node_modules/'):]
         parts = member.split('/', 2 if member.startswith('@') else 1)
@@ -124,10 +181,12 @@ def check_capabilities(stage, manifest, pins, *, slim):
         if name not in packages:
             continue
         relative = parts[-1]
-        if 'node_modules/' in relative:
-            if relative.split('node_modules/', 1)[1].startswith(('@deepseek-ai/', '@trycua/', '@ubjs/')):
+        if 'node_modules/' in relative.casefold():
+            if relative.casefold().split('node_modules/', 1)[1].startswith(('@deepseek-ai/', '@trycua/', '@ubjs/')):
                 raise ValueError(f'private Windows driver or registry copy: {path}')
             continue
         packages[name][relative] = file_info(stage.root / path)['sha256']
-    _computer_use(stage, manifest, packages)
-    _browser(stage, manifest, pins, browsers)
+    if computer:
+        _computer_use(stage, manifest, packages)
+    if browser:
+        _browser(stage, manifest, pins, browsers)

@@ -17,12 +17,15 @@ sys.dont_write_bytecode = True
 from macho import MACOS_TARGET, audit_links, check_upstream_member, inspect, version_string
 from qt_layout import audit_qt, local
 from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
-from managed_apps import PROFILES, add_profile_arguments, excluded_packages, inspect_apps
+from managed_apps import BROWSER_LAUNCHER, PROFILES, add_profile_arguments, excluded_packages, inspect_apps
 
 
 APP = 'gxde-aios-desktop'
 HOST_ROOT = Path('Resources/gxde-aios/host')
 PLUGINS = Path(__file__).resolve().parents[3] / 'gxde-aios-plugins'
+HOST_SCRIPTS = ('scripts/start-host.mjs', 'scripts/local-profile.mjs', 'scripts/runtime-manifest.mjs',
+                'scripts/computer-use-runtime.mjs')
+CONTROL_SCRIPTS = (*HOST_SCRIPTS, 'scripts/native-runtime.mjs', 'scripts/windows-runtime.mjs')
 REQUIRED_HOST_PACKAGES = ('node', '@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
                           'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace',
                           'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance')
@@ -43,15 +46,20 @@ def _runtime_file(root, value, label, *, executable=False):
 
 def _runtime_links(root, apps, excluded):
     # Package/workspace links are allowed, but must survive moving the entire payload.
+    control_only = apps.keys() == {'computerUse'}
     pending = [root]
     while pending:
-        with os.scandir(pending.pop()) as entries:
+        directory = pending.pop()
+        check_launchers = control_only and os.path.basename(directory) == '.bin'
+        with os.scandir(directory) as entries:
             for entry in entries:
                 check_upstream_member(entry.name, entry.path, apps)
+                if check_launchers and BROWSER_LAUNCHER.fullmatch(entry.name):
+                    raise ValueError(f'unexpected browser launcher in control-only Host: {entry.path}')
                 if entry.name == 'node_modules' and Path(entry.path) != root / 'node_modules':
                     modules = Path(entry.path)
                     for name in excluded:
-                        if (modules / name).exists():
+                        if os.path.lexists(modules / name):
                             raise ValueError(f'unexpected nested capability package: {modules / name}')
                 if entry.is_symlink():
                     path = Path(entry.path)
@@ -70,6 +78,10 @@ def _runtime_links(root, apps, excluded):
                         raise ValueError(f'managed host {name}: broken or cyclic symlink') from error
                     if not actual.is_relative_to(root):
                         raise ValueError(f'managed host {name}: symlink leaves the managed payload')
+                    if control_only and entry.name == '.bin' and actual.is_dir():
+                        for launcher in actual.iterdir():
+                            if BROWSER_LAUNCHER.fullmatch(launcher.name):
+                                raise ValueError(f'unexpected browser launcher in control-only Host: {path / launcher.name}')
                 elif entry.is_dir():
                     pending.append(entry.path)
                 elif not entry.is_file():
@@ -115,14 +127,14 @@ def inspect_runtime(root, architecture, *, profile=None):
     entry = _runtime_file(root, metadata.get('entry'), 'entry')
     if metadata['entry'] != 'scripts/start-host.mjs':
         raise ValueError('managed host entry must be scripts/start-host.mjs')
-    # Bind both the profile decision and the code enforcing local selection and consent.
-    for name in (metadata['entry'], 'scripts/local-profile.mjs', 'scripts/runtime-manifest.mjs',
-                 'scripts/computer-use-runtime.mjs'):
+    if 'browserExecutable' not in metadata:
+        raise ValueError('managed host manifest must declare browserExecutable or null')
+    # Bind the full validator import graph even when no browser scripts are shipped.
+    control_only = 'computerUse' in metadata and metadata['browserExecutable'] is None
+    for name in CONTROL_SCRIPTS if control_only else HOST_SCRIPTS:
         path = entry if name == metadata['entry'] else _runtime_file(root, name, 'Host script')
         if path != root / name or path.read_bytes() != (PLUGINS / name).read_bytes():
             raise ValueError(f'managed host script does not match this source: {name}')
-    if 'browserExecutable' not in metadata:
-        raise ValueError('managed host manifest must declare browserExecutable or null')
     browser = (None if metadata['browserExecutable'] is None else
                _runtime_file(root, metadata['browserExecutable'], 'browser executable', executable=True))
     _executable_image(node, 'managed host Node executable')

@@ -9,7 +9,7 @@ Prepare PAYLOAD on the same Mac with the release plugins checkout:
 Deployment defaults to --complete (both inputs). For --slim omit both optional inputs.
 For --computer-use-only pass only --computer-use to package-host; for --browser-use-only
 pass only --browser-cache CACHE. Each choice requires a matching, freshly prepared PAYLOAD.
-The control-only audit runs the source checkout's validator with build-host Node >=24.9 on PATH.
+The control-only audit requires the release checkout's pinned build-host Node on PATH.
 Pass --addon-inputs DIR for the pinned macOS 14 require-builtin rebuild (see require_builtin.py).
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
   python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD \
@@ -41,7 +41,7 @@ sys.dont_write_bytecode = True
 from macho import MACOS_TARGET, bundle_images, inspect, version_string
 from require_builtin import BINARY, stage_require_builtin
 from managed_apps import add_profile_arguments
-from verify import APP, HOST_ROOT, PLUGINS, inspect_runtime, verify
+from verify import APP, CONTROL_SCRIPTS, HOST_ROOT, PLUGINS, inspect_runtime, verify
 from qt_layout import REQUIRED_MODULES
 from gxtk7_layout import bundle_path, inspect_install, stage_toolkit_import, stage_toolkit_native
 
@@ -375,18 +375,24 @@ def sign_copy(bundle, images, run):
     run(['/usr/bin/codesign', '--verify', '--deep', '--strict', bundle])
 
 
-def control_auditor(root):
+def control_auditor(root, payload_node):
     # Neither the Node executable nor the verifier may come from the payload being admitted.
     found = shutil.which('node')
     node = Path(found).resolve(strict=True) if found else None
-    if node is None or node.is_relative_to(root.resolve()):
+    if node is None or node.is_relative_to(root.resolve()) or node.samefile(payload_node):
         raise ValueError('--computer-use-only requires an external build-host Node on PATH')
     source = PLUGINS / 'scripts/runtime-manifest.mjs'
-    if inside(source, root):
-        raise ValueError('control-only verifier must be outside the managed payload')
+    if inside(source, root) or any((PLUGINS / name).resolve(strict=True) != PLUGINS / name
+                                   for name in ('package.json', *CONTROL_SCRIPTS)):
+        raise ValueError('control-only verifier must use canonical sources outside the managed payload')
+    version = json.loads((PLUGINS / 'package.json').read_text(encoding='utf-8'))['dependencies']['node']
     return [node, '--input-type=module', '--eval',
-            'const {installedRuntime, requireControlOnlyPayload} = await import(process.argv[1]);'
-            'requireControlOnlyPayload(installedRuntime(process.argv[2]));', source.as_uri()]
+            'const gate = await import(process.argv[1]);'
+            'const runtime = gate.installedRuntime(process.argv[3]);'
+            'if (process.versions.node !== process.argv[2] || runtime.manifest.versions.node !== process.argv[2]) '
+            'throw new Error(`Control-only audit requires build and payload Node ${process.argv[2]}`);'
+            'gate.requireInstalledPackages(runtime);'
+            'gate.requireControlOnlyPayload(runtime);', source.as_uri(), version]
 
 
 def verify_upstream(apps, run):
@@ -480,7 +486,7 @@ def deploy(args):
             require_qt_version(qt_version, toolkit)
             result['qtVersion'] = qt_version
             if args.profile == 'computer-use-only':
-                auditor = control_auditor(runtime['root'])
+                auditor = control_auditor(runtime['root'], runtime['node'])
                 run([*auditor, runtime['root']])
             verify_upstream(runtime['apps'], run)
             selected_host = select_host(runtime['root'], work)

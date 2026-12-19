@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Audit a relocated native Windows directory without Qt, PATH searches or a GUI.
+"""Audit a relocated native Windows directory without Qt or a GUI.
 
     python -B packaging/windows/verify.py --arch arm64 "Moved Release"
+
+Control-only releases also require the pinned external Windows x64 Node on PATH.
 
 A passing result verifies the on-disk layout and PE dependencies, not a Windows launch.
 """
@@ -15,6 +17,7 @@ from pe import audit_pe
 from qt_layout import audit_qt
 from gxtk7 import audit_gxtk7
 from evidence import audit_receipt
+from managed_capabilities import add_edition_options
 
 
 def verify(root, architecture):
@@ -27,19 +30,18 @@ def verify(root, architecture):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     allow_abbrev=False)
     parser.add_argument("directory", type=Path)
     parser.add_argument('--arch', choices=('x64', 'arm64'), required=True)
-    edition = parser.add_mutually_exclusive_group()
-    edition.add_argument('--complete', action='store_true', help='check the x64 desktop, managed Host, Windows consent, Chromium and notices')
-    edition.add_argument('--slim', action='store_true', help='check the x64 desktop and Host without optional capabilities')
+    add_edition_options(parser)
     args = parser.parse_args()
     try:
-        if args.complete or args.slim:
+        if args.edition is not None:
             if args.arch != 'x64':
                 parser.error('the managed Windows release requires x64')
             from package_desktop import verify_release
-            result = verify_release(args.directory, slim=args.slim)
+            result = verify_release(args.directory, edition=args.edition)
         else:
             result = verify(args.directory, args.arch)
         print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -7,10 +7,9 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { browserLauncher, browserPackages, installedRuntime, requireComputerUsePayload, requireControlOnlyPayload,
+import { browserLauncher, browserPackages, browserScripts, installedRuntime, requireComputerUsePayload, requireControlOnlyPayload,
   requireInstalledPackages, requireInstalledNativeModules,
   runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
-import { browserTarget, inspectBrowserCache } from './browser-runtime.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 import { requireWindowsPE } from './windows-runtime.mjs';
 import { computerUseFiles, computerUseHelper as computerUseHelperFile, computerUseHelperVersion, computerUsePackage,
@@ -28,7 +27,7 @@ const nativeChildEnv = () => process.platform === 'win32'
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]])) : {};
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'gxde-plugin-modelscope', 'gxde-plugin-session-deletion']);
 const hostScripts = ['start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
-  'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs', 'browser-runtime.mjs', 'browser-cache.mjs', 'browser-pins.json'];
+  'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);
@@ -153,10 +152,11 @@ async function selectLinuxGlibcBinaries(staging) {
 
 async function browserInput(cache, destination) {
   if (cache === undefined) return null;
-  if (typeof cache !== 'string' || !cache.trim()) throw new Error('--browser-cache requires a Playwright cache root');
+  if (typeof cache !== 'string' || !cache.trim()) throw new Error('--browser-cache requires a managed Chromium cache root');
   try {
     const root = await realpath(resolve(cache));
     if (inside(root, await canonicalOutput(destination))) throw new Error('--output must be outside the browser cache');
+    const { browserTarget, inspectBrowserCache } = await import('./browser-runtime.mjs');
     const target = browserTarget();
     const binding = inspectBrowserCache(root, target);
     return { source: join(root, target.browserDirectory, target.folder), target, binding };
@@ -175,9 +175,23 @@ async function copyBrowser(staging, input, versions) {
   return binding;
 }
 
-// Keep the frozen install intact until Bun finishes. Its hoisted browser subtree is exclusive to
-// the two browser roots; remove both Unix links and materialized Windows shims before finishLinks.
-async function omitBrowser(staging) {
+// Project the two roots and their exclusive closure out of the private install only.
+// Use the pinned Bun JSONC parser; keep every other resolution, integrity and patch frozen.
+async function controlOnlyInstall(staging, source) {
+  const { stdout } = await run('bun', ['--eval',
+    'process.stdout.write(JSON.stringify(Bun.JSONC.parse(await Bun.file("bun.lock").text())))'], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
+  const lock = JSON.parse(stdout);
+  for (const name of browserPackages) {
+    delete source.dependencies[name];
+    delete lock.workspaces[''].dependencies[name];
+    delete lock.packages[name];
+  }
+  await writeFile(join(staging, 'package.json'), JSON.stringify(source));
+  await writeFile(join(staging, 'bun.lock'), JSON.stringify(lock));
+}
+
+// Recovery copies an already installed, receipt-bound tree. Never change that input.
+async function omitInstalledBrowser(staging) {
   const modules = join(staging, 'node_modules');
   for (const bin of await readdir(join(modules, '.bin'))) {
     if (browserLauncher.test(bin)) await rm(join(modules, '.bin', bin));
@@ -371,7 +385,9 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
   await mkdir(dirname(destination), { recursive: true });
   const staging = await realpath(await mkdtemp(join(dirname(destination), '.gxde-host-runtime-')));
   try {
-    for (const name of ['package.json', 'bun.lock', 'bunfig.toml']) await copyFile(join(root, name), join(staging, name));
+    await copyFile(join(root, 'bunfig.toml'), join(staging, 'bunfig.toml'));
+    if (controlOnly && !installed) await controlOnlyInstall(staging, source);
+    else for (const name of ['package.json', 'bun.lock']) await copyFile(join(root, name), join(staging, name));
     if (!installed) {
       for (const name of ['vendor', 'patches']) await cp(join(root, name), join(staging, name), { recursive: true });
       // Bun rejects a frozen pruned-workspace lock. Preserve install metadata until it finishes.
@@ -382,6 +398,7 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
     }
     if (installed) {
       await copyInstalledDependencies(installed, staging, workspaces);
+      if (controlOnly) await omitInstalledBrowser(staging);
     } else {
       const filters = [source.name, ...selectedWorkspaces].flatMap(name => ['--filter', name]);
       const { stdout, stderr } = await run('bun', ['install', '--production', '--frozen-lockfile', '--backend=copyfile', ...filters], {
@@ -400,7 +417,9 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
       }
     }
     await mkdir(join(staging, 'scripts'));
-    for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    for (const file of controlOnly ? hostScripts : [...hostScripts, ...browserScripts]) {
+      await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    }
     if (process.platform === 'linux') {
       for (const file of ['start-cli.mjs', 'acp-client.mjs', 'acp-session.mjs']) {
         await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
@@ -418,7 +437,6 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
       restrictedBinding = { format: 'gxde.restricted-command.v1', worker, workerSha256: await fileSha256(join(staging, worker)) };
     }
     const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
-    if (controlOnly) await omitBrowser(staging);
     // Resolve native bundle entries only after Windows workspace junctions become portable directories.
     if (process.platform === 'win32') await finishLinks(staging, discarded);
     // Materialize the package's one authoritative bundle against this payload. Relative
@@ -514,7 +532,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       'install-receipt-sha256': { type: 'string' }, 'node-distribution': { type: 'string' },
       'restricted-commands': { type: 'boolean', default: false },
     } });
-    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use] [--restricted-commands]\n'
+    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <managed-browser-cache>] [--computer-use] [--restricted-commands]\n'
       + 'Linux --computer-use requires --computer-use-provider <unpacked-provider> --computer-use-helper <absolute-staging-root>/usr/bin/gxde-computer-use --computer-use-version 1.1.0. Windows and macOS use their native locked packages.\n'
       + 'Build the selected runtime packages first. Uses the frozen production lock, or read-only --installed-source with --install-receipt and --install-receipt-sha256. Windows requires the exact official --node-distribution (defaults beside the packager Node) for complete notices. Restricted commands are opt-in, native Linux x64 only, and require a local GNU C compiler and GNU ld; the default package never builds or exports a worker.\n');
     else process.stdout.write(`Prepared host runtime: ${await packageHost({
