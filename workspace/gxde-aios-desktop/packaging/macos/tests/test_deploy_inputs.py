@@ -212,11 +212,12 @@ class CMakeInputs(TemporaryInputs):
         prefix = work / 'private install'
         result = self.configure([CMAKE, '-S', view / '../mascot-packs', '-B', pack_build])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        resources = 'Contents/Resources' if sys.platform == 'darwin' else 'share'
+        pack = prefix / resources / 'gxde-aios/mascots/spark.sparky/mascot.json'
         for component in ('Desktop', 'MascotSparky'):
             result = self.configure([CMAKE, '--install', pack_build, '--prefix', prefix,
                                      '--component', component])
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            pack = prefix / 'share/gxde-aios/mascots/spark.sparky/mascot.json'
             if component == 'Desktop':
                 self.assertFalse(pack.exists())
             else:
