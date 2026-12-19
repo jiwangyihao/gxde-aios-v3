@@ -6,7 +6,10 @@ Fresh build (explicit native SDK/dependency prefixes; PREFIX must not exist):
 Prepare PAYLOAD on the same Mac with the release plugins checkout:
   node scripts/browser-cache.mjs prepare --browser-cache CACHE
   node scripts/package-host.mjs --output PAYLOAD --browser-cache CACHE --computer-use
-For a slim build omit both optional inputs to package-host and pass --slim to deploy.py.
+Deployment defaults to --complete (both inputs). For --slim omit both optional inputs.
+For --computer-use-only pass only --computer-use to package-host; for --browser-use-only
+pass only --browser-cache CACHE. Each choice requires a matching, freshly prepared PAYLOAD.
+The control-only audit runs the source checkout's validator with build-host Node >=24.9 on PATH.
 Pass --addon-inputs DIR for the pinned macOS 14 require-builtin rebuild (see require_builtin.py).
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
   python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD \
@@ -37,7 +40,8 @@ import tempfile
 sys.dont_write_bytecode = True
 from macho import MACOS_TARGET, bundle_images, inspect, version_string
 from require_builtin import BINARY, stage_require_builtin
-from verify import APP, HOST_ROOT, inspect_runtime, verify
+from managed_apps import add_profile_arguments
+from verify import APP, HOST_ROOT, PLUGINS, inspect_runtime, verify
 from qt_layout import REQUIRED_MODULES
 from gxtk7_layout import bundle_path, inspect_install, stage_toolkit_import, stage_toolkit_native
 
@@ -371,8 +375,22 @@ def sign_copy(bundle, images, run):
     run(['/usr/bin/codesign', '--verify', '--deep', '--strict', bundle])
 
 
+def control_auditor(root):
+    # Neither the Node executable nor the verifier may come from the payload being admitted.
+    found = shutil.which('node')
+    node = Path(found).resolve(strict=True) if found else None
+    if node is None or node.is_relative_to(root.resolve()):
+        raise ValueError('--computer-use-only requires an external build-host Node on PATH')
+    source = PLUGINS / 'scripts/runtime-manifest.mjs'
+    if inside(source, root):
+        raise ValueError('control-only verifier must be outside the managed payload')
+    return [node, '--input-type=module', '--eval',
+            'const {installedRuntime, requireControlOnlyPayload} = await import(process.argv[1]);'
+            'requireControlOnlyPayload(installedRuntime(process.argv[2]));', source.as_uri()]
+
+
 def verify_upstream(apps, run):
-    if apps:
+    if 'computerUse' in apps:
         # Chrome for Testing is linker-signed, not an independently sealed .app. Its full
         # byte/link tree is verified against the source pins before and after deployment.
         run(['/usr/bin/codesign', '--verify', '--deep', '--strict', apps['computerUse']])
@@ -392,6 +410,8 @@ def verify_chromium_images(contents, browser, images, run):
                 run(['/usr/bin/codesign', '--verify', '--strict', standalone])
                 standalone.unlink()
                 checked += 1
+    if not checked:
+        raise ValueError('no Chromium images found for signature verification')
     return checked
 
 
@@ -400,7 +420,7 @@ def arguments(argv=None):
     for flag in ('prefix', 'qt', 'gxtk7-prefix', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
     parser.add_argument('--notices', type=Path, help='additional redistribution notices (UTF-8 files)')
-    parser.add_argument('--slim', action='store_true', help='require a Host without Chromium or Computer Use')
+    add_profile_arguments(parser, default='complete')
     parser.add_argument('--addon-inputs', type=Path, help='pinned macOS require-builtin sources (see require_builtin.py)')
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
@@ -427,7 +447,7 @@ def deploy(args):
     required_file(qt / 'plugins/platforms', 'libqcocoa.dylib')
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
-    runtime = inspect_runtime(args.host_runtime, 'arm64', complete=not args.slim)
+    runtime = inspect_runtime(args.host_runtime, 'arm64', profile=args.profile)
     third_party = args.notices.resolve(strict=True) if args.notices else None
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
@@ -439,7 +459,7 @@ def deploy(args):
         raise ValueError('CMake not found; use --cmake /absolute/path/to/cmake')
     prefix.mkdir(mode=0o700)  # Refuse an existing prefix, even if empty; never overwrite a previous package.
     result = {'status': 'failed', 'appLaunched': False, 'notarized': False, 'signing': 'not yet signed',
-              'profile': 'slim' if args.slim else 'complete',
+              'profile': args.profile,
               'source': 'existing managed developer bundle' if existing else 'native CMake Desktop install',
               'hostInputManifestSha256': sha(runtime['manifest']), 'hostVersions': runtime['metadata']['versions']}
     try:
@@ -459,6 +479,9 @@ def deploy(args):
             qt_version = subprocess.check_output([qtpaths, '--query', 'QT_VERSION'], cwd=work, env=env, text=True).strip()
             require_qt_version(qt_version, toolkit)
             result['qtVersion'] = qt_version
+            if args.profile == 'computer-use-only':
+                auditor = control_auditor(runtime['root'])
+                run([*auditor, runtime['root']])
             verify_upstream(runtime['apps'], run)
             selected_host = select_host(runtime['root'], work)
             bundle_images(selected_host)  # Reject invalid native code/links before CMake copies the payload.
@@ -503,10 +526,10 @@ def deploy(args):
                     shutil.copy2(SOURCE.parent / 'gxde-aios-plugins/packages/workspace' / name, notices / name)
             if third_party:
                 stage_notices(third_party, contents)
-            staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64', complete=not args.slim)
+            staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64', profile=args.profile)
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
-            # Keep both original upstream signatures out of Qt deployment, rewriting and lipo.
+            # Keep selected upstream signatures out of Qt deployment, rewriting and lipo.
             for role, path in staged_runtime['apps'].items():
                 path.rename(work / role)
             toolkit_edges(contents, toolkit, run)
@@ -557,11 +580,15 @@ def deploy(args):
             result['signing'] = 'ad hoc (-), verified locally; no Developer ID or notarization'
             # Relocate under a different parent before checking. Publish the whole bundle only after the audit.
             relocated = work/'relocated package'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); app.rename(relocated)
-            result['audit'] = verify(relocated, complete=not args.slim)
+            result['audit'] = verify(relocated, profile=args.profile)
+            if args.profile == 'computer-use-only':
+                run([*auditor, relocated / 'Contents' / HOST_ROOT])
+                result['controlOnlyVerifierSha256'] = sha(PLUGINS / 'scripts/runtime-manifest.mjs')
             apps = result['audit']['managedHost']['applications']
             verify_upstream({role: relocated / 'Contents' / path for role, path in apps.items()}, run)
-            if apps:
+            if 'computerUse' in apps:
                 result['computerUseSignatureVerified'] = True
+            if 'chromium' in apps:
                 result['chromiumImageSignaturesVerified'] = verify_chromium_images(
                     relocated / 'Contents', relocated / 'Contents' / apps['chromium'],
                     result['audit']['machO']['images'], run)

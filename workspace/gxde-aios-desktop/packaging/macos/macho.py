@@ -186,7 +186,22 @@ def inspect(path, *, fingerprint_payload=False):
             raise ValueError(f'{path}: {error}') from error
 
 
-def bundle_images(contents):
+def check_upstream_member(name, path, upstream):
+    """Reject loose or duplicated native components, including outside the managed Host."""
+    leaf = name.casefold()
+    if (leaf.startswith(('google chrome for testing', 'widevine', 'libwidevine'))
+            or leaf in ('chromium.app', 'chrome', 'chrome-headless-shell', 'google chrome.app')
+            or leaf == 'chromium' and not os.path.isdir(path)):
+        role = 'chromium'
+    elif leaf in ('dsh computer use.app', 'dsh-cua-native'):
+        role = 'computerUse'
+    else:
+        return
+    if role not in upstream or not Path(path).is_relative_to(upstream[role]):
+        raise ValueError(f'unexpected {role} component outside the admitted application: {path}')
+
+
+def bundle_images(contents, *, upstream=None):
     contents = Path(contents)
     if contents.is_symlink() or not contents.is_dir():
         raise ValueError('missing or non-local Contents directory')
@@ -199,6 +214,8 @@ def bundle_images(contents):
         edges = directories[parent] = []
         for name in children + files:
             item = parent / name
+            if upstream is not None:
+                check_upstream_member(name, item, upstream)
             mode = item.lstat().st_mode
             if stat.S_ISLNK(mode):
                 if Path(os.readlink(item)).is_absolute():
@@ -249,7 +266,7 @@ def _system(ref):
 
 def audit_links(contents, executable, dynamic_roots, runtime=None, *, upstream=None):
     contents = contents.resolve(strict=True)
-    images = bundle_images(contents)
+    images = bundle_images(contents, upstream=upstream)
     executable = executable.resolve(strict=True)
     if executable not in images or images[executable].kind != 'execute':
         raise ValueError('main executable is not an arm64 macOS MH_EXECUTE image')

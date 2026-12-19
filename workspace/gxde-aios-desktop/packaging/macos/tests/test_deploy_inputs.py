@@ -127,6 +127,16 @@ class InputAdmission(TemporaryInputs):
         with self.assertRaisesRegex(ValueError, 'regular local notice'):
             deployment.stage_notices(notices, contents)
 
+    def test_control_auditor_refuses_the_payload_node_even_through_an_alias(self):
+        host = self.root / 'host'
+        node = write_input(host, 'bin/node', 'not executed')
+        node.chmod(0o755)
+        alias = self.root / 'path'
+        alias.symlink_to(node.parent, target_is_directory=True)
+        with patch.dict(deployment.os.environ, PATH=str(alias)):
+            with self.assertRaisesRegex(ValueError, 'external build-host Node'):
+                deployment.control_auditor(host)
+
     def test_separate_toolkit_prefix_is_required(self):
         diagnostic = io.StringIO()
         with redirect_stderr(diagnostic), self.assertRaises(SystemExit) as rejected:
@@ -202,11 +212,12 @@ class CMakeInputs(TemporaryInputs):
         prefix = work / 'private install'
         result = self.configure([CMAKE, '-S', view / '../mascot-packs', '-B', pack_build])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        resources = 'Contents/Resources' if sys.platform == 'darwin' else 'share'
+        pack = prefix / resources / 'gxde-aios/mascots/spark.sparky/mascot.json'
         for component in ('Desktop', 'MascotSparky'):
             result = self.configure([CMAKE, '--install', pack_build, '--prefix', prefix,
                                      '--component', component])
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            pack = prefix / 'share/gxde-aios/mascots/spark.sparky/mascot.json'
             if component == 'Desktop':
                 self.assertFalse(pack.exists())
             else:

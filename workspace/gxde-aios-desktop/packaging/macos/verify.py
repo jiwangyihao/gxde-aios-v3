@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Statically audit a GXDE macOS bundle, including after moving it away from its SDK.
 
-Usage: python3 -B verify.py [--complete | --slim] /path/to/gxde-aios-desktop.app
+Usage: python3 -B verify.py [--complete | --slim | --computer-use-only | --browser-use-only] BUNDLE.app
+Without a profile flag, identify the installed applications and check each one.
 Prints one JSON receipt. No Qt, Apple tools, GUI, certificate or network required.
 """
 import argparse
@@ -13,10 +14,10 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from macho import MACOS_TARGET, audit_links, inspect, version_string
+from macho import MACOS_TARGET, audit_links, check_upstream_member, inspect, version_string
 from qt_layout import audit_qt, local
 from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
-from managed_apps import inspect_apps
+from managed_apps import PROFILES, add_profile_arguments, excluded_packages, inspect_apps
 
 
 APP = 'gxde-aios-desktop'
@@ -40,12 +41,18 @@ def _runtime_file(root, value, label, *, executable=False):
     return path
 
 
-def _runtime_links(root):
+def _runtime_links(root, apps, excluded):
     # Package/workspace links are allowed, but must survive moving the entire payload.
     pending = [root]
     while pending:
         with os.scandir(pending.pop()) as entries:
             for entry in entries:
+                check_upstream_member(entry.name, entry.path, apps)
+                if entry.name == 'node_modules' and Path(entry.path) != root / 'node_modules':
+                    modules = Path(entry.path)
+                    for name in excluded:
+                        if (modules / name).exists():
+                            raise ValueError(f'unexpected nested capability package: {modules / name}')
                 if entry.is_symlink():
                     path = Path(entry.path)
                     name = path.relative_to(root)
@@ -84,7 +91,7 @@ def _reject_json_constant(value):
     raise ValueError(f'invalid JSON constant: {value}')
 
 
-def inspect_runtime(root, architecture, *, complete=None):
+def inspect_runtime(root, architecture, *, profile=None):
     """Inspect the existing managed-host schema and native images without starting them."""
     if architecture != 'arm64':
         raise ValueError('this managed-host verifier supports only the arm64 desktop target')
@@ -108,9 +115,10 @@ def inspect_runtime(root, architecture, *, complete=None):
     entry = _runtime_file(root, metadata.get('entry'), 'entry')
     if metadata['entry'] != 'scripts/start-host.mjs':
         raise ValueError('managed host entry must be scripts/start-host.mjs')
-    # The launcher supplies the overlay layers; its sibling owns the durable profile decision.
-    profile = _runtime_file(root, 'scripts/local-profile.mjs', 'profile')
-    for name, path in ((metadata['entry'], entry), ('scripts/local-profile.mjs', profile)):
+    # Bind both the profile decision and the code enforcing local selection and consent.
+    for name in (metadata['entry'], 'scripts/local-profile.mjs', 'scripts/runtime-manifest.mjs',
+                 'scripts/computer-use-runtime.mjs'):
+        path = entry if name == metadata['entry'] else _runtime_file(root, name, 'Host script')
         if path != root / name or path.read_bytes() != (PLUGINS / name).read_bytes():
             raise ValueError(f'managed host script does not match this source: {name}')
     if 'browserExecutable' not in metadata:
@@ -130,22 +138,22 @@ def inspect_runtime(root, architecture, *, complete=None):
         installed = json.loads(package.read_text(encoding='utf-8'), parse_constant=_reject_json_constant)
         if not isinstance(installed, dict) or installed.get('name') != name or installed.get('version') != version:
             raise ValueError(f'managed host package {name}: installed manifest does not match declared name and version {version!r}')
-    _runtime_links(root)
-    apps = inspect_apps(root, metadata, complete)
+    apps = inspect_apps(root, metadata, profile)
+    _runtime_links(root, apps, excluded_packages(metadata))
     return {'root': root, 'manifest': manifest, 'metadata': metadata, 'node': node, 'entry': entry,
             'browser': browser, 'apps': apps}
 
 
-def audit_host(contents, *, complete=None):
+def audit_host(contents, *, profile=None):
     contents = Path(contents).resolve(strict=True)
-    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64', complete=complete)
+    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64', profile=profile)
     short = lambda path: path.relative_to(contents).as_posix()
     metadata = runtime['metadata']
     return ({'root': short(runtime['root']), 'manifest': short(runtime['manifest']),
              'schemaVersion': metadata['schemaVersion'], 'platform': metadata['platform'], 'arch': metadata['arch'],
              'node': short(runtime['node']), 'entry': short(runtime['entry']),
              'browserExecutable': short(runtime['browser']) if runtime['browser'] is not None else None,
-             'profile': 'complete' if runtime['apps'] else 'slim',
+             'profile': PROFILES[frozenset(runtime['apps'])],
              'applications': {role: short(path) for role, path in runtime['apps'].items()},
              'browserRevision': metadata.get('browserRevision'), 'browserTreeSha256': metadata.get('browserTreeSha256'),
              'computerUseProvider': metadata.get('computerUse', {}).get('provider'),
@@ -153,7 +161,7 @@ def audit_host(contents, *, complete=None):
              'engineStarted': False}, runtime)
 
 
-def verify(bundle, *, complete=None):
+def verify(bundle, *, profile=None):
     bundle = Path(bundle).resolve(strict=True)
     contents = bundle / 'Contents'
     if not bundle.is_dir() or bundle.suffix != '.app' or contents.is_symlink() or not contents.is_dir():
@@ -193,7 +201,7 @@ def verify(bundle, *, complete=None):
         raise ValueError('QML input inventory is missing or invalid')
     toolkit, toolkit_paths = audit_toolkit(contents)
     layout, roots = audit_qt(contents)
-    host, runtime = audit_host(contents, complete=complete)
+    host, runtime = audit_host(contents, profile=profile)
     if toolkit_paths['plugin'] not in roots:
         raise ValueError('QML import resolver did not select the declared genuine GXTK7 plugin')
     roots = list(dict.fromkeys([*roots, *(toolkit_paths[role] for role in sorted(NATIVE))]))
@@ -209,13 +217,10 @@ def verify(bundle, *, complete=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
-    profile = parser.add_mutually_exclusive_group()
-    profile.add_argument('--complete', dest='complete', action='store_true', help='require both managed applications')
-    profile.add_argument('--slim', dest='complete', action='store_false', help='require the explicit slim layout')
-    parser.set_defaults(complete=None)
+    add_profile_arguments(parser)
     args = parser.parse_args()
     try:
-        result = verify(args.bundle, complete=args.complete)
+        result = verify(args.bundle, profile=args.profile)
     except (OSError, ValueError, RuntimeError, plistlib.InvalidFileException) as error:
         print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False))
         return 1
