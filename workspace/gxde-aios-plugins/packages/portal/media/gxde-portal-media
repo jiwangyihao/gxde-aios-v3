@@ -56,4 +56,10 @@ def main(args):
 
 
 if __name__ == '__main__':
-    raise SystemExit(main(sys.argv[1:]))
+    status = main(sys.argv[1:])
+    if not status and sys.argv[1:] in (['probe', 'audio'], ['probe', 'video']):
+        # Read-only probe: all children have been reaped. Do not make the
+        # desktop wait for native library finalizers under CPU contention.
+        sys.stdout.flush()
+        os._exit(0)
+    raise SystemExit(status)

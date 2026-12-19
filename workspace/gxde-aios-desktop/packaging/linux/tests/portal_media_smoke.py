@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import array
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -19,6 +20,31 @@ from vocals_fixture import tracks, mixture, encode, decode, quality
 ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}
 HELPER = Path('/mnt/install/usr/libexec/gxde-aios/portal-media/gxde-portal-media')
 RATE = 16000
+
+
+def check_onset(execute, process, wav):
+    # A short first word and a brief digital pause can fall entirely before
+    # Silero's first segment even after the usual 300 ms of left context.
+    def speak(text):
+        pcm = execute('onset-' + text.split()[0], ['/usr/bin/ffmpeg', '-nostdin', '-v', 'error',
+                      '-f', 'lavfi', '-i', f'flite=text={text}:voice=rms', '-ar', str(RATE),
+                      '-ac', '1', '-f', 's16le', 'pipe:1'])
+        samples = array.array('h', pcm)
+        first = next(i for i, value in enumerate(samples) if abs(value) >= 32)
+        last = next(i for i in reversed(range(len(samples))) if abs(samples[i]) >= 32)
+        return pcm[2 * first:2 * (last + 1)]
+
+    phrase = speak('Take') + bytes(320 * 32) + speak('the train to the city.') + bytes(640 * 32)
+    for silence_ms in (0, 1024):
+        pcm = bytes(silence_ms * 32) + phrase
+        mono = process(f'onset-{silence_ms}', 'audio', 'transcribe', wav(pcm))
+        text = mono.decode().lower()
+        assert text.startswith('take ') and 'train' in text, text
+        stereo = array.array('h')
+        for sample in array.array('h', pcm):
+            stereo.extend((sample, -sample))
+        inverse = process(f'inverse-{silence_ms}', 'audio', 'transcribe', wav(stereo.tobytes(), 2))
+        assert inverse == mono, (inverse, mono)
 
 
 def run_inside():
@@ -93,6 +119,7 @@ def run_inside():
             assert 'library' in transcript.lower() and 'window' in transcript.lower(), transcript
             report['cases'][label]['text'] = transcript
         assert (out / 'speech.wav').read_bytes() == mono and (out / 'speech.mp4').read_bytes() == video
+        check_onset(execute, process, wav)
 
         parts = tracks()
         mixed, reference, backing = mixture(parts, 'offcentre')
