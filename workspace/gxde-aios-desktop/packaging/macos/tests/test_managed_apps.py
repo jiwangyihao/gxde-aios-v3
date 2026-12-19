@@ -26,7 +26,8 @@ PROFILES = {'slim': set(), 'complete': {'computerUse', 'chromium'},
 class HostProfiles(TemporaryInputs):
     def setUp(self):
         super().setUp()
-        self.root = self.root.resolve()
+        # Signature checks create a hard link beside the relocated .app on its staging volume.
+        self.root = self.root.resolve() / 'GXDE AIOS moved.app' / 'Contents'
         self.host = self.root / HOST_ROOT
         self.manifest = self.host / 'gxde-host-runtime.json'
         self.versions = {name: '1.0.0' for name in REQUIRED_HOST_PACKAGES}
