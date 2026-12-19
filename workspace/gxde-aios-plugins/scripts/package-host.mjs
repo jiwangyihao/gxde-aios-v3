@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { installedRuntime, requireComputerUsePayload, requireInstalledPackages, requireInstalledNativeModules,
+import { browserLauncher, browserPackages, installedRuntime, requireComputerUsePayload, requireControlOnlyPayload,
+  requireInstalledPackages, requireInstalledNativeModules,
   runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
 import { browserTarget, inspectBrowserCache } from './browser-runtime.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
@@ -174,6 +175,19 @@ async function copyBrowser(staging, input, versions) {
   return binding;
 }
 
+// Keep the frozen install intact until Bun finishes. Its hoisted browser subtree is exclusive to
+// the two browser roots; remove both Unix links and materialized Windows shims before finishLinks.
+async function omitBrowser(staging) {
+  const modules = join(staging, 'node_modules');
+  for (const bin of await readdir(join(modules, '.bin'))) {
+    if (browserLauncher.test(bin)) await rm(join(modules, '.bin', bin));
+  }
+  for (const name of browserPackages) {
+    // The frozen graph has only @playwright/mcp in this scope.
+    await rm(join(modules, name === '@playwright/mcp' ? '@playwright' : name), { recursive: true, force: true });
+  }
+}
+
 /** Windows npm Node capsules omit notices; bind the full official ZIP notice to the packaged binary. */
 export async function copyNativeNodeLicense(nodePackage, platform = process.platform, arch = process.arch, nodeDistribution = dirname(process.execPath)) {
   const family = platform === 'darwin' && arch === 'arm64' ? 'node-bin' : 'node';
@@ -336,6 +350,7 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
   }
   requireNativeEnvironment();
   const browserSource = await browserInput(browserCache, destination);
+  const controlOnly = selectedComputerUse && !browserSource;
   const source = await json(join(root, 'package.json'));
   const expectedBun = source.packageManager.replace(/^bun@/, '');
   const installed = installedSource ? await inspectInstalledInput({ candidateRoot: root, installedSource,
@@ -403,6 +418,7 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
       restrictedBinding = { format: 'gxde.restricted-command.v1', worker, workerSha256: await fileSha256(join(staging, worker)) };
     }
     const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
+    if (controlOnly) await omitBrowser(staging);
     // Resolve native bundle entries only after Windows workspace junctions become portable directories.
     if (process.platform === 'win32') await finishLinks(staging, discarded);
     // Materialize the package's one authoritative bundle against this payload. Relative
@@ -420,6 +436,7 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
     await writeFile(companionPatch, JSON.stringify(companionLayer, null, 2) + '\n');
     const versions = { bun: bunVersion };
     for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
+      if (controlOnly && browserPackages.includes(name)) continue;
       const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
       versions[name] = manifest.version;
       const expected = source.dependencies[name];
@@ -464,7 +481,8 @@ export async function packageHost({ output, browserCache, computerUse: selectedC
     await finishLinks(staging, [], true);
     const runtime = installedRuntime(staging);
     requireInstalledPackages(runtime);
-    if (computerUse) requireComputerUsePayload(runtime);
+    if (controlOnly) requireControlOnlyPayload(runtime);
+    else if (computerUse) requireComputerUsePayload(runtime);
     if (process.platform === 'win32') {
       // Use the installed Node, not the packager's Node/Bun ABI, to load selected native addons.
       await run(node, ['--input-type=module', '--eval',

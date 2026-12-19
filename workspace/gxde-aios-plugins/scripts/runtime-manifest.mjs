@@ -1,4 +1,4 @@
-import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +12,11 @@ import { computerUseFiles, computerUseHelper, computerUseHelperVersion, computer
 export const runtimeManifestName = 'gxde-host-runtime.json';
 const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
 // Verify each optional backend's versions only when that backend is selected.
-const optionalVersions = new Set(['chromium', 'playwright', 'playwright-core', '@playwright/mcp',
-  '@deepseek-ai/dsh-browser-use', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
+const browserVersions = ['playwright', 'playwright-core', '@playwright/mcp',
+  '@deepseek-ai/dsh-browser-use', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp'];
+export const browserPackages = Object.freeze([...browserVersions, '@deepseek-ai/dsh-experimental-browser-use-runtime']);
+export const browserLauncher = /^playwright(?:-core|-mcp)?(?:\.(?:bunx|exe|cmd|ps1))?$/i;
+const optionalVersions = new Set(['chromium', ...browserVersions,
   '@deepseek-ai/dsh-computer-use', ...Object.keys(computerUseTargets[process.platform]?.versions ?? {})]);
 
 function relativeFile(value, label) {
@@ -130,6 +133,34 @@ export function requireInstalledComputerUse(runtime) {
   const binding = requireComputerUsePayload(runtime);
   if (process.platform === 'linux') requireSystemComputerUse(runtime.manifest.computerUse);
   return binding;
+}
+
+/** Release gate only: an installed dual-capability Host can still use control if its browser is damaged. */
+export function requireControlOnlyPayload(runtime) {
+  const { root, manifest } = runtime;
+  if (manifest.browserExecutable !== null || ['browserRevision', 'browserSha256', 'browserTreeSha256'].some(key => Object.hasOwn(manifest, key))
+    || ['chromium', ...browserPackages].some(name => Object.hasOwn(manifest.versions, name))) {
+    throw new Error('Control-only Host must not declare a browser');
+  }
+  if (lstatSync(join(root, 'browsers'), { throwIfNoEntry: false })) throw new Error('Control-only Host contains browsers');
+
+  // Check nested packages and launchers, including materialized Windows shims. A directory
+  // named chromium containing a third-party LICENSE is not a browser executable.
+  const executable = /^(?:chrome|chromium|chrome-headless-shell|headless_shell|chrome_crashpad_handler|chrome-sandbox|Google Chrome for Testing)(?:\.exe)?$/i;
+  function checkTree(directory, parent) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const name = entry.name;
+      if (parent === 'node_modules' && (name === '@playwright' || browserPackages.includes(name))
+        || parent === '@deepseek-ai' && browserPackages.includes('@deepseek-ai/' + name)
+        || parent === '.bin' && browserLauncher.test(name)
+        || !entry.isDirectory() && executable.test(name)) {
+        throw new Error('Control-only Host contains a browser component: ' + join(directory, name));
+      }
+      if (entry.isDirectory()) checkTree(join(directory, name), name);
+    }
+  }
+  checkTree(root);
+  return requireComputerUsePayload(runtime);
 }
 
 /** The packager checks its own files before publication, not the build machine's installed deb. */

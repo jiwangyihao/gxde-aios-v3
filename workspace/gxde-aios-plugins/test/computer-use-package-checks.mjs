@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { packageHost } from '../scripts/package-host.mjs';
-import { requireComputerUsePayload, requireInstalledComputerUse, requireInstalledPackages } from '../scripts/runtime-manifest.mjs';
+import { requireComputerUsePayload, requireControlOnlyPayload, requireInstalledComputerUse, requireInstalledPackages } from '../scripts/runtime-manifest.mjs';
 import { computerUseFiles, readComputerUsePackage, requireComputerUseHelper } from '../scripts/computer-use-runtime.mjs';
 
 const packageName = 'gxde-dsh-computer-use';
@@ -202,6 +202,29 @@ export async function checkComputerUsePackage(parent) {
     helperPath: '/usr/bin/gxde-computer-use', patchPath: join(valid.provider, 'cordis.patch.yml'), providerName: 'gxde-computer-use-linux',
   });
   assert.equal(await readFile(join(valid.provider, 'cordis.patch.yml'), 'utf8'), patch);
+  const solo = { ...valid.runtime, manifest: { ...valid.runtime.manifest, browserExecutable: null } };
+  assert.equal(requireControlOnlyPayload(solo).providerName, 'gxde-computer-use-linux');
+  for (const metadata of [{ browserExecutable: 'browsers/chrome' }, { browserRevision: '1243' },
+    { versions: { ...solo.manifest.versions, 'playwright-core': '1.63.0' } }]) {
+    assert.throws(() => requireControlOnlyPayload({ ...solo, manifest: { ...solo.manifest, ...metadata } }), /must not declare a browser/);
+  }
+  for (const path of ['browsers/stray', 'bin/chrome.exe', 'node_modules/.bin/playwright-mcp.exe',
+    'node_modules/@deepseek-ai/dsh-browser-use/package.json', 'node_modules/@deepseek-ai/dsh-base/node_modules/playwright-core/package.json']) {
+    const fixture = await hostFixture(parent);
+    fixture.runtime.manifest.browserExecutable = null;
+    await put(join(fixture.root, path), 'browser residue');
+    assert.throws(() => requireControlOnlyPayload(fixture.runtime), /Control-only Host contains/, path);
+    requireComputerUsePayload(fixture.runtime); // Probing control is independent of release-profile checks.
+  }
+  await put(join(solo.root, 'third_party/chromium/LICENSE'), 'attribution');
+  assert.equal(requireControlOnlyPayload(solo).providerName, 'gxde-computer-use-linux');
+  for (const broken of ['helper', 'provider']) {
+    const fixture = await hostFixture(parent);
+    fixture.runtime.manifest.browserExecutable = null;
+    if (broken === 'helper') fixture.runtime.manifest.computerUse.helperVersion = '1.0.9';
+    else await writeFile(join(fixture.provider, 'safety.mjs'), 'modified');
+    assert.throws(() => requireControlOnlyPayload(fixture.runtime), /invalid computer-use capability|SHA-256/);
+  }
   const unadvertised = { ...valid.runtime, manifest: { ...valid.runtime.manifest } };
   delete unadvertised.manifest.computerUse;
   requireInstalledPackages(unadvertised);
