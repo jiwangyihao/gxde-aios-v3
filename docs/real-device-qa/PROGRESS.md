@@ -2,7 +2,7 @@
 
 **功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 225 张截图（GXDE OS 137 张、Windows 37 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
+**当前图库收录 227 张截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。** [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [Windows 双版通知说明](GXDE-VISUAL-IMAGES.md#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
 Linux `0.1.0-r2`（`c6029449`）的这 12 张 GXDE OS 私有 X11 原图包括六张聊天与菜单图、六张设置图。浅深色聊天均为无壁纸的合成历史，思考展开，工具卡收起，未打开分支菜单，未发起新推理或执行工具。更多菜单只展示左下位置与五项动作；Code 首卡内部“状态未知”、两卡头仍进行中，不等于业务完成、工具结算或真实授权。Code 提问卡仅点选一次合成单选题的「自然观察」，状态为「待提交」，未提交答案、未授权。
 
@@ -38,6 +38,8 @@ sudo apt install --no-install-recommends ./*.deb
 下载 [Windows x64 完整桌面 0.1.0 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip) 与[同名校验文件](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip.sha256)（未签名便携包，[对应源码包](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64-source.tar.gz)）。核对 SHA-256 后完整解压到短路径新目录，运行 `chat.cmd`、`portal.cmd` 或 `todo.cmd`。
 
 [实测版本 `9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) 在 Windows 11 x64（175% 缩放、168 DPI）原机编译并从全新解压目录脱离开发机 PATH 验通：三个入口共享主实例，自动拉起随包 Node 24.12.0 + DSH 0.2.2-rc.1 宿主；外部链接启动时不拉起第二宿主；主聊天窗在 12 DIP 下浅色/深色前台毛玻璃随底板反转跟色、关闭或失焦均回退不透明；合成回环发题与 SSE 回复、待办保存、独立 Win32 桌面传送门保存及冷启动读回均通过，从菜单退出后主进程与宿主均退出 0、残留为 0。[20 张实机截图](GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010)。Windows Computer Use 沿用 DSH 官方后端。
+
+后续[完整版与精简版的通知说明](#windows-完整版与精简版的通知说明)另按受测安装包记录，不属于上述 `0.1.0` 的 20 张截图。
 
 ### macOS arm64 完整桌面 0.1.0
 
@@ -348,6 +350,19 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 设置取自桌面程序的独立配置。审批使用应用的聊天窗口和本机回环测试端，最小化后重复送入同一合成请求；四场均只保留 1 项，允许、拒绝和转交均未触发。两版托盘均可用，关闭时均设为隐藏。守护检查用 Qt 离屏平台触发任务窗口协议缺失，Dunst 运行在 X11。另拍的英文传送门悬停提示来自无 EWMH 窗口管理器的会话，不能用它证明系统通知送达。
 
 每个构建的通知、设置说明及主窗专项测试分别为 7、5、5 项通过（含初始化和清理），均无失败或跳过。无会话总线时，支持发布的版本报告服务不可用，对照版仍报告构建不支持。设置专项核了中文、英文及英式英语回退的说明可见性与无障碍名称，未另拍回退图。独立的设置分组导航测试仍有 4 项失败（中文及加拿大法语的宽、窄窗），不据此宣称全部设置导航通过。
+
+### Windows 完整版与精简版的通知说明
+
+[两张首开原窗](GXDE-VISUAL-IMAGES.md#windows-x64-桌面集成通知说明)来自 [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) 的 R134 Windows x64 测试包，不是已发布的 `0.1.0` 便携包。两个版本都提示**此版本不支持系统通知，仍可在聊天中查看和处理审批请求**。
+
+| Windows x64 测试包 | ZIP 的 SHA-256 | 首开原图（物理像素） |
+| --- | --- | --- |
+| 完整版（full） | `c32008641f7923a577f7144d78756db7f1def80cf128a633718227633af200d9` | [1470×1120](images/R134-notice-windows-x64-full-zh_CN-desktop-integration-first.png) |
+| 精简版（slim） | `b2541cfe4ee642300b4458823cdb737c9487fd72f18c84030331a280e510e27f` | [1470×1120](images/R134-notice-windows-x64-slim-zh_CN-desktop-integration-first.png) |
+
+两版各用独立合成配置，未切换到私有桌面。通过 `UIA.Invoke` 依次打开「设置」「桌面集成」，核对窗口所属进程后，用 `PrintWindow` 获取首次打开的设置整窗（168 DPI，175% 缩放）。两版均从菜单退出，应用、随包 Host 和观察器的退出码均为 0。
+
+此次只验证首开时的提示，未操作审批、未验证系统通知送达，不代表本人授权，不增加功能实机通过项。
 
 ### macOS 完整版的通知说明
 

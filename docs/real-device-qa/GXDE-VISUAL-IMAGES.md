@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **225 张**截图（GXDE OS 137 张、Windows 37 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **227 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 25 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅展示自有应用、合成资料及对应的系统提示。部分全帧截图保留私有显示区的窗外黑边。
 
@@ -357,7 +357,7 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机私有 X11 中的完整原窗。八节�
 
 ## 后台审批与窗口跃迁通知
 
-**点击通知只打开原请求。** 以下 13 张均来自 [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) 的 Linux 私有 X11（Ubuntu 26.04、Qt 6.10.2）。同一份源码分别使用 `freedesktop`（8 张）和 `unsupported`（5 张）通知后端。后者仍在 Linux 上运行，不是 Windows 或 macOS 原机图。[macOS 完整版的自有设置窗](#macos-arm64-桌面集成通知说明)另列。[双构建与操作记录](PROGRESS.md#两种通知后端的隔离对照) · [旧版 GXDE OS 实机记录](PROGRESS.md#后台审批通知)。
+**点击通知只打开原请求。** 以下 13 张均来自 [`25a8c9ac`](https://github.com/jiwangyihao/gxde-aios-v3/commit/25a8c9ac08ceca3dda33c56aa753971a98436b03) 的 Linux 私有 X11（Ubuntu 26.04、Qt 6.10.2）。同一份源码分别使用 `freedesktop`（8 张）和 `unsupported`（5 张）通知后端。后者仍在 Linux 上运行，不是 Windows 或 macOS 原机图。[Windows 完整版与精简版](#windows-x64-桌面集成通知说明)和[macOS 完整版的自有设置窗](#macos-arm64-桌面集成通知说明)另列。[双构建与操作记录](PROGRESS.md#两种通知后端的隔离对照) · [旧版 GXDE OS 实机记录](PROGRESS.md#后台审批通知)。
 
 ### 桌面集成中的通知说明
 
@@ -778,6 +778,23 @@ Windows x64 完整便携版 `0.1.0`（[`9f72eb92`](https://github.com/jiwangyiha
 | [置顶待办空态（受控底板）](images/windows-desktop-todo-initial.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `ccc7431fe07a22dc53f984b496de9fa7067c9a45bf43d9cf3787449b247cc57b` |
 | [前台新建共享待办并保存（Check parcel 718）](images/windows-desktop-todo-saved.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `54566f186e430ab86342e8e6ab8e59072d374ed3252179bbd277ae453ca56a06` |
 | [冷启动重开读回共享待办（Check parcel 718）](images/windows-desktop-todo-cold-readback.png) | [`9f72eb92`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f72eb92c1e392ca39146cbfcc9858fb29ae19a9) | 580×258 | `2c6ea6bf9d91186d01f0615bc95ddcef1e3904603766f5bd1ff4b3834fa7ba3c` |
+
+## Windows x64 桌面集成通知说明
+
+R134 的 Windows x64 完整版和精简版（[`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841)）首次打开「设置 → 桌面集成」时，均显示：**「此版本不支持系统通知。你仍可在聊天中查看和处理审批请求。」** [受测安装包与首开记录](PROGRESS.md#windows-完整版与精简版的通知说明) · [Linux 双构建对照](#后台审批与窗口跃迁通知) · [macOS 完整版](#macos-arm64-桌面集成通知说明)。
+
+| 完整版 · 首次打开「桌面集成」 | 精简版 · 首次打开「桌面集成」 |
+| --- | --- |
+| [![Windows x64 完整版首次打开桌面集成：不支持系统通知，仍可在聊天中处理审批请求](images/R134-notice-windows-x64-full-zh_CN-desktop-integration-first.png)](images/R134-notice-windows-x64-full-zh_CN-desktop-integration-first.png) | [![Windows x64 精简版首次打开桌面集成：不支持系统通知，仍可在聊天中处理审批请求](images/R134-notice-windows-x64-slim-zh_CN-desktop-integration-first.png)](images/R134-notice-windows-x64-slim-zh_CN-desktop-integration-first.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [完整版（full）· 中文桌面集成首开](images/R134-notice-windows-x64-full-zh_CN-desktop-integration-first.png) | [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) | 1470×1120 | `0ab1d367342c7fe16dcbebc7ff7f8eca2da265accee6095d7cc25babc37eaf9c` |
+| [精简版（slim）· 中文桌面集成首开](images/R134-notice-windows-x64-slim-zh_CN-desktop-integration-first.png) | [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e810edbdfd347e8855810f0a04d209f4c80f9841) | 1470×1120 | `8c8b3951d4167b18142af973fba5879af24b565a4928d650e10d120e42f740cd` |
+
+逐帧目审：两张原窗的八节侧栏均选中「桌面集成」，通知说明在「旧版聊天归档」下方一行完整可读。「全局拖拽未启用：权限被拒绝」说的是拖拽；「系统托盘可用」不表示支持系统通知。下方「配对手机」仅部分进入视口，未显示配对码、真实账号、私人路径或其他窗口。
+
+两张均为私有桌面上自有设置窗的 `PrintWindow` 物理全帧（175% 缩放，168 DPI），保留四边，未裁剪、缩放、遮盖或重编码。只记录首开说明，不作为通知送达、实际处理审批或本人授权的证明。
 
 ## Windows x64 外观窗口
 
