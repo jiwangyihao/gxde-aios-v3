@@ -21,7 +21,7 @@ sudo apt install --no-install-recommends \
 
 ### 受管能力（新构建，不追溯到 r3）
 
-正式版 `X-GXDE-Host-Profile: full` 自带与 Playwright 锁匹配的 Chromium，只用本安装的 `host/browsers`，不搜索系统浏览器、不在首次启动下载。`gxde-computer-use` 必须与 `Depends` 的精确版本和 Host 清单中的 SHA256 一致。桌面包只带 Linux provider，独立包唯一拥有 `/usr/bin/gxde-computer-use` 和安全中心。升级控制包时须同时提供重新绑定的桌面包。
+`X-GXDE-Host-Profile` 表示桌面包实际提供的受管能力。含浏览器的包只用本安装的 `host/browsers`，要求 Chromium 与 Playwright 锁匹配，不搜索系统浏览器、不在首次启动下载。含控制的包只带 Linux provider，独立的 `gxde-computer-use` 包唯一拥有 `/usr/bin/gxde-computer-use` 和安全中心，必须与 `Depends` 的精确版本和 Host 清单中的 SHA256 一致。升级控制包时须同时提供重新绑定的桌面包。
 
 普通启动默认不启用两项能力。在本机引擎设置中分别选择；缺失或不匹配时该项不可用，可继续普通启动。直接向 Host 显式传 `web --browser-use` 或 `web --computer-use` 则在对应能力不可用时拒绝，不偷换为系统组件。启用、预检成功都不代表获得桌面操作权限；仍需逐次本地同意。`slim` 精简包两项都不提供，单独安装浏览器或控制包也不会开启。
 
@@ -56,7 +56,16 @@ python3 -B packaging/linux/build_deb.py \
   --version 0.1.0+local1
 ```
 
-以上默认本地验包模式使用 `GXDE_BUILD_COMPUTER_USE=ON`，内置控制程序和安全中心，声明与独立包冲突。仅本地 `--external-computer-use` 可用最低版本依赖。正式模式自动关闭内置程序，要求原生构建机已装待发行的独立包，使用同一次 `package-host.mjs` 制备两项能力，不向旧 Host 补拷文件。
+以上默认本地验包模式使用 `GXDE_BUILD_COMPUTER_USE=ON`，内置控制程序和安全中心，声明与独立包冲突。仅本地 `--external-computer-use` 可用最低版本依赖。以下四种受管模式互斥，均关闭内置程序；含控制时原生构建机须已安装待发行的独立包。一次制备目标 Host，不向旧 Host 补拷或删减组件。
+
+| `build_deb.py` 参数 | Host 记录 | `package-host.mjs` 选项 | `--portal-media-dir` |
+|---|---|---|---|
+| `--project-release` 或 `--complete` | `full` | 浏览器和控制两组 | 必需 |
+| `--computer-use-only` | `computer-use-only` | 仅控制组 | 必需 |
+| `--browser-use-only` | `browser-use-only` | 仅浏览器组 | 必需 |
+| `--slim` | `slim` | 都不传 | 可选 |
+
+以下为完整模式。仅控制时省去浏览器准备和 `--browser-cache`；仅浏览器时省去独立包解包、provider 制备和全部 `--computer-use*` 参数。分别将打包命令中的 `--project-release` 换为表中对应选项。只选已获相应分发许可的组件；构建通过不等于获得分发授权。
 
 按插件工作区的冻结依赖构建步骤准备 JS 包，在 `../gxde-aios-plugins` 下执行（`work` 为独立绝对路径，`helper_deb` 为已核摘要的独立包绝对路径）：
 
@@ -84,9 +93,9 @@ python3 -B packaging/linux/build_deb.py --project-release \
 
 新构建使用 Release、`/usr` 安装前缀及全核并行编译（`os.cpu_count()`）。已有构建的源码、安装布局、系统 QML 模块根、控制程序开关和指定的宿主路径必须与本次构建一致。打包入口不下载运行时。
 
-精简版用 `node scripts/package-host.mjs --output "$work/slim-host"`，不传 `--browser-cache`、`--computer-use` 或绑定参数。再在 Desktop 目录用 `python3 -B packaging/linux/build_deb.py --slim --dsh-runtime-dir "$work/slim-host" --build-dir "$work/slim-build" --output "$work/slim-out" --version 0.1.0+slim1`。它不安装也不依赖控制包，禁止与 `--project-release`、`--external-computer-use` 混用。两种模式不得共用构建目录。
+精简版用 `node scripts/package-host.mjs --output "$work/slim-host"`，不传 `--browser-cache`、`--computer-use` 或绑定参数。再在 Desktop 目录用 `python3 -B packaging/linux/build_deb.py --slim --dsh-runtime-dir "$work/slim-host" --build-dir "$work/slim-build" --output "$work/slim-out" --version 0.1.0+slim1`。精简版和仅浏览器版不安装也不依赖控制包，禁止与 `--external-computer-use` 混用。不同 Host 不共用构建目录。
 
-`--expect-system` 检查实际构建系统，不是跨发行版标签。默认使用本地验包身份，`--project-release` 使用项目维护人身份；只有获得授权才能通过 `--maintainer` 指定其他维护人。
+`--expect-system` 检查实际构建系统，不是跨发行版标签。默认与精简模式使用本地验包身份，完整和两种单能力发行模式使用项目维护人身份；只有获得授权才能通过 `--maintainer` 指定其他维护人。
 
 ### Portal 本地媒体处理组件
 
@@ -176,7 +185,7 @@ python3 -B packaging/linux/verify.py package.deb --build-node /path/to/trusted/n
 
 验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。内置模式必须包含同架构的可执行 `/usr/bin/gxde-computer-use` 和 `gxde-computer-use-safety.desktop`；独立模式必须声明足够版本的控制包依赖且不得重复安装这两个文件。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝普通用户无法遍历的目录、维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
-在独立 Debian 13 安装根内，以普通用户、新 HOME、私有显示和会话总线运行。前两条分别做正式版浏览器实际启动和控制包绑定预检；普通启动应在两种版本都可用。精简版的前两条和显式启用命令应拒绝。不要公开 Host 启动链接。
+在独立 Debian 13 安装根内，以普通用户、新 HOME、私有显示和会话总线运行。前两条分别做浏览器实际启动和控制包绑定预检；只有提供对应能力的版本才应通过。缺少该能力时，预检和显式启用都应拒绝，不能改用系统组件；普通启动在四种模式下都应可用。不要公开 Host 启动链接。
 
 ```sh
 cd /usr/libexec/gxde-aios/host
