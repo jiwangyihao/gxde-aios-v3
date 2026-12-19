@@ -150,27 +150,16 @@ SurfaceCard {
         else createRequested()
     }
     background: Item {
-        Canvas {
-            id: shadow
+        // Preblur the 8 DIP corners once (24 and 16 DIP shadows, second offset 4 DIP down).
+        // Only the straight edges stretch when the editor grows.
+        BorderImage {
             anchors.fill: parent
             anchors.margins: -28
-            property color face: surface.color
-            onFaceChanged: requestPaint()
-            onCanvasSizeChanged: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                ctx.beginPath()
-                ctx.roundedRect(28, 28, surface.width, surface.height, surface.radius, surface.radius)
-                ctx.fillStyle = face
-                ctx.shadowColor = Qt.rgba(0, 0, 0, 0.03)
-                ctx.shadowBlur = 24
-                ctx.fill()
-                ctx.shadowOffsetY = 4
-                ctx.shadowBlur = 16
-                ctx.fill()
-            }
+            source: "composer-shadow.png"
+            border { left: 56; top: 56; right: 56; bottom: 56 }
         }
+        // The translucent hairline blends over the panel face, not the wallpaper.
+        Rectangle { anchors.fill: surface; radius: surface.radius; color: surface.color }
         Rectangle {
             id: surface
             objectName: "chatComposerSurface"
