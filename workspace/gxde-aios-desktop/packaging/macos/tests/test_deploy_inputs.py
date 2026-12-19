@@ -133,9 +133,33 @@ class InputAdmission(TemporaryInputs):
         node.chmod(0o755)
         alias = self.root / 'path'
         alias.symlink_to(node.parent, target_is_directory=True)
-        with patch.dict(deployment.os.environ, PATH=str(alias)):
-            with self.assertRaisesRegex(ValueError, 'external build-host Node'):
-                deployment.control_auditor(host)
+        hardlinks = self.root / 'other'
+        hardlinks.mkdir()
+        (hardlinks / 'node').hardlink_to(node)
+        for folder in (alias, hardlinks):
+            with self.subTest(folder=folder), patch.dict(deployment.os.environ, PATH=str(folder)):
+                with self.assertRaisesRegex(ValueError, 'external build-host Node'):
+                    deployment.control_auditor(host, node)
+
+    def test_control_auditor_rejects_a_validator_import_from_the_payload(self):
+        host = self.root / 'host'
+        node = write_input(host, 'bin/node', 'candidate')
+        build_node = write_input(self.root, 'tools/node', 'not executed')
+        build_node.chmod(0o755)
+        source = self.root / 'checkout'
+        write_input(source, 'package.json', '{"dependencies":{"node":"24.12.0"}}')
+        for name in deployment.CONTROL_SCRIPTS:
+            write_input(source, name, 'source')
+        for name in ('scripts/runtime-manifest.mjs', 'scripts/native-runtime.mjs'):
+            path = source / name
+            path.unlink()
+            path.symlink_to(write_input(host, name, 'candidate'))
+            with self.subTest(script=name), patch.object(deployment, 'PLUGINS', source), \
+                    patch.dict(deployment.os.environ, PATH=str(build_node.parent)):
+                with self.assertRaisesRegex(ValueError, 'outside the managed payload'):
+                    deployment.control_auditor(host, node)
+            path.unlink()
+            path.write_text('source')
 
     def test_separate_toolkit_prefix_is_required(self):
         diagnostic = io.StringIO()

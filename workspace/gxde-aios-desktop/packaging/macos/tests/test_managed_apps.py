@@ -34,7 +34,7 @@ class HostProfiles(TemporaryInputs):
                          'entry': 'scripts/start-host.mjs', 'node': 'bin/node', 'browserExecutable': None}
         self.executable('bin/node')
         for script in ('start-host', 'local-profile', 'runtime-manifest', 'computer-use-runtime',
-                       'browser-cache', 'browser-runtime'):
+                       'native-runtime', 'windows-runtime'):
             name = f'scripts/{script}.mjs'
             path = self.host / name
             path.parent.mkdir(exist_ok=True)
@@ -85,7 +85,12 @@ class HostProfiles(TemporaryInputs):
         self.metadata['computerUse'] = {'schemaVersion': 2, 'package': managed.ADAPTER, 'provider': 'dsh-cua', 'files': files}
         return main
 
+    def browser_scripts(self):
+        for name in ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
+            shutil.copyfile(PLUGINS / 'scripts' / name, self.host / 'scripts' / name)
+
     def browser(self):
+        self.browser_scripts()
         pins = json.loads(managed.PINS.read_text())
         self.versions.update(pins['browserVersions'], chromium='1.0')
         for name in pins['browserVersions']:
@@ -119,6 +124,7 @@ class HostProfiles(TemporaryInputs):
         return runtime['apps']
 
     def test_slim_preserves_legacy_browser_peers_but_never_a_browser(self):
+        self.browser_scripts()
         self.versions.update(json.loads(managed.PINS.read_text())['browserVersions'])
         self.check_profile('slim')
         self.metadata['browserRevision'] = '1'
@@ -182,12 +188,70 @@ class HostProfiles(TemporaryInputs):
         with self.assertRaisesRegex(ValueError, 'unexpected capability package'):
             audit_host(self.root)
 
+    def test_control_only_rejects_browser_scripts_even_as_links(self):
+        self.control()
+        self.install()
+        for name in ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
+            path = self.host / 'scripts' / name
+            for target in (None, 'start-host.mjs', 'missing'):
+                with self.subTest(script=name, target=target):
+                    if target is None:
+                        shutil.copyfile(PLUGINS / 'scripts' / name, path)
+                    else:
+                        path.symlink_to(target)
+                    with self.assertRaisesRegex(ValueError, 'unexpected browser component.*' + name):
+                        audit_host(self.root, profile='computer-use-only')
+                    path.unlink()
+
+    def test_control_only_requires_the_matching_validator_and_its_imports(self):
+        self.control()
+        self.install()
+        for name in ('runtime-manifest', 'computer-use-runtime', 'native-runtime', 'windows-runtime'):
+            path = self.host / 'scripts' / (name + '.mjs')
+            with self.subTest(script=name):
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, 'missing or broken.*' + name):
+                    audit_host(self.root)
+                path.write_text('throw Error("stale module")')
+                with self.assertRaisesRegex(ValueError, 'does not match this source.*' + name):
+                    audit_host(self.root)
+                shutil.copyfile(PLUGINS / 'scripts' / path.name, path)
+
+    def test_control_only_permits_workspace_links_but_not_browser_aliases(self):
+        self.control()
+        self.install()
+        modules = self.host / 'node_modules'
+        package = modules / 'gxde-plugin-workspace'
+        (self.host / 'packages').mkdir()
+        package.rename(self.host / 'packages/workspace')
+        package.symlink_to('../packages/workspace')
+        write_input(self.host, 'node_modules/default-browser/inspector/third_party/chromium/LICENSE', 'license')
+        write_input(self.host, 'tools/other', 'ordinary launcher')
+        (modules / '.bin').symlink_to('../tools')
+        self.check_profile('computer-use-only')
+        for path, target in (('tools/playwright-core.cmd', 'other'),
+                             ('node_modules/playwright', '../packages/workspace'),
+                             ('node_modules/other/node_modules/@playwright', '../../../packages/workspace'),
+                             ('node_modules/@deepseek-ai/dsh-browser-use', '../../packages/workspace'),
+                             ('node_modules/.bin/escape', '../../outside')):
+            with self.subTest(link=path):
+                link = self.host / path
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(target)
+                with self.assertRaisesRegex(ValueError, 'unexpected|symlink leaves'):
+                    audit_host(self.root)
+                link.unlink()
+
     def test_reject_extra_browser_in_control_only(self):
         self.control()
         self.install()
         for path in ('browsers/chromium-1/extra', 'extra/Google Chrome for Testing.app/unlisted',
                      'extra/libwidevinecdm.dylib', 'node_modules/playwright-core/index.js',
-                     'node_modules/.bin/playwright-mcp', 'node_modules/other/node_modules/@playwright/mcp/cli.js'):
+                     'node_modules/.bin/playwright-mcp', 'node_modules/other/node_modules/@playwright/mcp/cli.js',
+                     'node_modules/nested/node_modules/.bin/Playwright.BUNX', 'node_modules/.bin/playwright-mcp.ps1',
+                     'node_modules/.bin/playwright-core.exe', 'node_modules/@playwright/another/index.js',
+                     'node_modules/@deepseek-ai/dsh-experimental-browser-use-runtime/index.js',
+                     'node_modules/other/node_modules/@deepseek-ai/dsh-experimental-browser-use-playwright-mcp/lib/index.js'):
             with self.subTest(extra=path):
                 created = self.host / path
                 while not created.parent.exists():
@@ -200,6 +264,21 @@ class HostProfiles(TemporaryInputs):
         self.install()
         with self.assertRaisesRegex(ValueError, 'unexpected capability package version'):
             audit_host(self.root)
+
+    def test_browser_profiles_require_all_browser_scripts(self):
+        self.browser()
+        for profile in ('browser-use-only', 'complete'):
+            if profile == 'complete':
+                self.control()
+            self.install()
+            for name in ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
+                with self.subTest(profile=profile, script=name):
+                    path = self.host / 'scripts' / name
+                    original = path.read_bytes()
+                    path.unlink()
+                    with self.assertRaisesRegex(ValueError, 'missing or broken.*' + name):
+                        audit_host(self.root, profile=profile)
+                    path.write_bytes(original)
 
     def test_browser_only_rejects_undeclared_control_or_foreign_backend(self):
         self.browser()

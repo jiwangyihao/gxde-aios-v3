@@ -13,6 +13,11 @@ from qt_layout import local
 
 PINS = Path(__file__).resolve().parents[3] / 'gxde-aios-plugins/scripts/browser-pins.json'
 CHROME = 'Google Chrome for Testing'
+BROWSER_SCRIPTS = ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json')
+BROWSER_PACKAGES = ('playwright', 'playwright-core', '@playwright', '@deepseek-ai/dsh-browser-use',
+                    '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',
+                    '@deepseek-ai/dsh-experimental-browser-use-runtime')
+BROWSER_LAUNCHER = re.compile(r'playwright(?:-core|-mcp)?(?:\.(?:bunx|exe|cmd|ps1))?', re.IGNORECASE)
 ADAPTER = '@deepseek-ai/dsh-experimental-cua-macos'
 BUNDLE = '@deepseek-ai/dsh-cua-bundle'
 PACKAGES = (ADAPTER, BUNDLE, '@deepseek-ai/dsh-cua')
@@ -41,9 +46,7 @@ def excluded_packages(metadata):
     if 'computerUse' not in metadata:
         return (*FOREIGN_PACKAGES, *PACKAGES)
     if metadata['browserExecutable'] is None:
-        return (*FOREIGN_PACKAGES, *read_json(PINS)['browserVersions'],
-                '@deepseek-ai/dsh-experimental-browser-use-runtime',
-                '.bin/playwright', '.bin/playwright-core', '.bin/playwright-mcp')
+        return (*FOREIGN_PACKAGES, *BROWSER_PACKAGES)
     return FOREIGN_PACKAGES
 
 
@@ -193,16 +196,20 @@ def inspect_apps(root, metadata, profile):
     apps = {}
     excluded = excluded_packages(metadata)
     for name in versions:
-        if name in excluded or name.partition('/')[0] in FOREIGN_PACKAGES:
+        if name in excluded or name.partition('/')[0] in excluded:
             raise ValueError(f'unexpected capability package version in the Darwin Host: {name}')
     for name in excluded:
-        if (root / 'node_modules' / name).exists():
+        if os.path.lexists(root / 'node_modules' / name):
             raise ValueError(f'unexpected capability package in the Darwin Host: {name}')
     if browser:
         apps['chromium'] = _browser(root, metadata)
     elif (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
-          or 'chromium' in versions or (root / 'browsers').exists()):
+          or 'chromium' in versions or os.path.lexists(root / 'browsers')):
         raise ValueError('Host contains undeclared browser components')
+    elif computer:
+        for name in BROWSER_SCRIPTS:
+            if os.path.lexists(root / 'scripts' / name):
+                raise ValueError(f'unexpected browser component in control-only Host: scripts/{name}')
     if computer:
         apps['computerUse'] = _computer_use(root, metadata)
     actual = PROFILES[frozenset(apps)]
