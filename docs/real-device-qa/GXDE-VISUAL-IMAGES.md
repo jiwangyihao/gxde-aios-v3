@@ -1,6 +1,6 @@
 # GXDE AIOS 实机图库
 
-本页展示 **250 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 2 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+本页展示 **256 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 8 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[数据目录反馈（隔离）](#设置数据目录反馈隔离) · [聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅展示自有应用、合成资料及对应的系统提示。部分全帧截图保留私有显示区的窗外黑边。
 
@@ -358,6 +358,31 @@ Linux `0.1.0-r2` 正式窗口，使用包内桌面程序与随包宿主，在 De
 | [深色 · 键盘高亮](images/linux-sparky-settings-dark-keyboard.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 880×680 | `5c38ab03642fa08882815417faee85eb419f2bb3cf42924c1bd6fbd2646112fd` |
 | [浅色 · 设置许可切图复位](images/linux-sparky-settings-license-light.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `34c3a4834d175c2edce6a7c37fb000fa5256c87070dd2a7da83d627d5bc40133` |
 | [深色 · 设置许可切图复位](images/linux-sparky-settings-license-dark.png) | [`951fa566`](https://github.com/jiwangyihao/gxde-aios-v3/commit/951fa566df4dc68a0395896734c358f42b3fcad0) | 600×520 | `e49f48d298cda0d99ed344af272dc3e91d8f298a6ca3504b46fbdc229129af2f` |
+
+## 设置：数据目录反馈（隔离）
+
+在「新数据目录」输入相对路径 `x`，用键盘提交。目录没有切换，焦点仍在切换按钮上。下表是 [`8c183a6d`][dir-build] 的 **Qt 6.8.2 离屏原窗**（GXTK7 0.1.4-4，软件绘制），不是实机截图。左列为简体中文，右列为 `fr_CA` 回退到英文的数据目录页；宽窗下方的 MCP 说明仍是中文。
+
+| 窗口与字号 | 简体中文 | 英文回退 |
+|---|---|---|
+| 窄窗 · 12 px | [![窄窗 · 12 px，中文](images/R137-settings-data-zh_CN-narrow.png)](images/R137-settings-data-zh_CN-narrow.png) | [![窄窗 · 12 px，英文回退](images/R137-settings-data-fr_CA-narrow.png)](images/R137-settings-data-fr_CA-narrow.png) |
+| 窄窗 · 38 px | [![窄窗 · 38 px，中文](images/R137-settings-data-zh_CN-38px.png)](images/R137-settings-data-zh_CN-38px.png) | [![窄窗 · 38 px，英文回退](images/R137-settings-data-fr_CA-38px.png)](images/R137-settings-data-fr_CA-38px.png) |
+| 宽窗 · 12 px | [![宽窗 · 12 px，中文](images/R137-settings-data-zh_CN-wide.png)](images/R137-settings-data-zh_CN-wide.png) | [![宽窗 · 12 px，英文回退](images/R137-settings-data-fr_CA-wide.png)](images/R137-settings-data-fr_CA-wide.png) |
+
+窄窗放大前，中文提示一行，英文两行。反馈出现后将字号从 24 px 调到 38 px，窗口自动滚到反馈处：中文按钮一行、提示三行，英文按钮两行、提示五行。两种语言的按钮和提示都完整可见，页首已滚出视口。正常宽窗下，两种提示都只占一行。
+
+原版的三节设置没有数据目录页，只对照侧栏选中样式。分别用上方署名的摄影壁纸和纯色父窗复拍，设置窗保持白底，按钮和提示区未见差异。这里保留摄影父窗下的 RGB 原图，黑边是窗口外缘，不作透明度验证。相对路径被拒绝不等于只读目录回滚或成功迁移。
+
+| 原图 | 产品版本 | 尺寸 | SHA-256 |
+|---|---|---|---|
+| [窄窗 · 12 px，中文](images/R137-settings-data-zh_CN-narrow.png) | [`8c183a6d`][dir-build] | 740×520 | `91f1b9acefeb7f12ff3c4d8485f5e8a8bd04adad60d714514be006c765c1c2a9` |
+| [窄窗 · 12 px，英文回退](images/R137-settings-data-fr_CA-narrow.png) | [`8c183a6d`][dir-build] | 740×520 | `7d069bfcf4d2eb4c4eb1e12812e0ed5591a17efab616ed9dfe831eff8ecdc3db` |
+| [窄窗 · 38 px，中文](images/R137-settings-data-zh_CN-38px.png) | [`8c183a6d`][dir-build] | 740×520 | `344c100483ef32198ae22dad5e3a189556a0bfc6b097db31e0254e124cb914c5` |
+| [窄窗 · 38 px，英文回退](images/R137-settings-data-fr_CA-38px.png) | [`8c183a6d`][dir-build] | 740×520 | `509cb1fcfc2fb66d0b30f0090004ce9b5f0c0ca35177d420297d86eb544f0629` |
+| [宽窗 · 12 px，中文](images/R137-settings-data-zh_CN-wide.png) | [`8c183a6d`][dir-build] | 880×680 | `c527df135482937bbb8ace0236d25ccfe796f98aff04c3bb98c3b28d0a0464e3` |
+| [宽窗 · 12 px，英文回退](images/R137-settings-data-fr_CA-wide.png) | [`8c183a6d`][dir-build] | 880×680 | `0c120838b7327b800fdc8c16aa664e8843583c8f9e08c2648c89a3012689aedd` |
+
+[dir-build]: https://github.com/jiwangyihao/gxde-aios-v3/commit/8c183a6dfaa6e2ebb93e8923335874857d600657
 
 ## 设置：本机引擎的两项工具
 
@@ -1085,7 +1110,7 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | `f140-cold-window-reply.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f140-disabled-default-temperature.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `f143-readonly-rollback.png` | 旧数据目录页已撤 | 新状态待原机补拍 |
+| `f143-readonly-rollback.png` | 旧数据目录页已撤 | 只读回滚待原机补拍；另见[数据目录反馈（隔离）](#设置数据目录反馈隔离)，仅示相对路径拒绝 |
 | `integrated-chat-table.png` | 旧图已撤；同页面新版展示 | 无壁纸：[浅色思考收起](images/current-chat-collapsed.png)、r2 思考展开（[浅色](images/current-chat-reasoning-plain-light-r2.png) / [深色](images/current-chat-reasoning-plain-dark-r2.png)） |
 | `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
 | `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |

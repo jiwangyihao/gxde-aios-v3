@@ -150,9 +150,11 @@ class SettingsWindow(Desktop):
 
     def page_controls(self, index, names):
         self.nav('Tab')
-        if GROUPS[index] == '模型请求':
-            toggle = self.wait('composer send preference', lambda: self.observe_focus(('Enter 发送',)), 3)
-            require(toggle.enabled and self.contained(toggle), 'The composer preference is not reachable')
+        model_toggles = ('搜索授权', 'Enter 发送') if GROUPS[index] == '模型请求' else ()
+        for name in model_toggles:
+            toggle = self.wait('focus on ' + name, lambda: self.observe_focus((name,)), 3)
+            require(toggle.role == 'check box' and toggle.enabled and self.contained(toggle),
+                    'Expected a reachable model toggle: ' + name)
             self.record['controls'].append(snapshot(toggle))
             self.nav('Tab')
         def active_control():
@@ -165,9 +167,9 @@ class SettingsWindow(Desktop):
         else:
             require(self.contained(control), 'The active group control is outside the settings window')
         self.record['controls'].append(snapshot(control))
-        if GROUPS[index] == '模型请求':
+        for name in reversed(model_toggles):
             self.nav('shift+Tab')
-            self.wait('return to composer preference', lambda: self.observe_focus(('Enter 发送',)), 3)
+            self.wait('return to ' + name, lambda: self.observe_focus((name,)), 3)
         self.nav('shift+Tab')
         self.page(index)
         return control
