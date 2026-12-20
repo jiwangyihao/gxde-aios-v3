@@ -1,0 +1,128 @@
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -161,9 +161,13 @@
+ 
+ 	struct {
+ 		bool active;
++		struct wlr_surface *requested;
++		bool matched;
+ 		struct {
+ 			struct wl_listener request;
+ 			struct wl_listener start;
++			struct wl_listener unmap;
++			struct wl_listener drop;
+ 			struct wl_listener destroy;
+ 		} events;
+ 		struct wlr_scene_tree *icons;
+--- a/src/dnd.c
++++ b/src/dnd.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include <assert.h>
++#include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_data_device.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
+@@ -26,6 +27,24 @@
+ }
+ 
+ static void
++handle_target_unmap(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.unmap);
++	wl_list_remove(&listener->link);
++	seat->drag.requested = NULL;
++}
++
++static void
++handle_drag_drop(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.drop);
++	struct wlr_drag_drop_event *event = data;
++	struct wlr_surface *focus = event->drag->focus;
++	struct wlr_surface *root = focus ? wlr_surface_get_root_surface(focus) : NULL;
++	seat->drag.matched = root && root == seat->drag.requested;
++}
++
++static void
+ handle_drag_start(struct wl_listener *listener, void *data)
+ {
+ 	struct seat *seat = wl_container_of(listener, seat, drag.events.start);
+@@ -40,6 +59,7 @@
+ 		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
+ 		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
+ 	}
++	wl_signal_add(&drag->events.drop, &seat->drag.events.drop);
+ 	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
+ }
+ 
+@@ -50,19 +70,29 @@
+ 	assert(seat->drag.active);
+ 
+ 	seat->drag.active = false;
++	wl_list_remove(&seat->drag.events.drop.link);
++	struct wlr_surface *target = seat->drag.matched ? seat->drag.requested : NULL;
++	if (seat->drag.requested) {
++		wl_list_remove(&seat->drag.events.unmap.link);
++		seat->drag.requested = NULL;
++	}
++	seat->drag.matched = false;
+ 	wl_list_remove(&seat->drag.events.destroy.link);
+ 	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
+ 
+ 	/*
+-	 * The default focus behaviour at the end of a dnd operation is that the
+-	 * window that originally had keyboard-focus retains that focus. This is
+-	 * consistent with the default behaviour of openbox and mutter.
++	 * Replay an explicit activation only after the keyboard grab ends,
++	 * and only for the same drag's actual destination. Otherwise retain
++	 * the original keyboard focus under the default policy.
+ 	 *
+ 	 * However, if the 'focus/followMouse' option is enabled we need to
+ 	 * refocus the current surface under the cursor because keyboard focus
+ 	 * is not changed during drag.
+ 	 */
+ 	if (!rc.focus_follow_mouse) {
++		if (target) {
++			seat_focus_surface(seat, target);
++		}
+ 		return;
+ 	}
+ 
+@@ -87,6 +117,8 @@
+ 
+ 	seat->drag.events.request.notify = handle_drag_request;
+ 	seat->drag.events.start.notify = handle_drag_start;
++	seat->drag.events.unmap.notify = handle_target_unmap;
++	seat->drag.events.drop.notify = handle_drag_drop;
+ 	seat->drag.events.destroy.notify = handle_drag_destroy;
+ 
+ 	wl_signal_add(&seat->seat->events.request_start_drag,
+--- a/src/foreign-toplevel/foreign.c
++++ b/src/foreign-toplevel/foreign.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include <assert.h>
++#include <wlr/types/wlr_compositor.h>
+ #include <wayland-server-core.h>
+ #include "common/macros.h"
+ #include "common/mem.h"
+@@ -35,6 +36,18 @@
+ 		return;
+ 	}
+ 
++	struct seat *seat = &toplevel->view->server->seat;
++	if (seat->drag.active && !rc.focus_follow_mouse && !seat->drag.matched) {
++		if (seat->drag.requested) {
++			wl_list_remove(&seat->drag.events.unmap.link);
++			seat->drag.requested = NULL;
++		}
++		struct wlr_surface *surface = toplevel->view->surface;
++		if (surface && surface->mapped) {
++			seat->drag.requested = surface;
++			wl_signal_add(&surface->events.unmap, &seat->drag.events.unmap);
++		}
++	}
+ 	desktop_focus_view(toplevel->view, /*raise*/ true);
+ }
+ 
