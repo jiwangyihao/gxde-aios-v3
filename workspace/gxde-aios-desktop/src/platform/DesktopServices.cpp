@@ -8,6 +8,8 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QPointer>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QWindow>
 #include <utility>
 
@@ -96,6 +98,37 @@ private:
     bool m_finished = false;
 };
 
+void styleFileDialog(QFileDialog &dialog, QWindow &parent)
+{
+    // QQuickStyle doesn't reach widgets. Keep the GXDE widget layout local to this
+    // picker and read the same per-engine theme as the opening Quick window.
+    auto *engine = qmlEngine(&parent);
+    auto *gx = engine ? engine->singletonInstance<QObject *>(u"QtQuick.Controls.Gxde", u"GxdePalette") : nullptr;
+    if (!gx) return;
+
+    if (auto *style = QStyleFactory::create(QStringLiteral("Fusion"))) {
+        style->setParent(&dialog);
+        dialog.setStyle(style);
+        for (auto *child : dialog.findChildren<QWidget *>()) child->setStyle(style);
+    }
+    const auto color = [gx](const char *name) { return gx->property(name).value<QColor>(); };
+    const auto background = color("dialogBackground");
+    const auto text = color("text");
+    const auto disabled = color("textDisabled");
+    QPalette palette(color("window"), background);
+    palette.setColor(QPalette::Base, color("window"));
+    palette.setColor(QPalette::AlternateBase, background);
+    palette.setColor(QPalette::Highlight, color("highlight"));
+    palette.setColor(QPalette::HighlightedText, color("highlightedText"));
+    palette.setColor(QPalette::ButtonText, color("buttonText"));
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, color("buttonDisabledText"));
+    for (auto role : {QPalette::WindowText, QPalette::Text}) {
+        palette.setColor(role, text);
+        palette.setColor(QPalette::Disabled, role, disabled);
+    }
+    dialog.setPalette(palette);
+}
+
 class QtDesktopServices final : public IDesktopServices {
 public:
     const QMimeData *clipboard() const override { return QGuiApplication::clipboard()->mimeData(); }
@@ -123,7 +156,10 @@ public:
             : purpose == FilePurpose::DesktopDataDirectory ? QObject::tr("选择桌面数据目录")
             : purpose == FilePurpose::WorkspaceDirectory ? QObject::tr("打开工作区文件夹")
             : QObject::tr("添加文件（保留原始内容）");
-        auto *dialog = new QFileDialog(nullptr, title, start);
+        auto *dialog = new QFileDialog;
+        dialog->setOption(QFileDialog::DontUseNativeDialog);
+        dialog->setWindowTitle(title);
+        dialog->setDirectory(start);
         dialog->setAccessibleName(title); // Stable dialog label, independent of the window manager's caption suffix.
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setSupportedSchemes({QStringLiteral("file")});
@@ -156,6 +192,8 @@ public:
             dialog->setOption(QFileDialog::DontResolveSymlinks);
             dialog->setNameFilter(QObject::tr("INI 配置文件 (*.ini)"));
         }
+        styleFileDialog(*dialog, parent);
+        dialog->setScreen(parent.screen());
         dialog->setWindowModality(Qt::WindowModal);
         dialog->winId(); // A transient child of the Quick window, not an unrelated QWidget.
         dialog->windowHandle()->setTransientParent(&parent);
