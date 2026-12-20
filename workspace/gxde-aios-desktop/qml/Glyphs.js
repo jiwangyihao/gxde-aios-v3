@@ -3,6 +3,7 @@
 // Original line artwork on a 24-unit grid. No desktop icon package is required.
 var paths = {
     "add": "M12 5v14M5 12h14",
+    "warning": "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5M12 17h.01",
     "newChat": "M13 20H9l-5 2 1-5a8 8 0 1 1 15-5M18 14v7m-3.5-3.5h7",
     "conversation": "M7 20l-4 1 1-4a9 9 0 1 1 4 3M8 9h8M8 13h5",
     "memory": "M5 6a7 3 0 1 1 14 0 7 3 0 1 1-14 0M5 6v12c0 4 14 4 14 0V6M5 12c0 4 14 4 14 0",

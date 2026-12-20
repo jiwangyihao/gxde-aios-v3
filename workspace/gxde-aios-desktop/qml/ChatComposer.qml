@@ -43,11 +43,11 @@ SurfaceCard {
             textFormat: Text.PlainText
             Accessible.ignored: true
         }
-        indicator: GX.Label {
+        indicator: AppGlyph {
+            width: 12; height: 12
             x: pill.width - width - 4; y: (pill.height - height) / 2
-            text: "⌄"; color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+            glyph: "chevronDown"; color: GX.GxdePalette.dialogMessage
             visible: pill.enabled
-            Accessible.ignored: true
         }
         delegate: GX.ItemDelegate {
             required property var modelData
@@ -349,10 +349,8 @@ SurfaceCard {
                     border.color: GX.GxdePalette.highlight
                 }
                 Accessible.name: text
-                contentItem: GX.Label {
-                    text: "+"; font.pixelSize: 20; color: GX.GxdePalette.text
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    Accessible.ignored: true
+                contentItem: Item {
+                    AppGlyph { anchors.centerIn: parent; width: 16; height: 16; glyph: "add" }
                 }
                 onClicked: {
                     const frame = plus.Window.window.contentItem
@@ -393,8 +391,13 @@ SurfaceCard {
                 enabled: home ? root.connected && policy.writable === true && !root.homeEngine?.savingHomePermission
                               : !!root.session?.ready && sourceModel.length > 0
                 identityRoles: ["value"]; textRole: "name"
+                leftPadding: 6 + Metrics.smallSize + 3
+                AppGlyph {
+                    x: 6; anchors.verticalCenter: parent.verticalCenter
+                    width: Metrics.smallSize; height: width
+                    glyph: "warning"
+                }
                 selection: ({value: policy.currentValue})
-                prefix: "⚠ "
                 fallback: policy.currentValue || (home ? (root.connected ? qsTr("默认权限不可用") : qsTr("默认权限未连接")) : qsTr("权限策略"))
                 formatRow: item => {
                     if (item.name && item.name !== item.value) return item.name
