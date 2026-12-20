@@ -207,6 +207,9 @@ DeskItemCard {
                 Layout.columnSpan: rowContent.stacked ? 5 : 1
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                // Keep the stacked row at the GXDE CJK line spacing even with Latin fallback metrics.
+                Layout.minimumHeight: Qt.platform.os === "linux" && rowContent.stacked
+                    ? Math.ceil((Metrics.bodySize + Metrics.captionSize) * 1.45) + spacing : -1
                 Layout.leftMargin: tile.compactImage ? Metrics.spaceXS : 0
                 // Ink can extend into the unpainted pin gutter until the row tools are revealed.
                 Layout.rightMargin: tile.compactImage && !tile.revealTools ? -pin.implicitWidth / 2 : 0

@@ -103,6 +103,9 @@ GX.Button {
                 objectName: "deskActionTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                // Reserve the GXDE CJK line box per wrapped line without capping taller fonts.
+                Layout.minimumHeight: Qt.platform.os === "linux" ? lineCount * Math.ceil(font.pixelSize * 1.45) : -1
+                verticalAlignment: Qt.platform.os === "linux" ? Text.AlignVCenter : Text.AlignTop
                 text: actionTile.displayTitle
                 horizontalAlignment: actionTile.showGlyph ? Text.AlignLeft : Text.AlignHCenter
                 textFormat: Text.PlainText
