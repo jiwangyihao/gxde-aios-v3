@@ -6,7 +6,7 @@
 
 首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [Windows 模型账号与传送门](#windows-模型账号与传送门) · [历史截图](#历史截图)
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [历史截图](#历史截图)
 
 ### 已连接本机引擎
 
@@ -51,11 +51,11 @@
 
 ## 三端模型账号与传送门
 
-**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134)**。以下按相同界面状态对照浅色与深色原图。Windows 取自非活动桌面（168 DPI）。截图仅展示窗口状态，不证明前台交互或三端验收通过。
-
 ### 模型请求 · 尚无已管理账号
 
-三端均已读取桌面宿主的账号列表，尚无已管理账号，新会话沿用宿主原有默认配置。账号列表为空不等于引擎断开：另见 [Windows 引擎连接深色原图（1470×1120）](images/R160-windows-engine-dark.png)，其中本机引擎已连接，显示「已登录 DSH」。
+**R160 · 候选 `70d9271a`**。Linux 在隔离桌面采集，macOS 和 Windows 为非前台采集。原图只展示窗口状态，不代表前台交互或三端验收通过。
+
+三端均已读取桌面宿主的账号列表，尚无已管理账号，新会话沿用宿主原有默认配置。账号列表为空不等于引擎断开，可对照旧版 `490ef5dd` 的 [Windows 引擎连接深色原图（1470×1120）](images/R160-windows-engine-dark.png)。
 
 | 平台 · 原图尺寸 | 浅色 | 深色 |
 | --- | --- | --- |
@@ -63,7 +63,21 @@
 | macOS · 1760×1360 | [![macOS 模型账号 · 尚无已管理账号 · 浅色](images/R160-macos-account-light.png)](images/R160-macos-account-light.png) | [![macOS 模型账号 · 尚无已管理账号 · 深色](images/R160-macos-account-dark.png)](images/R160-macos-account-dark.png) |
 | Windows · 1470×1120 | [![Windows 模型账号 · 尚无已管理账号 · 浅色](images/R160-windows-account-light.png)](images/R160-windows-account-light.png) | [![Windows 模型账号 · 尚无已管理账号 · 深色](images/R160-windows-account-dark.png)](images/R160-windows-account-dark.png) |
 
+#### 字号与缩放对照
+
+macOS 的 24 px 原图中，账号操作按钮分成两行；向下滚动可见「提供者 / 模型」和「输出上限」。Linux 2× 和 Windows 120% 均为整体缩放，不能据此判断单独放大文字的效果。以下均非系统大字号验收。
+
+| 采集条件 · 原图尺寸 | 浅色 | 深色 |
+| --- | --- | --- |
+| Linux 隔离 · 2× · 1680×1280 | [![Linux 隔离 · 2× · 浅色](images/R160-linux-account-2x-light.png)](images/R160-linux-account-2x-light.png) | [![Linux 隔离 · 2× · 深色](images/R160-linux-account-2x-dark.png)](images/R160-linux-account-2x-dark.png) |
+| macOS · 24 px · 1760×1360 | [![macOS · 24 px · 浅色](images/R160-macos-account-24px-light.png)](images/R160-macos-account-24px-light.png) | [![macOS · 24 px · 深色](images/R160-macos-account-24px-dark.png)](images/R160-macos-account-24px-dark.png) |
+| macOS · 24 px 滚动后 · 1760×1360 | [![macOS · 24 px 滚动后 · 浅色](images/R160-macos-account-24px-scroll-light.png)](images/R160-macos-account-24px-scroll-light.png) | [![macOS · 24 px 滚动后 · 深色](images/R160-macos-account-24px-scroll-dark.png)](images/R160-macos-account-24px-scroll-dark.png) |
+| Windows · 整体缩放 120% · 1764×1344 | [![Windows · 整体缩放 120% · 浅色](images/R160-windows-account-zoom120-light.png)](images/R160-windows-account-zoom120-light.png) | [![Windows · 整体缩放 120% · 深色](images/R160-windows-account-zoom120-dark.png)](images/R160-windows-account-zoom120-dark.png) |
+| Windows · 整体缩放 120% 滚动后 · 1764×1344 | [![Windows · 整体缩放 120% 滚动后 · 浅色](images/R160-windows-account-zoom120-scroll-light.png)](images/R160-windows-account-zoom120-scroll-light.png) | [![Windows · 整体缩放 120% 滚动后 · 深色](images/R160-windows-account-zoom120-scroll-dark.png)](images/R160-windows-account-zoom120-scroll-dark.png) |
+
 ### 传送门（Portal）· 图片已选中，内容工厂已展开
+
+**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134)**。Windows 取自非活动桌面（168 DPI）。截图不证明前台交互或三端验收通过。
 
 三端暂存区都只勾选了 `sample.png`，显示「已选 1 项」。展开的内容工厂提供预览图片、复制原件和图片另存为等操作。
 
