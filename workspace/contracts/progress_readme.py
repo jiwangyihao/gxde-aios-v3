@@ -10,9 +10,8 @@ README = CONTRACTS.parents[1] / "README.md"
 START = "<!-- progress:start -->"
 END = "<!-- progress:end -->"
 
-# 管理台账 status.md 首行 118 项，另核 F112、F113；历史矩阵不记录本轮复核。
 REVIEW_DATE = "2026-12-20"
-REVIEWED = 118 + 2
+REVIEW_PASSED = 126
 REVIEW_SCOPE = 144
 
 LABELS = {
@@ -53,9 +52,9 @@ def summarize(features):
 
 def render(coverage, groups, total, cancelled):
     lines = [
-        f"**{REVIEW_DATE} 本轮已核 {REVIEWED}/{REVIEW_SCOPE} 项，未核 {REVIEW_SCOPE - REVIEWED} 项。**",
+        f"**{REVIEW_DATE} 本轮实机复核通过 {REVIEW_PASSED}/{REVIEW_SCOPE} 项，尚未通过本轮验收 {REVIEW_SCOPE - REVIEW_PASSED} 项。**",
         "",
-        "未核表示尚未复核，不等于未通过。",
+        "尚未通过本轮验收的项目包括已测未过和待验两类。F108 实测时旧钩子未触发，属于已测未过。",
         "",
         "### 历史验收（不计入本轮）",
         "",
