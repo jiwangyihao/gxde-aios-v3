@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: run.sh NODE_MODULES EMPTY_PRIVATE_OUTPUT preflight|stdio|streamable-http|legacy-sse [PRIVATE_TEMP_DIR]
-# Accept the same layout in a checkout or a hash-verified portable kit. The Host is never copied or installed.
+# For a plain source export without Git metadata set F116_SOURCE_ARCHIVE=1. No checkout revision is claimed.
 PATH=/usr/bin:/bin; export PATH
 set -eu
 umask 077
@@ -35,12 +35,17 @@ case "$scratch/" in "$out/"*) fail 'temporary storage may not be inside output' 
 if [ "$scratch" != /tmp ]; then
     case "$out/" in "$scratch/"*) fail 'output may not be inside private temporary storage' ;; esac
 fi
-src=/mnt/source
+src=/sandbox/source
+work=/sandbox/work
+runtime=/sandbox/runtime
+output=/sandbox/out
 rel=workspace/contracts/protocol/mcp-current-stdio-http
 set --
 if [ -f "$repo/f116-kit-manifest.json" ]; then
     kind=kit; head=
     set -- --ro-bind "$repo/f116-kit-manifest.json" "$src/f116-kit-manifest.json"
+elif [ "${F116_SOURCE_ARCHIVE:-0}" = 1 ] && [ ! -e "$repo/.git" ]; then
+    kind=archive; head=
 else
     [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$repo" ] || fail 'missing checkout or kit manifest'
     kind=checkout; head=$(git -C "$repo" rev-parse --verify HEAD)
@@ -50,21 +55,21 @@ trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 700 -- "$tmp/work"
-printf '%s\n' 'qa:x:1000:1000::/mnt/work/home:/bin/sh' > "$tmp/passwd"
+printf 'qa:x:1000:1000::%s/home:/bin/sh\n' "$work" > "$tmp/passwd"
 printf '%s\n' 'qa:x:1000:' > "$tmp/group"
 rc=0
 /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/timeout -k 5s 60s /usr/bin/bwrap \
     --unshare-all --unshare-user --new-session --die-with-parent --clearenv --uid 1000 --gid 1000 --cap-drop ALL \
     --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
     --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --dir /etc --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \
-    --ro-bind "$tmp/passwd" /etc/passwd --ro-bind "$tmp/group" /etc/group --ro-bind "$host" /mnt/runtime \
+    --ro-bind "$tmp/passwd" /etc/passwd --ro-bind "$tmp/group" /etc/group --ro-bind "$host" "$runtime" \
     --ro-bind "$suite" "$src/$rel" --ro-bind "$product/examples/mcp-text" "$src/workspace/gxde-aios-plugins/examples/mcp-text" \
     --ro-bind "$product/test/context-host.mjs" "$src/workspace/gxde-aios-plugins/test/context-host.mjs" "$@" \
-    --bind "$tmp/work" /mnt/work --bind "$out" /mnt/out --chdir /mnt/work \
-    --setenv F116_ROOT /mnt/work --setenv F116_MODULES /mnt/runtime/node_modules --setenv F116_REPO "$src" \
-    --setenv F116_OUT /mnt/out --setenv F116_MODE "$mode" --setenv F116_SOURCE_KIND "$kind" --setenv F116_CHECKOUT_HEAD "$head" \
+    --bind "$tmp/work" "$work" --bind "$out" "$output" --chdir "$work" \
+    --setenv F116_ROOT "$work" --setenv F116_MODULES "$runtime/node_modules" --setenv F116_REPO "$src" \
+    --setenv F116_OUT "$output" --setenv F116_MODE "$mode" --setenv F116_SOURCE_KIND "$kind" --setenv F116_CHECKOUT_HEAD "$head" \
     --setenv F116_PARENT_NET "$(readlink /proc/self/ns/net)" --setenv F116_PARENT_MNT "$(readlink /proc/self/ns/mnt)" \
-    --setenv F116_PARENT_PID "$(readlink /proc/self/ns/pid)" --setenv PATH /mnt/runtime/node_modules/node/bin:/usr/bin:/bin \
+    --setenv F116_PARENT_PID "$(readlink /proc/self/ns/pid)" --setenv PATH "$runtime/node_modules/node/bin:/usr/bin:/bin" \
     --setenv LANG C.UTF-8 --setenv LC_ALL C.UTF-8 --setenv NO_COLOR 1 --setenv CI true --setenv DSH_TELEMETRY_DISABLED 1 \
     --setenv OTEL_SDK_DISABLED true --setenv DO_NOT_TRACK 1 --setenv DSH_PERMISSION_MODE read-only -- \
     /usr/bin/setpriv --no-new-privs /bin/sh -ec '

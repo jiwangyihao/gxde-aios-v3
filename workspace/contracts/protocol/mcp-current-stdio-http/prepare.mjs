@@ -67,8 +67,10 @@ if (process.env.F116_SOURCE_KIND === 'kit') {
     assert.equal(gitBlob(data), record.gitBlob); assert.equal(st.mode & 0o100 ? '100755' : '100644', String(record.mode));
   }
   sourceCommit = manifest.sourceCommit; manifestSha256 = digest(raw);
+} else if (process.env.F116_SOURCE_KIND === 'archive') {
+  sourceCommit = null;
 } else assert.equal(process.env.F116_SOURCE_KIND, 'checkout');
-assert.match(sourceCommit ?? '', /^[0-9a-f]{40}$/);
+if (process.env.F116_SOURCE_KIND !== 'archive') assert.match(sourceCommit ?? '', /^[0-9a-f]{40}$/);
 const frozen = {};
 async function stage(path, dest) {
   const src = join(repo, product, path), blob = sourceBlobs[path];
