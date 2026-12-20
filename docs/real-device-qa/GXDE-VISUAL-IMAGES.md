@@ -6,7 +6,7 @@
 
 首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [历史截图](#历史截图)
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [待办主题](#待办主题服务端隔离) · [历史截图](#历史截图)
 
 ### 已连接本机引擎
 
@@ -121,6 +121,18 @@ Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windo
 | 浅色 · 改选 `scene.png` 后展开图片操作，本机 OCR、语音和翻译显示不可用（420×556） | 深色 · `speech.wav` 的本地转写预览，仅展示界面，不作转写准确率验收（1280×900） |
 | --- | --- |
 | [![浅色 · 图片操作与本机服务状态](images/R164-linux-factory-light-image-settled.png)](images/R164-linux-factory-light-image-settled.png) | [![深色 · 语音文件的转写预览](images/R164-linux-factory-night-result.png)](images/R164-linux-factory-night-result.png) |
+
+## 待办主题（服务端隔离）
+
+R165 · [桌面完整版 `401891ba`](https://github.com/jiwangyihao/gxde-aios-v3/commit/401891baaca3d5736c5c193075401c8fd473b1c6) 的待办窗和独立新建表单统一使用 GXTK7 控件与主题。以下为**服务端隔离环境原帧，非实机拍摄**。两组使用不同的合成事项，仅对照外观，不作保存或重启验收。
+
+| 窗口与状态 · 原图尺寸 | 浅色 · Read notes | 深色 · Review R165 |
+| --- | --- | --- |
+| 空列表 · 320×136 | [![浅色待办 · 0 项](images/R165-todo-light-empty.png)](images/R165-todo-light-empty.png) | [![深色待办 · 0 项](images/R165-todo-dark-empty.png)](images/R165-todo-dark-empty.png) |
+| 新建 · 已输入，待确认 · 320×90 | [![浅色新建表单 · 输入框、确定与取消](images/R165-todo-light-add.png)](images/R165-todo-light-add.png) | [![深色新建表单 · 输入框、确定与取消](images/R165-todo-dark-add.png)](images/R165-todo-dark-add.png) |
+| 未勾选 · 显示新建提示 · 320×136 | [![浅色待办 · 未勾选](images/R165-todo-light-row.png)](images/R165-todo-light-row.png) | [![深色待办 · 未勾选](images/R165-todo-dark-row.png)](images/R165-todo-dark-row.png) |
+| 已勾选 · 文字带删除线 · 320×136 | [![浅色待办 · 已完成](images/R165-todo-light-checked.png)](images/R165-todo-light-checked.png) | [![深色待办 · 已完成](images/R165-todo-dark-checked.png)](images/R165-todo-dark-checked.png) |
+| 重开 · 浅色未勾选，深色已勾选 · 320×136 | [![浅色重开 · Read notes 未勾选](images/R165-todo-light-reopen.png)](images/R165-todo-light-reopen.png) | [![深色重开 · Review R165 已勾选](images/R165-todo-dark-reopen.png)](images/R165-todo-dark-reopen.png) |
 
 ## 历史截图
 
