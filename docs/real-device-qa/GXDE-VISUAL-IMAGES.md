@@ -6,7 +6,7 @@
 
 首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [历史截图](#历史截图)
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [Windows 模型账号与传送门](#windows-模型账号与传送门) · [历史截图](#历史截图)
 
 ### 已连接本机引擎
 
@@ -46,6 +46,20 @@
 | 数据目录 | [![数据目录 · 浅色](images/R156-settings-data-light.png)](images/R156-settings-data-light.png) | [![数据目录 · 深色](images/R156-settings-data-dark.png)](images/R156-settings-data-dark.png) |
 | 连接代理 | [![连接代理 · 浅色](images/R156-settings-proxy-light.png)](images/R156-settings-proxy-light.png) | [![连接代理 · 深色](images/R156-settings-proxy-dark.png)](images/R156-settings-proxy-dark.png) |
 | MCP stdio | [![MCP stdio · 浅色](images/R156-settings-mcp-light.png)](images/R156-settings-mcp-light.png) | [![MCP stdio · 深色](images/R156-settings-mcp-dark.png)](images/R156-settings-mcp-dark.png) |
+
+## Windows 模型账号与传送门
+
+**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134) · Windows 非活动桌面 · 168 DPI**。本节五张原图仅展示该环境下的窗口状态，不代表前台交互或三端验收通过。
+
+「引擎连接」显示「已登录 DSH」。此时「模型请求」已读取桌面宿主的账号列表，尚无已管理账号，新会话沿用宿主原有默认配置。
+
+传送门（Portal）暂存区中唯一的图片 `sample.png` 已勾选，显示「已选 1 项」。下方内容工厂已展开，提供预览图片、复制原件和图片另存为等操作。
+
+| 窗口与状态 | 浅色 | 深色 |
+| --- | --- | --- |
+| 模型账号 · 已读取宿主 · 1470×1120 | [![Windows 模型账号 · 尚无已管理账号 · 浅色](images/R160-windows-account-light.png)](images/R160-windows-account-light.png) | [![Windows 模型账号 · 尚无已管理账号 · 深色](images/R160-windows-account-dark.png)](images/R160-windows-account-dark.png) |
+| 传送门 · 已选 1 项 · 735×585 | [![Windows 传送门 · 已选中 sample.png · 浅色](images/R160-windows-portal-clean-light.png)](images/R160-windows-portal-clean-light.png) | [![Windows 传送门 · 已选中 sample.png · 深色](images/R160-windows-portal-clean-dark.png)](images/R160-windows-portal-clean-dark.png) |
+| 引擎连接 · 本机引擎已连接 · 1470×1120 | — | [![Windows 引擎连接 · 已登录 DSH · 深色](images/R160-windows-engine-dark.png)](images/R160-windows-engine-dark.png) |
 
 ## 历史截图
 
