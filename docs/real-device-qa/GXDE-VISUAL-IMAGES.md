@@ -1059,6 +1059,27 @@ Apple M5 上的 [`e810edbd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/
 
 逐图目审：八节侧栏选中「桌面集成」，通知说明完整可读。「未能读取窗口列表：权限被拒绝」指窗口列表访问，与「系统托盘可用」及通知后端是否受支持分开判读。未显示真实账号、配对码或其他应用窗口。原件未经裁剪、缩放、遮盖或重编码；不证明通知送达或审批操作。
 
+## macOS arm64 删除会话与取消保留
+
+Apple M5 · **`58731a90` 候选包，不是已发布的 r4**。左列为非激活的 Cocoa 窗口，使用 Metal 渲染；右列使用包外的 Qt offscreen 平台插件和软件渲染。两组均由程序驱动并抓取应用自有窗口，不是前台点按或系统截屏。
+
+| Cocoa / Metal（非激活） | offscreen（包外插件） |
+| --- | --- |
+| [![Cocoa / Metal · 会话菜单中的「删除…」](images/R160-macos-arm64-native-menu.png)](images/R160-macos-arm64-native-menu.png) | [![offscreen / 软件渲染 · 会话菜单中的「删除…」](images/R160-macos-arm64-offscreen-menu.png)](images/R160-macos-arm64-offscreen-menu.png) |
+| [![Cocoa / Metal · 删除会话确认窗](images/R160-macos-arm64-native-confirm.png)](images/R160-macos-arm64-native-confirm.png) | [![offscreen / 软件渲染 · 删除会话确认窗](images/R160-macos-arm64-offscreen-confirm.png)](images/R160-macos-arm64-offscreen-confirm.png) |
+| [![Cocoa / Metal · 取消后保留会话](images/R160-macos-arm64-native-retained.png)](images/R160-macos-arm64-native-retained.png) | [![offscreen / 软件渲染 · 取消后保留会话](images/R160-macos-arm64-offscreen-retained.png)](images/R160-macos-arm64-offscreen-retained.png) |
+
+会话菜单底部有「删除…」。确认窗提示将删除 1 个会话及其消息和草稿，且无法撤销。「取消」后，侧栏仍选中 `R160 Synthetic Keep`，消息和输入框中的同名文本仍在。两组都未执行「确认删除」。图中的 `MISSING_CREDENTIAL` 表示模型调用缺少凭据，并非删除操作报错。
+
+| 原尺寸图片与状态 | 渲染方式 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [会话菜单中的「删除…」](images/R160-macos-arm64-native-menu.png) | Cocoa / Metal | 2000×1400 | `dab739b0fdbc49316dc95c350c5316ee96102378e63f3be3df4ba0b3418a5984` |
+| [会话菜单中的「删除…」](images/R160-macos-arm64-offscreen-menu.png) | offscreen / 软件渲染 | 1000×700 | `c9f551e09d96ab28f2dfc26bab713a47ad532d247133d1c28c2cd3c4c4812481` |
+| [删除会话确认窗](images/R160-macos-arm64-native-confirm.png) | Cocoa / Metal | 1240×404 | `b9d5d62cc7e91ee7e8e46c1088e234fb8bd0079073fadda621646bbd435fd11f` |
+| [删除会话确认窗](images/R160-macos-arm64-offscreen-confirm.png) | offscreen / 软件渲染 | 580×164 | `b2084e8d008987b52682caf5a55ed9576396c093e075ab9d0cdf52bc90f79a72` |
+| [取消后保留会话](images/R160-macos-arm64-native-retained.png) | Cocoa / Metal | 2000×1400 | `8a52dda7ed9e09c16ab44a77286ae0e905eab1c66c408fba44ff04b800f16bf9` |
+| [取消后保留会话](images/R160-macos-arm64-offscreen-retained.png) | offscreen / 软件渲染 | 1000×700 | `7dd62df57453483b5b5740a1b85fb841e3fa5f1367f857db42af272cb2812293` |
+
 ## macOS arm64 外观窗口
 
 在同一扇 GXTK7 窗口下反转测试色带，窗内颜色随之变化，细斜纹变模糊。关闭毛玻璃或遇到遮罩冲突时，色带不再透入。[安装和实测范围](PROGRESS.md#macos-arm64-外观窗口)。
