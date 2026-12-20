@@ -164,6 +164,7 @@ Item {
     }
 
     component AccountChoice: GX.ComboBox {
+        Layout.minimumHeight: 24
         id: control
         property bool translateLabel: false
         Layout.fillWidth: true
@@ -212,7 +213,8 @@ Item {
         id: contents
         width: page.width
         spacing: Metrics.spaceM
-        GX.Label {
+        ModelSettingsLabel {
+            minimumLineHeight: 26
             Layout.fillWidth: true
             text: qsTr("模型账号")
             font.bold: true
@@ -220,14 +222,14 @@ Item {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
         }
-        GX.Label {
+        ModelSettingsLabel {
             objectName: "modelAccountHost"
             Layout.fillWidth: true
             text: qsTr("当前账号宿主：%1").arg(page.hostLabel)
             wrapMode: Text.WrapAnywhere
             textFormat: Text.PlainText
         }
-        GX.Label {
+        ModelSettingsLabel {
             objectName: "modelAccountDefault"
             Layout.fillWidth: true
             font.bold: true
@@ -241,6 +243,7 @@ Item {
             Accessible.name: text
         }
         LiveComboBox {
+            Layout.minimumHeight: 24
             id: accountBox
             focusPolicy: Qt.StrongFocus
             objectName: "modelAccountSelector"
@@ -294,13 +297,13 @@ Item {
                 }
             }
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             visible: page.controller.available && page.controller.accounts.length === 0
             text: qsTr("尚无已管理账号。添加后可选择账号并设为新会话默认。")
             wrapMode: Text.Wrap
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             visible: !!page.selected.id && !page.writing && page.controller.draftMode !== "delete"
             text: page.selected.id ? qsTr("服务地址：%1\n模型标识：%2\n凭据：%3")
@@ -370,7 +373,7 @@ Item {
                 Accessible.name: qsTr("正在处理账号操作")
             }
         }
-        GX.Label {
+        ModelSettingsLabel {
             id: overviewFeedback
             objectName: "modelAccountStatus"
             Layout.fillWidth: true
@@ -387,14 +390,14 @@ Item {
             spacing: Metrics.spaceS
             visible: page.writing
             enabled: page.editing && !page.controller.busy
-            GX.Label {
+            ModelSettingsLabel {
                 Layout.fillWidth: true
                 text: page.controller.draftMode === "create" ? qsTr("添加 OpenAI 兼容账号") : qsTr("编辑账号：%1").arg(page.controller.draftAccount.name || "")
                 font.bold: true
                 wrapMode: Text.WrapAnywhere
                 textFormat: Text.PlainText
             }
-            GX.Label { text: qsTr("账号名称"); Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("账号名称"); Accessible.ignored: true }
             GX.TextField {
                 id: nameField
                 objectName: "modelAccountName"
@@ -415,7 +418,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: Metrics.spaceS
-                    GX.Label { text: qsTr("账号类型"); Accessible.ignored: true }
+                    ModelSettingsLabel { text: qsTr("账号类型"); Accessible.ignored: true }
                     AccountChoice {
                         id: typeBox
                         objectName: "modelAccountType"
@@ -437,7 +440,7 @@ Item {
                     Layout.minimumWidth: 0
                     spacing: Metrics.spaceS
                     visible: !!page.accountPreset
-                    GX.Label { text: qsTr("账号区域"); Accessible.ignored: true }
+                    ModelSettingsLabel { text: qsTr("账号区域"); Accessible.ignored: true }
                     AccountChoice {
                         id: regionBox
                         objectName: "modelAccountRegion"
@@ -454,7 +457,7 @@ Item {
                     }
                 }
             }
-            GX.Label { text: qsTr("服务地址"); Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("服务地址"); Accessible.ignored: true }
             GX.TextField {
                 id: endpointField
                 objectName: "modelAccountEndpoint"
@@ -479,7 +482,7 @@ Item {
                 KeyNavigation.tab: page.accountPreset ? presetModelBox : modelField
                 KeyNavigation.backtab: page.accountPreset ? regionBox : typeBox
             }
-            GX.Label { text: qsTr("账号预设模型"); visible: presetModelBox.visible; Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("账号预设模型"); visible: presetModelBox.visible; Accessible.ignored: true }
             AccountChoice {
                 id: presetModelBox
                 objectName: "modelAccountPresetModel"
@@ -493,7 +496,7 @@ Item {
                 KeyNavigation.tab: changeDefaultBox.visible ? changeDefaultBox : secretField
                 KeyNavigation.backtab: endpointField
             }
-            GX.Label { text: qsTr("模型标识"); visible: modelField.visible; Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("模型标识"); visible: modelField.visible; Accessible.ignored: true }
             GX.TextField {
                 id: modelField
                 objectName: "modelAccountModel"
@@ -534,7 +537,7 @@ Item {
                 KeyNavigation.tab: secretField
                 KeyNavigation.backtab: page.accountPreset ? presetModelBox : modelField
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: nativeDefaultHint
                 objectName: "modelAccountNativeDefaultModel"
                 Layout.fillWidth: true
@@ -545,7 +548,7 @@ Item {
                 wrapMode: Text.WrapAnywhere
                 Accessible.name: text
             }
-            GX.Label { text: qsTr("API 密钥"); Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("API 密钥"); Accessible.ignored: true }
             GX.TextField {
                 id: secretField
                 objectName: "modelAccountSecret"
@@ -562,7 +565,7 @@ Item {
                 KeyNavigation.tab: discoverButton.visible && discoverButton.enabled ? discoverButton : editorActions.firstAction
                 KeyNavigation.backtab: changeDefaultBox.visible ? changeDefaultBox : page.accountPreset ? presetModelBox : modelField
             }
-            GX.Label {
+            ModelSettingsLabel {
                 Layout.fillWidth: true
                 text: qsTr("密钥仅通过当前已认证的 DSH 连接发送一次。编辑时留空保留原凭据；更换服务地址需要新密钥。")
                 wrapMode: Text.Wrap
@@ -582,7 +585,7 @@ Item {
                 KeyNavigation.tab: catalogBox.visible && catalogBox.enabled ? catalogBox : editorActions.firstAction
                 KeyNavigation.backtab: secretField
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: discoveryHint
                 Layout.fillWidth: true
                 visible: discoverButton.visible
@@ -592,8 +595,9 @@ Item {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
-            GX.Label { text: qsTr("账号目录模型"); visible: catalogBox.visible; Accessible.ignored: true }
+            ModelSettingsLabel { text: qsTr("账号目录模型"); visible: catalogBox.visible; Accessible.ignored: true }
             LiveComboBox {
+                Layout.minimumHeight: 24
                 id: catalogBox
                 focusPolicy: Qt.StrongFocus
                 objectName: "modelAccountCatalogModel"
@@ -648,7 +652,7 @@ Item {
                     }
                 }
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: catalogHint
                 Layout.fillWidth: true
                 visible: catalogBox.visible
@@ -685,7 +689,7 @@ Item {
                     onClicked: page.saveDraft()
                 }
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: draftFeedback
                 Layout.fillWidth: true
                 text: page.controller.statusText
@@ -707,7 +711,7 @@ Item {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
             visible: page.controller.draftMode === "delete"
-            GX.Label {
+            ModelSettingsLabel {
                 Layout.fillWidth: true
                 text: qsTr("确认删除“%1”？将移除该账号的原生提供者路由及专属凭据；不会改动其他账号或已有会话。").arg(page.controller.draftAccount.name || "")
                 wrapMode: Text.Wrap
@@ -729,7 +733,7 @@ Item {
                     onClicked: page.cancelDraft()
                 }
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: deleteFeedback
                 Layout.fillWidth: true
                 text: page.controller.statusText
@@ -743,7 +747,7 @@ Item {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
             visible: page.controller.draftMode === "revoke"
-            GX.Label {
+            ModelSettingsLabel {
                 Layout.fillWidth: true
                 text: qsTr("确认撤销“%1”的凭据？账号、服务地址、模型、默认选择及已有会话均保留；再次使用该账号前需填写新密钥。").arg(page.controller.draftAccount.name || "")
                 wrapMode: Text.Wrap
@@ -769,7 +773,7 @@ Item {
                     KeyNavigation.backtab: cancelRevoke
                 }
             }
-            GX.Label {
+            ModelSettingsLabel {
                 id: revokeFeedback
                 Layout.fillWidth: true
                 text: page.controller.statusText

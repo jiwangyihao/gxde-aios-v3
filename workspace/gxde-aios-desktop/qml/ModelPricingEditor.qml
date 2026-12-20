@@ -37,7 +37,7 @@ ColumnLayout {
         spacing: Metrics.spaceXS
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        GX.Label {
+        ModelSettingsLabel {
             id: label
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -56,7 +56,7 @@ ColumnLayout {
         }
     }
 
-    GX.Label {
+    ModelSettingsLabel {
         Layout.fillWidth: true
         text: editor.controller.pricingOrigin
               ? qsTr("计价端点：%1").arg(editor.controller.pricingOrigin)
@@ -64,7 +64,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WrapAnywhere
     }
-    GX.Label {
+    ModelSettingsLabel {
         Layout.fillWidth: true
         visible: editor.controller.pricingOrigin.length > 0
         text: {
@@ -89,7 +89,7 @@ ColumnLayout {
         QuoteField { id: cacheRead; title: qsTr("缓存读取单价（可选）") }
         QuoteField { id: cacheWrite; title: qsTr("缓存写入单价（可选）") }
     }
-    GX.Label {
+    ModelSettingsLabel {
         Layout.fillWidth: true
         visible: editor.controller.pricingOrigin.length > 0
         text: qsTr("各项单价均按上述 token 数计。新报价只用于后续请求的估算，不改变历史金额。")
