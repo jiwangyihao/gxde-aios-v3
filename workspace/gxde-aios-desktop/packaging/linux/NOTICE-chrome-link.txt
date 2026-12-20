@@ -1,0 +1,229 @@
+Linux full edition — Chromium 153.0.8010.12: chrome Rust attribution index
+Executable SHA-256: e48a487db868c65fb213bc8be821e17bc03ba3aa5f4ef5d4d9afbc5f6efb7c93
+
+All entries are link inputs reconstructed from the matching build. The last
+column describes evidence in the shipped executable, not runtime use:
+  defined  Rust function or object with an address in a matching compilation unit
+  unit     compilation unit recorded; not proof that its code survived
+  symbol   crate referenced in a symbol, including generic types and traits
+  data     generated data matching read-only bytes in chrome
+  path     embedded source path only
+  input    no separate attribution established beyond the link input
+Inlining, section removal and folding preclude inferring absence from these
+labels. Host tools, build scripts and procedural macros are not link inputs.
+A crate used by both toolchains is listed for its target build only.
+
+Notices below are relative to /usr/libexec/gxde-aios/host/notices/chromium/.
+See about_credits.html and the license files there for the applicable terms.
+
+Chromium vendor crates — third_party/rust/chromium_crates_io/vendor/
+Directory | Version | License | Evidence
+adler2-v2 | 2.0.1 | Apache-2.0 | input
+anyhow-v1 | 1.0.104 | Apache-2.0 | defined
+array-init-v2 | 2.1.0 | Apache-2.0 | symbol
+base64-v0_22 | 0.22.1 | Apache-2.0 | defined
+bitflags-v2 | 2.13.1 | Apache-2.0 | unit
+bytemuck-v1 | 1.25.2 | Apache-2.0 | defined
+byteorder-lite-v0_1 | 0.1.0 | MIT | input
+byteorder-v1 | 1.5.0 | MIT | path
+calendrical_calculations-v0_2 | 0.2.4 | Apache-2.0 | defined
+cfg-if-v1 | 1.0.4 | Apache-2.0 | input
+core_maths-v0_1 | 0.1.1 | MIT | input
+crc32fast-v1 | 1.5.0 | Apache-2.0 | defined
+cxx-v1 | 1.0.199 | Apache-2.0 | defined
+derivre-v0_3 | 0.3.12 | MIT | defined
+diplomat-runtime-v0_15 | 0.15.2 | Apache-2.0 | defined
+either-v1 | 1.17.0 | Apache-2.0 | input
+equivalent-v1 | 1.0.2 | Apache-2.0 | input
+fdeflate-v0_3 | 0.3.7 | Apache-2.0 | defined
+flate2-v1 | 1.1.9 | Apache-2.0 | defined
+foldhash-v0_2 | 0.2.0 | Zlib | input
+font-types-v0_12 | 0.12.2 | Apache-2.0 | defined
+harfrust-v0_12 | 0.12.0 | MIT | defined
+hashbrown-v0_17 | 0.17.1 | Apache-2.0 | defined
+icu_calendar-v2 | 2.2.1 | Unicode-3.0 | defined
+icu_calendar_data-v2 | 2.2.0 | Unicode-3.0 | input
+icu_capi-v2 | 2.2.0 | Unicode-3.0 | defined
+icu_collections-v2 | 2.2.0 | Unicode-3.0 | defined
+icu_locale-v2 | 2.2.0 | Unicode-3.0 | defined
+icu_locale_core-v2 | 2.2.0 | Unicode-3.0 | defined
+icu_locale_data-v2 | 2.2.0 | Unicode-3.0 | data
+icu_normalizer-v2 | 2.2.0 | Unicode-3.0 | defined
+icu_normalizer_data-v2 | 2.2.0 | Unicode-3.0 | data
+icu_provider-v2 | 2.2.0 | Unicode-3.0 | unit
+icu_provider_adapters-v2 | 2.2.0 | Unicode-3.0 | input
+image-v0_25 | 0.25.10 | Apache-2.0 | defined
+indexmap-v2 | 2.14.0 | Apache-2.0 | symbol
+itoa-v1 | 1.0.18 | Apache-2.0 | defined
+ixdtf-v0_6 | 0.6.5 | Unicode-3.0 | defined
+jpeg-encoder-v0_7 | 0.7.1 | Apache-2.0, IJG | defined
+jxl-v0_5 | 0.5.1 | BSD-3-Clause | defined
+jxl_simd-v0_5 | 0.5.1 | BSD-3-Clause | defined
+jxl_transforms-v0_5 | 0.5.1 | BSD-3-Clause | defined
+lazy_static-v1 | 1.5.0 | Apache-2.0 | symbol
+libc-v0_2 | 0.2.189 | Apache-2.0 | input
+libm-v0_2 | 0.2.16 | MIT | defined
+litemap-v0_8 | 0.8.2 | Unicode-3.0 | symbol
+llguidance-v1 | 1.8.0 | MIT | defined
+log-v0_4 | 0.4.33 | Apache-2.0 | defined
+memchr-v2 | 2.8.3 | MIT | defined
+miniz_oxide-v0_8 | 0.8.9 | Apache-2.0 | defined
+moxcms-v0_8 | 0.8.1 | Apache-2.0 | defined
+num-complex-v0_4 | 0.4.6 | Apache-2.0 | symbol
+num-integer-v0_1 | 0.1.47 | Apache-2.0 | symbol
+num-traits-v0_2 | 0.2.19 | Apache-2.0 | path
+once_cell-v1 | 1.21.4 | Apache-2.0 | input
+png-v0_18 | 0.18.1 | Apache-2.0 | defined
+potential_utf-v0_1 | 0.1.5 | Unicode-3.0 | defined
+primal-check-v0_3 | 0.3.4 | Apache-2.0 | defined
+pxfm-v0_1 | 0.1.30 | Apache-2.0 | defined
+qr_code-v2 | 2.0.0 | Apache-2.0 | defined
+read-fonts-v0_41 | 0.41.0 | Apache-2.0 | defined
+ref-cast-v1 | 1.0.26 | Apache-2.0 | input
+regex-lite-v0_1 | 0.1.9 | Apache-2.0 | unit
+regex-syntax-v0_8 | 0.8.11 | Apache-2.0 | defined
+resb-v0_1 | 0.1.2 | Unicode-3.0 | defined
+rustfft-v6 | 6.4.1 | Apache-2.0 | defined
+ryu-v1 | 1.0.23 | Apache-2.0 | unit
+serde-v1 | 1.0.229 | Apache-2.0 | defined
+serde_core-v1 | 1.0.229 | Apache-2.0 | defined
+serde_json-v1 | 1.0.151 | Apache-2.0 | defined
+serde_json_lenient-v0_2 | 0.2.4 | Apache-2.0 | defined
+sfv-v0_15 | 0.15.0 | Apache-2.0 | defined
+simd-adler32-v0_3 | 0.3.10 | MIT | defined
+skrifa-v0_44 | 0.44.0 | Apache-2.0 | defined
+smallvec-v1 | 1.15.2 | Apache-2.0 | symbol
+stable_deref_trait-v1 | 1.2.1 | Apache-2.0 | input
+strength_reduce-v0_2 | 0.2.4 | Apache-2.0 | defined
+strum-v0_28 | 0.28.0 | MIT | input
+subtle-v2 | 2.6.1 | BSD-3-Clause | path
+symphonia-bundle-flac-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-bundle-mp3-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-codec-pcm-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-codec-vorbis-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-common-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-core-v0_6 | 0.6.0 | MPL-2.0 | defined
+symphonia-metadata-v0_6 | 0.6.0 | MPL-2.0 | unit
+symphonia-v0_6 | 0.6.0 | MPL-2.0 | defined
+temporal_capi-v0_2 | 0.2.6 | Apache-2.0 | defined
+temporal_rs-v0_2 | 0.2.6 | Apache-2.0 | defined
+thiserror-v2 | 2.0.20 | Apache-2.0 | input
+timezone_provider-v0_2 | 0.2.6 | Apache-2.0 | defined
+tinystr-v0_8 | 0.8.3 | Unicode-3.0 | symbol
+toktrie-v1 | 1.8.0 | MIT | defined
+transpose-v0_2 | 0.2.3 | Apache-2.0 | symbol
+typed-path-v0_12 | 0.12.3 | Apache-2.0 | unit
+utf16_iter-v1 | 1.0.5 | Apache-2.0 | unit
+utf8_iter-v1 | 1.0.4 | Apache-2.0 | defined
+write16-v1 | 1.0.0 | Apache-2.0 | input
+writeable-v0_6 | 0.6.3 | Unicode-3.0 | unit
+xml-v1 | 1.4.0 | MIT | defined
+yoke-v0_8 | 0.8.3 | Unicode-3.0 | defined
+zerofrom-v0_1 | 0.1.8 | Unicode-3.0 | symbol
+zeroize-v1 | 1.9.0 | Apache-2.0 | input
+zerotrie-v0_2 | 0.2.4 | Unicode-3.0 | defined
+zerovec-v0_11 | 0.11.6 | Unicode-3.0 | symbol
+zip-v8 | 8.6.0 | MIT | unit
+zmij-v1 | 1.0.23 | MIT | defined
+zoneinfo64-v0_3 | 0.3.0 | Unicode-3.0 | defined
+zune-core-v0_5 | 0.5.3 | Apache-2.0 | defined
+zune-jpeg-v0_5 | 0.5.16-rc1 | Apache-2.0 | defined
+
+Local Rust standard library — third_party/rust-toolchain/
+See share/doc/rustc/COPYRIGHT-library.html and lib/rustlib/src/rust/library/.
+These are distinct from similarly named Chromium vendor crates.
+Crate | Evidence
+addr2line-0.27.1 (Apache-2.0) | defined
+adler2-2.0.1 (Apache-2.0) | defined
+alloc | defined
+cfg-if-1.0.4 (Apache-2.0) | input
+compiler_builtins | defined
+core | defined
+getopts | input
+gimli-0.34.0 (Apache-2.0) | defined
+hashbrown-0.17.1 (Apache-2.0) | defined
+libc-0.2.189 (Apache-2.0) | symbol
+memchr-2.8.3 (MIT) | defined
+miniz_oxide-0.9.1 (Apache-2.0) | defined
+object-0.39.1 (Apache-2.0) | defined
+panic_abort | defined
+profiler_builtins | input
+rustc-demangle-0.1.28 (Apache-2.0) | defined
+rustc_std_workspace_alloc | input
+rustc_std_workspace_core | input
+rustc_std_workspace_std | input
+std_detect | defined
+std | defined
+test | input
+unwind | input
+
+Chromium, third-party integrations and generated bindings — LICENSE,
+about_credits.html and third_party/rust-toolchain/lib/third_party/crubit/LICENSE
+GN crate name | Evidence
+alloc_crubit_921644d5 | input
+alloc_error_handler_impl_ffi | input
+allocator_6ead5877 | defined
+allocator_impls_ffi | input
+athm | unit
+athm_ffi_74f7b9a3 | unit
+base32_rust_8b9bb8d3 | defined
+base_file_path | defined
+bridge_rust | symbol
+bridge_rust_side_e866329c | defined
+bssl_macros | input
+bssl_sys | input
+cbor | defined
+cbor_crubit_b9051de1 | defined
+child_process_security_policy_impl_74420ed1 | defined
+chromium | input
+content_browser_id_types | symbol
+content_common_id_types | symbol
+core_crubit_7fe623f4 | input
+crabbyavif_3e652670 | defined
+cref | input
+ctor | input
+dav1d_sys | input
+dyn_erased_future | input
+erased_future | input
+fcint_bindings | input
+feature_40cec81c | defined
+ffi_11 | input
+font_format_1bef5ad5 | defined
+font_format_crubit_e02bd8ab | unit
+fontconfig_bindings | symbol
+fontconfig_fontations_ffi | defined
+forward_declare | input
+harfbuzz_rust | defined
+jxl_rs | defined
+lib_crubit_bcb8f580 | defined
+libyuv_sys | input
+log_severity_bindgen_5c984a66 | input
+lossy_formatter | input
+lossy_formatter_for_bindings_rs | input
+oops | input
+operator | input
+reading_mode_metrics_rust_7cc6fc19 | defined
+rs_5d4abcfd | defined
+rust_bmp_ffi_e866329c | defined
+rust_exif_ffi_e866329c | defined
+rust_icc_ffi_e866329c | defined
+rust_ico_ffi_e866329c | defined
+rust_jpeg_ffi_e866329c | defined
+rust_logger_8bf89ddc | defined
+rust_png_ffi_e866329c | defined
+rustfft_ffi_854ab6f2 | defined
+safe_mpeg_audio_parsers_2082a5e8 | defined
+safe_parsers_552907cf | defined
+skia_rust_common | defined
+skill_parser_rust_10f437d2 | defined
+std_crubit_f6ec416e | input
+storage_common | symbol
+symphonia_glue_3086f658 | defined
+tpm_e7a2b410 | input
+unguessable_token_40cec81c | symbol
+url | defined
+wrapper_a1515e45 | defined
+wrapper_c8af1626 | defined
+xml_ffi_364fb5ba | defined
+xml_parser_rs_5dc62960 | unit
+zip_ffi_glue_dcc7af32 | unit

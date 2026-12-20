@@ -151,6 +151,7 @@ def write_documentation(stage, dependencies, *, profile=None):
             'In an empty writable directory as a regular user, run:\n'
             '  bash /usr/share/doc/gxde-aios-desktop/chromium-source.sh\n'
             'The recipe includes the public archive URL, hashes, offline option and build instructions.\n')
+        browser_notice += '\n' + Path(__file__).with_name('NOTICE-chrome-link.txt').read_text(encoding='utf-8')
     (doc / 'copyright').write_text(
         ('Project release' if project_release else 'Local build') + ' provenance notice; not a new license grant.\n'
         'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'

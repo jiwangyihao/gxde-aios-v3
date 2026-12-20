@@ -155,10 +155,24 @@ class PackageContract(unittest.TestCase):
         self.assertNotIn('example.invalid', control)
 
     def test_control_source_notice_matches_installed_capability(self):
-        for profile in ('computer-use-only', 'full', 'browser-use-only', 'slim'):
+        for profile in (None, 'computer-use-only', 'full', 'browser-use-only', 'slim'):
             with self.subTest(profile=profile):
-                write_documentation(self.stage, self.dependencies(), profile=profile)
-                notice = (self.stage / 'usr/share/doc' / APP / 'copyright').read_text()
+                stage = self.stage / (profile or 'local')
+                (stage / 'usr/share').mkdir(parents=True)
+                write_documentation(stage, self.dependencies(), profile=profile)
+                doc = stage / 'usr/share/doc' / APP
+                notice = (doc / 'copyright').read_text()
+                recipe = doc / 'chromium-source.sh'
+                self.assertEqual(recipe.is_file(), profile == 'full')
+                if profile == 'full':
+                    self.assertEqual(recipe.read_bytes(), Path(build_deb.__file__).with_name(recipe.name).read_bytes())
+                for term in ('bash /usr/share/doc/gxde-aios-desktop/chromium-source.sh',
+                             'chrome Rust attribution index',
+                             'adler2-v2 | 2.0.1 | Apache-2.0 | input',
+                             'adler2-2.0.1 (Apache-2.0) | defined',
+                             'icu_locale_data-v2 | 2.2.0 | Unicode-3.0 | data'):
+                    self.assertEqual(term in notice, profile == 'full')
+                self.assertNotIn('cxxbridge-cmd-v1', notice)
                 for term in ('Copyright (c) 2020-2024 Dmitry Dygalo',
                              'This software is based in part on the work of the Independent JPEG Group.'):
                     self.assertEqual(term in notice, profile in ('browser-use-only', 'full'))
