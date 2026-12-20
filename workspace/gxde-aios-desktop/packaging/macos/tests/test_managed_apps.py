@@ -86,6 +86,23 @@ class HostProfiles(TemporaryInputs):
         self.metadata['computerUse'] = {'schemaVersion': 2, 'package': managed.ADAPTER, 'provider': 'dsh-cua', 'files': files}
         return main
 
+    def test_control_notices_replace_stale_inventory_and_require_driver_terms(self):
+        cua = self.control().parents[2]
+        notices = self.root / 'Resources/licenses/third-party'
+        write_input(notices, 'THIRD-PARTY-NOTICES.txt', 'Third party terms')
+        index = write_input(notices, 'npm-components.json', '[{"name":"playwright"}]')
+        for name in ('node', managed.BUNDLE, '@deepseek-ai/dsh-cua'):
+            write_input(self.host, f'node_modules/{name}/LICENSE', 'MIT')
+        write_input(cua, 'Contents/Resources/LICENSE.computer-use-icon', 'ISC')
+        with self.assertRaisesRegex(ValueError, 'LICENSE.cua-driver'):
+            deploy._control_notices(self.root, cua)
+        write_input(cua, 'Contents/Resources/LICENSE.cua-driver', 'MIT')
+        deploy._control_notices(self.root, cua)
+        rows = {row['name']: row for row in json.loads(index.read_text())}
+        self.assertNotIn('playwright', rows)
+        self.assertEqual(rows[managed.BUNDLE]['version'], managed.CUA_VERSION)
+        self.assertEqual(rows[managed.BUNDLE]['notices'], ['LICENSE'])
+
     def browser_scripts(self):
         for name in ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
             shutil.copyfile(PLUGINS / 'scripts' / name, self.host / 'scripts' / name)

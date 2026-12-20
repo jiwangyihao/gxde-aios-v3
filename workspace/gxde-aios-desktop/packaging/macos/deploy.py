@@ -10,6 +10,8 @@ Deployment defaults to --complete (both inputs). For --slim omit both optional i
 For --computer-use-only pass only --computer-use to package-host; for --browser-use-only
 pass only --browser-cache CACHE. Each choice requires a matching, freshly prepared PAYLOAD.
 The control-only audit requires the release checkout's pinned build-host Node on PATH.
+For this profile --notices must contain THIRD-PARTY-NOTICES.txt. The npm-components.json
+index is generated from the staged Host, not supplied by the build machine.
 Pass --addon-inputs DIR for the pinned macOS 14 require-builtin rebuild (see require_builtin.py).
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
   python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD \
@@ -216,6 +218,37 @@ def stage_notices(source, contents):
     if destination.exists():
         shutil.rmtree(destination)
     shutil.copytree(source, destination)
+
+
+def _control_notices(contents, cua):
+    host = contents / HOST_ROOT
+    notices = contents / 'Resources/licenses/third-party'
+    for path in (notices / 'THIRD-PARTY-NOTICES.txt', host / 'node_modules/node/LICENSE',
+                 host / 'node_modules/@deepseek-ai/dsh-cua/LICENSE',
+                 host / 'node_modules/@deepseek-ai/dsh-cua-bundle/LICENSE',
+                 cua / 'Contents/Resources/LICENSE.cua-driver',
+                 cua / 'Contents/Resources/LICENSE.computer-use-icon'):
+        if path.is_symlink() or not path.is_file() or not path.read_text(encoding='utf-8').strip():
+            raise ValueError(f'missing redistribution notice: {path.relative_to(contents)}')
+
+    rows = []
+    for directory, _, files in os.walk(host):
+        if 'package.json' not in files:
+            continue
+        package = Path(directory)
+        parent = package.parent
+        if parent.name.startswith('@'):
+            parent = parent.parent
+        if parent.name != 'node_modules' and parent != host / 'packages':
+            continue
+        manifest = json.loads((package / 'package.json').read_text(encoding='utf-8'))
+        rows.append({'package': package.relative_to(host).as_posix(), 'name': manifest['name'],
+                     'version': manifest['version'], 'license': manifest.get('license'),
+                     'notices': sorted(f for f in files if f.lower().startswith(
+                         ('license', 'notice', 'copying', 'copyright')))})
+    rows.sort(key=lambda row: row['package'])
+    (notices / 'npm-components.json').write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
 def configure_args(cmake, work, qt, icu, qr, runtime, toolkit):
@@ -455,6 +488,8 @@ def deploy(args):
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
     runtime = inspect_runtime(args.host_runtime, 'arm64', profile=args.profile)
     third_party = args.notices.resolve(strict=True) if args.notices else None
+    if args.profile == 'computer-use-only' and not (third_party and (third_party / 'THIRD-PARTY-NOTICES.txt').is_file()):
+        raise ValueError('--computer-use-only requires --notices containing THIRD-PARTY-NOTICES.txt')
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
     require_separate_output(prefix, (SOURCE, qt, toolkit['root'], icu, qr, existing, qml_input, runtime['root'], third_party))
@@ -535,6 +570,8 @@ def deploy(args):
             staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64', profile=args.profile)
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
+            if args.profile == 'computer-use-only':
+                _control_notices(contents, staged_runtime['apps']['computerUse'])
             # Keep selected upstream signatures out of Qt deployment, rewriting and lipo.
             for role, path in staged_runtime['apps'].items():
                 path.rename(work / role)
