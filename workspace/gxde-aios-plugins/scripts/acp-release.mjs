@@ -15,8 +15,8 @@ const inputs = [
     name: 'ds-harness-remote', entry: 'dist/index.js',
     patch: 'ds-harness-remote-0.6.9-load.patch',
     license: '6e41a78bbbe0c3ed54d085b661eb5af5a7836f4d40460d54f1469f43b386285d',
-    original: '286de5912615d0a7d4757f35fdf62f56c3d744ac3f6416b13a1f19488353cfb7',
-    patched: '958a3e8c0b247291707e2c9d8082a85fd2cb38b9222666077962300c433e0378',
+    original: '6937de3343b17991847dc4a7950ce2b7bf31e7d495564569f39c097a6093c92e',
+    patched: '2c54fac422d608d73672b07851a5cfe8c5003d9e9eb1fe2a30f205f0705b39b9',
   },
 ];
 

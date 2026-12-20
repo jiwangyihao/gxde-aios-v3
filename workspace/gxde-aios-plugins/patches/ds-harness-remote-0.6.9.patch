@@ -1,7 +1,7 @@
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -122156,7 +122156,7 @@
+@@ -122136,7 +122136,7 @@
    const swapRoute = (nextWebServer) => {
      hasRegistered = true;
      if (pendingTransitions === 0 && disposeRoute === void 0) {
@@ -10,7 +10,7 @@ diff --git a/dist/index.js b/dist/index.js
          try {
            disposeRoute = controlRuntime.register(connection, nextWebServer);
          } catch (error62) {
-@@ -122176,7 +122176,8 @@
+@@ -122156,7 +122156,8 @@
            onError?.(error62);
          }
        }
