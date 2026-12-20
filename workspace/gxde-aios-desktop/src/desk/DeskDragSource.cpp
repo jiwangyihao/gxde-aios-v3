@@ -141,6 +141,7 @@ void DeskDragSource::mouseReleaseEvent(QMouseEvent *event)
 void DeskDragSource::mouseUngrabEvent()
 {
     m_pressed = false;
+    setKeepMouseGrab(false);
 }
 
 void DeskDragSource::startNativeDrag()
@@ -152,7 +153,9 @@ void DeskDragSource::startNativeDrag()
     m_store->prepareItem(id, [alive, id](bool ok) {
         if (!alive) return;
         alive->m_preparing = false;
-        if (!ok || alive->m_itemId != id || !(QGuiApplication::mouseButtons() & Qt::LeftButton)) {
+        // Qt Quick synthesizes presses for touch without setting global mouse buttons.
+        // Release and ungrab revoke this gesture while preparation is pending.
+        if (!ok || alive->m_itemId != id || !alive->keepMouseGrab()) {
             alive->setKeepMouseGrab(false);
             return;
         }

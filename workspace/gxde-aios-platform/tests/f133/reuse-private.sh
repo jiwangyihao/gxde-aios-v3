@@ -8,10 +8,12 @@ parent=$(realpath "$1"); source=$(realpath "$2"); sink=$(realpath "$3")
 kwin=$(realpath "$4"); wlr=$(realpath "$5"); outroot=$(realpath -m "$6")
 mkdir -p "$outroot"
 out=$(mktemp -d "$outroot/native-reuse.XXXXXX"); here=$(dirname "$(realpath "$0")")
+plugins=$(realpath "${GXDE_PORTAL_TEST_RUNTIME:-$here/../../../gxde-aios-plugins}")
 printf 'F133 evidence: %s\n' "$out"
 arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 rc=0
 bwrap --die-with-parent --new-session --unshare-pid --unshare-net --unshare-ipc --unshare-uts --clearenv \
+    --ro-bind "$plugins" /plugins --setenv GXDE_PORTAL_TEST_RUNTIME /plugins \
     --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
     --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /etc --ro-bind /etc/alternatives /etc/alternatives \
     --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/machine-id /etc/machine-id --ro-bind /etc/passwd /etc/passwd --ro-bind /etc/group /etc/group \

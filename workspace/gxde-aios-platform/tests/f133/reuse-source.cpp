@@ -1,4 +1,5 @@
 #include "../f135/isolation.h"
+#include "../../../gxde-aios-desktop/tests/PortalServiceFixture.h"
 
 #include "desk/DeskDragSource.h"
 #include "desk/DeskStore.h"
@@ -134,7 +135,7 @@ public:
             return;
         }
         for (size_t i = 0; i < m_rows.size(); ++i) {
-            const auto ids = m_store.addAttachments({QVariantMap{
+            const auto ids = PortalTest::stage(m_store, {QVariantMap{
                 {QStringLiteral("name"), i == 0 ? QStringLiteral("F133 A") : QStringLiteral("F133 B")},
                 {QStringLiteral("text"), QString::fromUtf8(samples[i])}}});
             if (ids.size() != 1 || ids.first().isEmpty()) {
@@ -195,9 +196,10 @@ private:
             row.selectArea = nullptr;
             if (!row.tile || objectProperty(row.tile, "store") != &m_store)
                 continue;
-            // DeskItemTile's direct, full-tile MouseArea activates exactly this row.
-            // Its four-pixel left margin is outside the child controls' eight-pixel inset.
-            for (auto *child : row.tile->childItems()) {
+            auto *content = qobject_cast<QQuickItem *>(objectProperty(row.tile, "contentItem"));
+            if (!content)
+                continue;
+            for (auto *child : content->childItems()) {
                 if (child->inherits("QQuickMouseArea")
                     && (child->property("acceptedButtons").toInt() & int(Qt::LeftButton))) {
                     row.selectArea = child;
@@ -331,7 +333,7 @@ private:
             record.insert("handle" + suffix, validHandle
                 ? point(row.handle, row.handle->boundingRect().center()) : QJsonValue(QJsonValue::Null));
             record.insert("tap" + suffix, row.selectArea
-                ? point(row.selectArea, QPointF(4, row.selectArea->height() / 2)) : QJsonValue(QJsonValue::Null));
+                ? point(row.selectArea, row.selectArea->boundingRect().center()) : QJsonValue(QJsonValue::Null));
             record.insert("kept" + suffix, !stored.isEmpty());
             record.insert("hash" + suffix, stored.isEmpty() ? QJsonValue(QJsonValue::Null)
                 : QJsonValue(QString::fromLatin1(QCryptographicHash::hash(
@@ -528,6 +530,8 @@ int main(int argc, char **argv)
     QCoreApplication::setApplicationName(QStringLiteral("f133-reuse-source"));
     app.setQuitOnLastWindowClosed(false);
     DeskStore store;
+    PortalTestSession session(QDir::homePath());
+    session.bind(store);
     PlatformBridge platform;
     ExtensionHost extensions;
     QQmlApplicationEngine engine;
