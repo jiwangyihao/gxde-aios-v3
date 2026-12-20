@@ -11,7 +11,7 @@ START = "<!-- progress:start -->"
 END = "<!-- progress:end -->"
 
 REVIEW_DATE = "2026-12-20"
-REVIEW_PASSED = 128
+REVIEW_PASSED = 127
 REVIEW_SCOPE = 144
 
 LABELS = {
@@ -54,10 +54,10 @@ def render(coverage, groups, total, cancelled):
     lines = [
         f"**{REVIEW_DATE} 本轮实机复核通过 {REVIEW_PASSED}/{REVIEW_SCOPE} 项，尚未通过本轮验收 {REVIEW_SCOPE - REVIEW_PASSED} 项。**",
         "",
-        "本轮新增通过两项：",
+        "本轮新增通过 F121：在真实 VS Code 中验证了两个工作区的审批流程。",
         "",
-        "- F121：在真实 VS Code 中验证了两个工作区的审批流程。",
-        "- F133：在 KWin 嵌套 Wayland 环境中验证了虚拟触摸与数据源同时取消，未使用物理触屏。",
+        "F133 撤回完整验收结论，不计入本轮通过数。受测起拖源由 `PortalServiceFixture` 暂存，真实起拖入口待验。",
+        "本次仅在 KWin 嵌套 Wayland 环境中验证了虚拟触摸与数据源同时取消，未使用物理触屏。",
         "",
         "尚未通过本轮验收的项目包括已测未过和待验两类。F108 实测时旧钩子未触发，属于已测未过。",
         "F132 的物理双屏和 F122 的原生 Windows 验收均未计入本轮通过数。",
