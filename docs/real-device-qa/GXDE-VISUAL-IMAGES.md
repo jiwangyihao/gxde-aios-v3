@@ -70,10 +70,10 @@
 | 平台 · 原图尺寸 | 浅色 | 深色 |
 | --- | --- | --- |
 | Linux · 735×702 | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-linux-portal-selected-image-light.png)](images/R160-linux-portal-selected-image-light.png) | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-linux-portal-selected-image-dark.png)](images/R160-linux-portal-selected-image-dark.png) |
-| macOS · 840×772 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
+| macOS · 840×730 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
 | Windows · 735×585 | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-windows-portal-clean-light.png)](images/R160-windows-portal-clean-light.png) | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-windows-portal-clean-dark.png)](images/R160-windows-portal-clean-dark.png) |
 
-- **窗口管理**：Linux 和 macOS 均提示「暂时无法切换窗口」。Linux 底部另提示「当前环境无法保证置顶，面板可能被其他窗口遮挡。」macOS 底部显示「已保存到暂存区：1 项。」Windows 图中未显示切窗或置顶提示，不能据此推断这些能力可用。
+- **窗口管理**：Linux 和 macOS 均提示「暂时无法切换窗口」。Linux 底部另提示「当前环境无法保证置顶，面板可能被其他窗口遮挡。」macOS 图中底部没有暂存成功提示。Windows 图中未显示切窗或置顶提示，不能据此推断这些能力可用。
 - **焦点与选中**：Windows 图片卡片有蓝色焦点框，Linux 和 macOS 没有同样的蓝框。选中状态看勾选标记和「已选 1 项」，焦点框不代表窗口处于前台。
 
 ## 历史截图
