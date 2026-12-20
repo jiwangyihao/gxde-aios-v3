@@ -736,7 +736,9 @@ GX.ApplicationWindow {
                             }
                             GX.Label {
                                 id: emptyHint
-                                anchors.centerIn: windowGrid.compactEntry ? stagingDrop : parent
+                                anchors.centerIn: stagingDrop
+                                // Reserve the first line below the header for its keyboard tooltips.
+                                topPadding: Metrics.controlHeight
                                 width: stagingDrop.width - 2 * Metrics.spaceXS
                                 visible: !stagingList.count
                                 text: !portal.store.hasPortalSnapshot
