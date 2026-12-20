@@ -61,51 +61,15 @@ GX.ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
     background: Rectangle {
-        color: GX.GxdePalette.dark ? "#131316" : GX.GxdePalette.dialogBackground
+        color: GX.GxdePalette.dialogBackground
         opacity: placement.backdropActive ? 0.86 : 1.0
         radius: 16
     }
 
-    // The independent entry form follows the system dialog palette, not the floating list.
-    SystemPalette { id: formPalette; colorGroup: SystemPalette.Active }
-
-    component FormButton: GX.Button {
-        id: action
-        property bool systemForm: true
-        readonly property color ink: systemForm ? formPalette.buttonText : GX.GxdePalette.text
-        Accessible.name: text
-        contentItem: GX.Label {
-            text: action.text
-            font: action.font
-            color: action.enabled ? action.ink : Qt.alpha(action.ink, 0.5)
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            Accessible.ignored: true
-        }
-        background: Rectangle {
-            implicitWidth: 80
-            implicitHeight: 24
-            radius: Metrics.radiusS
-            color: Qt.tint(action.systemForm ? formPalette.base : GX.GxdePalette.dialogBackground,
-                           Qt.alpha(action.ink, action.down ? 0.14 : action.hovered ? 0.08 : 0.015))
-            border.width: action.visualFocus ? Metrics.focusWidth : 1
-            border.color: action.visualFocus ? GX.GxdePalette.highlight : Qt.alpha(action.ink, 0.15)
-        }
-    }
-
     component HeaderButton: ActionIconButton {
-        id: action
         implicitWidth: 26
         implicitHeight: 26
         leftPadding: 4; rightPadding: 4; topPadding: 4; bottomPadding: 4
-        background: Rectangle {
-            radius: Metrics.radiusM
-            color: action.hovered || action.down ? Qt.alpha(GX.GxdePalette.highlight, 0.28)
-                : action.glyph === "add" ? Qt.alpha(GX.GxdePalette.text, 0.08) : "transparent"
-            border.width: action.visualFocus ? Metrics.focusWidth : 0
-            border.color: GX.GxdePalette.highlight
-        }
-        contentItem: AppGlyph { glyph: action.glyph; color: GX.GxdePalette.dialogActionText }
     }
 
     function openWindow(addEntry) {
@@ -284,12 +248,11 @@ GX.ApplicationWindow {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             text: qsTr("草稿迁移到主机 %1 后，按 Enter 添加。").arg(service.hostId)
-            color: transfer.field.Window.window === newEntry ? formPalette.text : GX.GxdePalette.text
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
         }
-        FormButton {
-            systemForm: transfer.field.Window.window === newEntry
+        GX.Button {
+            Accessible.name: text
             font.pixelSize: Metrics.bodySize
             implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
             implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
@@ -696,17 +659,6 @@ GX.ApplicationWindow {
                         implicitWidth: Math.max(Metrics.controlHeight, implicitIndicatorWidth + leftPadding + rightPadding)
                         implicitHeight: Math.max(Metrics.controlHeight, implicitIndicatorHeight + topPadding + bottomPadding)
                         padding: Metrics.spaceXS
-                        indicator: Rectangle {
-                            implicitWidth: 18; implicitHeight: 18
-                            anchors.centerIn: parent
-                            radius: 5
-                            color: doneCheck.checked ? "#4a90ff" : Qt.alpha(GX.GxdePalette.text, 0.05)
-                            border.width: doneCheck.visualFocus ? Metrics.focusWidth : 1
-                            border.color: doneCheck.visualFocus ? GX.GxdePalette.highlight
-                                : doneCheck.checked ? color : Qt.alpha(GX.GxdePalette.text, 0.38)
-                            opacity: doneCheck.enabled ? 1 : 0.6
-                            AppGlyph { anchors.fill: parent; glyph: "check"; color: "white"; visible: doneCheck.checked }
-                        }
                         topPadding: padding
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
@@ -1045,9 +997,9 @@ GX.ApplicationWindow {
         id: newEntry
         objectName: "todoNewEntryWindow"
         property Item opener: null
-        readonly property int inset: 11
+        readonly property int inset: Metrics.spaceL
         title: qsTr("新建待办")
-        color: formPalette.base
+        color: GX.GxdePalette.dialogBackground
         transientParent: todoWindow
         modality: Qt.WindowModal
         flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
@@ -1070,11 +1022,10 @@ GX.ApplicationWindow {
             })
         }
         Shortcut { sequence: "Escape"; enabled: newEntry.active && !todoWindow.pending; onActivated: newEntry.close() }
-        component EntryButton: FormButton {
-            font.pixelSize: Metrics.bodySize - 1
-            topPadding: 3
-            bottomPadding: 3
-            implicitHeight: Math.max(27, implicitContentHeight + topPadding + bottomPadding)
+        component EntryButton: GX.Button {
+            Accessible.name: text
+            font.pixelSize: Metrics.bodySize
+            Layout.fillWidth: true
             Layout.preferredWidth: Math.max(80, implicitWidth)
             focusPolicy: Qt.StrongFocus
             hoverEnabled: true
@@ -1106,22 +1057,6 @@ GX.ApplicationWindow {
                         id: entryText
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        font.pixelSize: Metrics.bodySize - 1
-                        leftPadding: Metrics.spaceS
-                        rightPadding: Metrics.spaceS
-                        topPadding: 3
-                        bottomPadding: 3
-                        implicitHeight: Math.max(27, contentHeight + topPadding + bottomPadding)
-                        color: formPalette.text
-                        selectedTextColor: formPalette.highlightedText
-                        selectionColor: formPalette.highlight
-                        placeholderTextColor: formPalette.placeholderText
-                        background: Rectangle {
-                            radius: Metrics.radiusS
-                            color: formPalette.base
-                            border.width: 1
-                            border.color: entryText.activeFocus ? GX.GxdePalette.accent : formPalette.mid
-                        }
                         placeholderText: qsTr("要做的事…")
                         Accessible.name: qsTr("新待办内容")
                         readonly property real textViewportWidth: width - leftPadding - rightPadding
@@ -1137,7 +1072,6 @@ GX.ApplicationWindow {
                     GX.Label {
                         visible: todoWindow.needsServiceAttention || service.busy
                         text: todoWindow.serviceStatus
-                        color: formPalette.text
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
@@ -1151,9 +1085,10 @@ GX.ApplicationWindow {
             }
             RowLayout {
                 id: entryButtons
-                Layout.alignment: Qt.AlignRight
-                spacing: Metrics.spaceS
+                Layout.fillWidth: true
+                spacing: Metrics.spaceM
                 EntryButton {
+                    highlighted: true
                     text: qsTr("确定")
                     enabled: todoWindow.canAdd(entryText)
                     onClicked: todoWindow.submitText(entryText, newEntry, null)
