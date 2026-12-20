@@ -2,7 +2,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { installedRuntime, requireInstalledHost, requireInstalledNode, requireInstalledComputerUse } from './runtime-manifest.mjs';
 import { guardNativeComputerUse, requireWindowsConsent } from './computer-use-runtime.mjs';
 
@@ -98,7 +97,7 @@ function launchOptions(argv) {
   return options;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.main) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
     process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--computer-use] [--restricted-extensions] [--patch FILE] [web options]\n'
