@@ -394,23 +394,24 @@ GX.ApplicationWindow {
                 Layout.fillHeight: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onPressed: mouse => { if (mouse.button === Qt.LeftButton) mouse.accepted = placement.startMove() }
-                onClicked: mouse => { if (mouse.button === Qt.RightButton) actionsButton.clicked() }
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton) actionsMenu.popup(titleDrag, mouse.x, mouse.y)
+                }
             }
             HeaderButton {
                 id: actionsButton
                 glyph: "more"
                 text: qsTr("待办窗口操作")
                 focusPolicy: Qt.StrongFocus
+                toolTipEnabled: !actionsMenu.visible
                 contentItem.opacity: hovered || activeFocus || titleDrag.containsMouse || actionsMenu.visible ? 1 : 0
-                onClicked: {
-                    actionsMenu.owner = todoWindow.service.ownerId
-                    actionsMenu.popup(actionsButton)
-                }
+                onClicked: actionsMenu.popup(actionsButton, mirrored ? 0 : width - actionsMenu.implicitWidth, height)
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
                 Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
                 GX.Menu {
                     id: actionsMenu
                     property string owner: ""
+                    onAboutToShow: owner = todoWindow.service.ownerId
                     font.pixelSize: Metrics.bodySize
                     focus: true
                     GX.MenuItem {
@@ -430,16 +431,22 @@ GX.ApplicationWindow {
                                  && todoWindow.rows.length > todoWindow.pendingCount
                         onReviewRequested: key => todoWindow.openCompletedCleanup(actionsMenu.owner, key)
                     }
-                    GX.MenuItem {
-                        visible: !todoWindow.needsServiceAttention
-                        text: qsTr("连接待办主机")
-                        onTriggered: todoWindow.connectionRequested()
-                    }
-                    GX.MenuItem {
-                        visible: !todoWindow.needsServiceAttention
-                        text: qsTr("刷新共享待办")
-                        enabled: service.authenticated && !service.busy
-                        onTriggered: service.refresh()
+                    readonly property list<Action> serviceActions: [
+                        Action {
+                            text: qsTr("连接待办主机")
+                            onTriggered: todoWindow.connectionRequested()
+                        },
+                        Action {
+                            text: qsTr("刷新共享待办")
+                            enabled: service.authenticated && !service.busy
+                            onTriggered: service.refresh()
+                        }
+                    ]
+                    Instantiator {
+                        model: todoWindow.needsServiceAttention ? [] : actionsMenu.serviceActions
+                        delegate: GX.MenuItem { required property var modelData; action: modelData }
+                        onObjectAdded: (index, item) => actionsMenu.addItem(item)
+                        onObjectRemoved: (index, item) => actionsMenu.removeItem(item)
                     }
                 }
             }
