@@ -79,6 +79,16 @@ public:
             if (child->processId() > 0) ::kill(-pid_t(child->processId()), SIGKILL);
 #endif
             child->kill();
+            // The job may be destroyed before Qt observes SIGKILL. Give a slow
+            // child an independent lifetime rather than blocking the UI.
+            child->waitForFinished(50);
+            if (child->state() != QProcess::NotRunning) {
+                child->setParent(QCoreApplication::instance());
+                connect(child, &QProcess::stateChanged, child, [child](QProcess::ProcessState state) {
+                    if (state == QProcess::NotRunning) child->deleteLater();
+                });
+                return;
+            }
         }
         child->deleteLater();
     }
@@ -114,7 +124,9 @@ public:
         connect(child, &QProcess::readyReadStandardOutput, this, [child, finish, probe] {
             if (child->bytesAvailable() > (probe ? 4096 : maxOutput)) finish(-1);
         });
-        QTimer::singleShot(probe ? 30000 : 150000, child, [finish] { finish(-1); });
+        QTimer::singleShot(probe ? 30000 : 150000, child, [owner = QPointer<PortalMedia>(this), finish] {
+            if (owner) finish(-1);
+        });
         child->start(processor(), args);
         if (!probe) child->write(bytes);
         child->closeWriteChannel();
