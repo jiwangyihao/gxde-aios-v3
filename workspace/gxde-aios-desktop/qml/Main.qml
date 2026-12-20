@@ -84,7 +84,8 @@ Native.GXMainWindow {
     Rectangle {
         parent: root.titlebar.optionButton
         anchors.fill: parent; anchors.margins: 2
-        visible: root.titlebar.optionButton.visualFocus && !desktopMenu.visible
+        // A popup can return focus with PopupFocusReason; the opener still handles Return.
+        visible: root.titlebar.optionButton.activeFocus && !desktopMenu.visible
         color: "transparent"; radius: 4
         border.width: 2; border.color: Native.GxdePalette.highlight
         Accessible.ignored: true
@@ -443,9 +444,9 @@ Native.GXMainWindow {
         Native.Pane {
             background: null
             // Reserve space beside the conversation, never over its text or composer.
-            visible: !!root.appExtensions.mascotSource && root.width >= 740 && root.height >= 400
+            visible: !!root.appExtensions.mascotSource && root.frameRect.width >= 740 && root.frameRect.height >= 400
             Layout.fillHeight: true
-            Layout.preferredWidth: Math.min(304, Math.max(Math.floor(root.width / 4),
+            Layout.preferredWidth: Math.min(304, Math.max(Math.floor(root.frameRect.width / 4),
                                                           mascotHost.implicitWidth + leftPadding + rightPadding))
             contentItem: MascotHost { id: mascotHost; host: root.appExtensions }
         }
