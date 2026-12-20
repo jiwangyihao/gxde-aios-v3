@@ -9,11 +9,11 @@
 原生构建使用匹配的 Windows x64 Qt、GXTK7、ICU 与 qrencode。以同一份源码保留相邻 `gxde-aios-platform/windows-consent`。在 `gxde-aios-plugins` 使用 `package.json` 锁定的官方 Node 和 Bun，执行 `bun install --frozen-lockfile`、`node scripts/prepare-contracts.mjs`、`bunx --no-install tsc -b tsconfig.packages.json`。在 `packages/readme-digest` 执行 `bun build src/index.ts --target=node --format=esm '--external=@deepseek-ai/*' --outfile=dist/index.js`。回到插件根目录，将两项能力一次制入同一个新 Host：
 
 ```powershell
-node scripts/browser-cache.mjs prepare --browser-cache C:/build/browser-cache
+node scripts/browser-cache.mjs prepare --chromium --archive C:/build/chromium-win-x64.zip --browser-cache C:/build/browser-cache
 node scripts/package-host.mjs --node-distribution C:/sdk/node-v24.12.0-win-x64 --output C:/build/host --browser-cache C:/build/browser-cache --computer-use
 ```
 
-已有匹配的独立缓存可跳过 `prepare`。在桌面 Release 配置时传入 `-DGXDE_DSH_RUNTIME_DIR=C:/build/host`，保留相对安装目录 `bin`。从桌面源码根执行：
+`chromium-win-x64.zip` 必须是同版插件 `chromiumTargets.win32-x64` 锁定的无品牌 Chromium 输入，不能用 Chrome for Testing 替代。Playwright 描述符版本与实际浏览器版本分别校验。已有匹配的独立缓存可跳过 `prepare`。在桌面 Release 配置时传入 `-DGXDE_DSH_RUNTIME_DIR=C:/build/host`，保留相对安装目录 `bin`。从桌面源码根执行：
 
 ```powershell
 python -B packaging/windows/package_desktop.py --build C:/build/desktop --qt C:/Qt/6.10.2/mingw_64 --gxtk7-prefix C:/sdk/gxtk7 --runtime-dir C:/sdk/deps/bin --notices C:/sdk/notices --out C:/release/gxde-aios-desktop-windows-x64.zip

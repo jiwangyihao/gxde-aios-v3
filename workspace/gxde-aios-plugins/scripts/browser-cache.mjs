@@ -12,14 +12,19 @@ import { requireNativeEnvironment, requireNodeIdentity } from './native-runtime.
 import { installedRuntime, managedBrowserConfig, requireBrowserPackages, runtimeFile, runtimeModule } from './runtime-manifest.mjs';
 
 const usage = `Usage:
-  node scripts/browser-cache.mjs prepare --browser-cache <new-or-empty-directory> [--chromium] [--archive <official-zip>]
+  node scripts/browser-cache.mjs prepare --browser-cache <new-or-empty-directory> [--chromium] [--archive <pinned-zip>]
+  Windows x64 --chromium requires --archive produced by:
+    python scripts/derive-win-chromium.py <snapshot-zip> <credited-resources.pak> <new-zip>
   node scripts/browser-cache.mjs verify --browser-cache <cache-root> [--launch]
   node scripts/browser-cache.mjs verify --host <host-root> [--launch]
 Prepare uses the native frozen Playwright installation. Only prepare without --archive downloads anything.
 Verify is static unless --launch is requested. For --host --launch use the bundled Node.
 Pass the prepared cache root unchanged to package-host.mjs --browser-cache. Never pass a system browser.\n`;
 
-async function prepare(cache, archive, runtime, target) {
+export async function prepare(cache, archive, runtime, target) {
+  if (target.derivedArchiveSha256 && !archive) {
+    throw new Error(`Use --archive with the credited ZIP built by derive-win-chromium.py from ${target.url}`);
+  }
   if (!target.archiveSha256) throw new Error('Source-built Chromium requires a prebuilt pinned cache; use verify');
   requireBrowserPackages(runtime, target);
   await mkdir(cache, { recursive: true });
@@ -40,8 +45,10 @@ async function prepare(cache, archive, runtime, target) {
       if (!response.ok) throw new Error(`Chromium download failed: ${response.status} ${target.url}`);
       await pipeline(response.body, createWriteStream(zip, { flags: 'wx' }));
     }
-    if (browserFileSha256(zip) !== target.archiveSha256) {
-      throw new Error(`Wrong Chromium archive SHA-256; expected ${target.archiveSha256} from ${target.url}`);
+    const expected = target.derivedArchiveSha256 ?? target.archiveSha256;
+    if (browserFileSha256(zip) !== expected) {
+      const origin = target.derivedArchiveSha256 ? 'derived from' : 'from';
+      throw new Error(`Wrong Chromium archive SHA-256; expected ${expected} ${origin} ${target.url}`);
     }
     const { utils } = runtime.require(runtimeModule(runtime, 'playwright-core/lib/coreBundle'));
     const revision = join(staging, target.browserDirectory);
@@ -127,7 +134,7 @@ async function main() {
     chromiumVersion: target.chromiumVersion, ...binding, launched: values.launch }) + '\n');
 }
 
-main().catch(error => {
+if (import.meta.main) main().catch(error => {
   process.stderr.write(`browser-cache: ${error.message}${error.cause ? ` (${error.cause.message})` : ''}\n`);
   process.exitCode = 1;
 });

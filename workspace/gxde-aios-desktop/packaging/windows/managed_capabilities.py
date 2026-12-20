@@ -111,12 +111,15 @@ def _browser_packages(stage, versions, pins):
 
 
 def _browser(stage, manifest, pins, files):
-    target = pins['targets']['win32-x64']
+    target = pins.get('chromiumTargets', {}).get('win32-x64')
+    if not target:
+        raise ValueError('missing unbranded Windows Chromium release pin')
     revision = pins['browserRevision']
     root = f'browsers/chromium-{revision}/'
-    exe = f"chrome-{target['target']}/chrome.exe"
+    exe = target['executable']
     if (manifest.get('browserExecutable') != root + exe or manifest.get('browserRevision') != revision
-            or manifest['versions'].get('chromium') != pins['chromiumVersion']
+            or manifest.get('browserSource') != target['url']
+            or manifest['versions'].get('chromium') != target['chromiumVersion']
             or manifest.get('browserSha256') != target['executableSha256']
             or manifest.get('browserTreeSha256') != target['treeSha256']):
         raise ValueError('expected the pinned Chromium (--browser-cache)')
@@ -144,7 +147,7 @@ def check_capabilities(stage, manifest, pins, *, edition):
     if not computer and 'computerUse' in manifest:
         raise ValueError(f'--{edition} requires a Host without --computer-use')
     if not browser and (manifest.get('browserExecutable', False) is not None
-                        or {'browserRevision', 'browserSha256', 'browserTreeSha256'} & manifest.keys()
+                        or {'browserRevision', 'browserSha256', 'browserTreeSha256', 'browserSource'} & manifest.keys()
                         or 'chromium' in versions or 'browsers' in stage.spellings):
         raise ValueError(f'--{edition} requires a Host without --browser-cache')
     for name in versions:

@@ -31,6 +31,8 @@
       "chromiumVersion": "153.0.8010.0",
       "url": "https://storage.googleapis.com/chromium-browser-snapshots/Win_x64/1681099/chrome-win.zip?generation=1787032579982030",
       "archiveSha256": "e4d9f875915ebe3bb6ec5966de1850cfc4e76dcad459bf38b858d2529ca122b6",
+      "resourcesSha256": "394cc7054e493886af846ae7601666eaf9f784edc0184a925eec17d8f77699db",
+      "derivedArchiveSha256": "f91735c87fab019ecffac406dfe5f7e784491ef6b2ea9eda067991b27bb6ae06",
       "folder": "chrome-win",
       "executable": "chrome-win/chrome.exe",
       "exclude": [
@@ -43,7 +45,7 @@
         "PrivacySandboxAttestationsPreloaded",
         "IwaKeyDistribution"
       ],
-      "treeSha256": "c47ea38facb274f49f03df2364699c1bbd25a38a944eb9ca88106f5dea2be4bc",
+      "treeSha256": "848a41e2a6dbc4e0dc17495b1beb7018b926adeb5c432c2e961a547c54703a96",
       "executableSha256": "8f9161b0883c5a9edcb72eef652f2cd62e84847ba6e19f325ae4e4bf123bd578"
     }
   },

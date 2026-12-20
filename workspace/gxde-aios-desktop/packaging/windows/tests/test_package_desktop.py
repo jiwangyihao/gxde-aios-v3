@@ -179,17 +179,20 @@ class PackageDesktopTests(unittest.TestCase):
         descriptor = {'name': 'chromium', 'browserVersion': '123.0', 'revision': '999'}
         _write(modules, 'playwright-core/browsers.json', json.dumps({'browsers': [descriptor]}))
         pins = {'chromiumVersion': '123.0', 'browserRevision': '999', 'browserVersions': browser_versions}
-        chrome = 'browsers/chromium-999/chrome-win64/'
+        chrome = 'browsers/chromium-999/chrome-win/'
         tree = {}
         for name, data in [('chrome.exe', bytes(_image())), ('chrome.dll', bytes(_image(dll=True))), ('First Run', b'')]:
             if include_cache:
                 _write(host, chrome + name, data)
-            tree['chrome-win64/' + name] = hashlib.sha256(data).hexdigest()
-        exe, digest = tree['chrome-win64/chrome.exe'], caps._tree_digest(tree)
+            tree['chrome-win/' + name] = hashlib.sha256(data).hexdigest()
+        exe, digest = tree['chrome-win/chrome.exe'], caps._tree_digest(tree)
+        url = 'https://example.invalid/Win_x64/123/chrome-win.zip'
         if include_cache:
-            versions['chromium'] = descriptor['browserVersion']
-            manifest.update(browserExecutable=chrome + 'chrome.exe', browserRevision='999', browserSha256=exe, browserTreeSha256=digest)
-        pins['targets'] = {'win32-x64': {'target': 'win64', 'executableSha256': exe, 'treeSha256': digest}}
+            versions['chromium'] = '123.0.0.0'
+            manifest.update(browserExecutable=chrome + 'chrome.exe', browserRevision='999', browserSha256=exe,
+                            browserTreeSha256=digest, browserSource=url)
+        pins['chromiumTargets'] = {'win32-x64': {'executable': 'chrome-win/chrome.exe', 'chromiumVersion': '123.0.0.0',
+                                                'url': url, 'executableSha256': exe, 'treeSha256': digest}}
         return pins
 
     def _build_notices(self) -> Path:
@@ -268,7 +271,7 @@ class PackageDesktopTests(unittest.TestCase):
                        'node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_sdk.dll',
                        'node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_node_runtime.node',
                        'node_modules/@ubjs/node-win32-x64-msvc/uniffi-runtime-napi.win32-x64-msvc.node',
-                       'node_modules/@playwright/mcp/cli.js', 'browsers/chromium-999/chrome-win64/chrome.dll'):
+                       'node_modules/@playwright/mcp/cli.js', 'browsers/chromium-999/chrome-win/chrome.dll'):
             with self.subTest(member=member):
                 path = installed / member
                 data = path.read_bytes()
@@ -296,6 +299,7 @@ class PackageDesktopTests(unittest.TestCase):
                     list(package_desktop.host_files(host))
                 path.write_bytes(data)
         for field, changed in [('browserExecutable', '../outside/chrome.exe'), ('browserRevision', '998'),
+                               ('browserSource', 'https://example.invalid/other.zip'), ('browserSource', None),
                                ('browserTreeSha256', '0' * 64), ('computerUse', None)]:
             with self.subTest(field=field):
                 _write(host, 'gxde-host-runtime.json', json.dumps({**original, field: changed}))
@@ -333,7 +337,7 @@ class PackageDesktopTests(unittest.TestCase):
                 installed = moved / 'host'
                 members = set(package_desktop.host_files(installed, installed=True, edition=edition))
                 self.assertEqual('node_modules/gxde-dsh-windows-consent/local-safety.ps1' in members, computer)
-                self.assertEqual('browsers/chromium-999/chrome-win64/chrome.exe' in members, browser)
+                self.assertEqual('browsers/chromium-999/chrome-win/chrome.exe' in members, browser)
                 self.assertEqual('node_modules/playwright-core/index.js' in members, edition != 'computer-use-only')
                 for script in BROWSER_SCRIPTS:
                     self.assertEqual('scripts/' + script in members, edition != 'computer-use-only')
@@ -377,7 +381,7 @@ class PackageDesktopTests(unittest.TestCase):
                  'node_modules/.bin/Playwright-MCP.bunx', 'node_modules/other/node_modules/.bin/playwright.ps1',
                  'node_modules/@deepseek-ai/dsh-experimental-browser-use-runtime/lib/index.js']),
             'browser-use-only': (
-                ['browsers/chromium-999/chrome-win64/chrome.dll', 'node_modules/playwright-core/NOTICE',
+                ['browsers/chromium-999/chrome-win/chrome.dll', 'node_modules/playwright-core/NOTICE',
                  'node_modules/@playwright/mcp/cli.js', 'node_modules/playwright-core/browsers.json'],
                 ['node_modules/gxde-dsh-windows-consent/index.mjs', 'private/CUA_DRIVER_SDK.DLL',
                  'node_modules/other/node_modules/@trycua/cua-driver/package.json',
