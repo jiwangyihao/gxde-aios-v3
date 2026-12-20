@@ -176,9 +176,21 @@ class ShellTest : public QObject {
         QTest::mouseClick(window,Qt::LeftButton,{},item->mapToScene(item->boundingRect().center()).toPoint());
     }
     static void selectDesktopMenuAction(QQuickWindow *window, const char *name) {
-        auto *menu = window->findChild<QObject *>(QStringLiteral("desktopMenu"));
+        selectMenuAction(window, "desktopMenuButton", "desktopMenu", name);
+    }
+    static void selectSidebarMenuAction(QQuickWindow *window, const char *name) {
+        if (!visibleItem(window, QStringLiteral("chatNavigation"))) {
+            click(window, "toggleChatNavigation");
+            QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+            window->update();
+            QTRY_VERIFY(!frame.isEmpty());
+        }
+        selectMenuAction(window, "sidebarMore", "sidebarMoreMenu", name);
+    }
+    static void selectMenuAction(QQuickWindow *window, const char *opener, const char *menuName, const char *name) {
+        auto *menu = window->findChild<QObject *>(QString::fromLatin1(menuName));
         QVERIFY(menu && !menu->property("visible").toBool());
-        click(window, "desktopMenuButton");
+        click(window, opener);
         QTRY_VERIFY(menu->property("opened").toBool());
         auto *item = menu->findChild<QQuickItem *>(QString::fromLatin1(name));
         QVERIFY2(item && item->isVisible() && item->isEnabled() && item->window(), name);
@@ -1193,7 +1205,7 @@ private slots:
         QTRY_VERIFY(visibleItem(dialog, QStringLiteral("launchUrl")));
         QTest::keyClick(dialog, Qt::Key_Escape); QTRY_VERIFY(!dialog->isVisible());
         verifyDesktopMenuFocus(main);
-        selectDesktopMenuAction(main, "todoButton");
+        selectSidebarMenuAction(main, "todoSidebarButton");
         auto *todo=main->findChild<QQuickWindow *>("todoWindow"); QVERIFY(todo); QTRY_VERIFY(todo->isExposed());
         QTest::keyClick(todo, Qt::Key_N, Qt::ControlModifier);
         auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input);
@@ -1207,7 +1219,8 @@ private slots:
         PortalTestSession service(portalHome.path()); service.bind(app.desk);
         const auto ids = PortalTest::stage(app.desk, {QVariantMap{{"text","keep exact text"},{"name","原始文本"},{"mime","text/plain"}}});
         QCOMPARE(ids.size(), 1);
-        selectDesktopMenuAction(main,"portalButton"); auto *portal=main->findChild<QQuickWindow *>("portalWindow"); QVERIFY(portal); QTRY_VERIFY(portal->isExposed()); capture(portal,"portal");
+        selectSidebarMenuAction(main, "portalSidebarButton");
+        auto *portal=main->findChild<QQuickWindow *>("portalWindow"); QVERIFY(portal); QTRY_VERIFY(portal->isExposed()); capture(portal,"portal");
         QVERIFY(app.desk.askItems(ids,"Inspect without sending"));
         auto *editor=main->findChild<QQuickItem *>("chatInput"); QVERIFY(editor);
         QTRY_VERIFY(editor->property("text").toString().contains("Inspect without sending"));
