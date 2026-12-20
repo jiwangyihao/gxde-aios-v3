@@ -159,6 +159,9 @@ class PackageContract(unittest.TestCase):
             with self.subTest(profile=profile):
                 write_documentation(self.stage, self.dependencies(), profile=profile)
                 notice = (self.stage / 'usr/share/doc' / APP / 'copyright').read_text()
+                for term in ('Copyright (c) 2020-2024 Dmitry Dygalo',
+                             'This software is based in part on the work of the Independent JPEG Group.'):
+                    self.assertEqual(term in notice, profile in ('browser-use-only', 'full'))
                 for term in ('dsh-computer-use-gxde', 'Mozilla Public License 2.0',
                              'workspace/gxde-aios-platform/provider', '/usr/share/doc/gxde-computer-use/LICENSE',
                              'source.tar.gz'):

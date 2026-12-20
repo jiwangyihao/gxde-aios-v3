@@ -140,13 +140,16 @@ def write_documentation(stage, dependencies, *, profile=None):
             'Provider source: workspace/gxde-aios-platform/provider in the matching desktop source archive.\n'
             'The separate helper package supplies /usr/share/doc/gxde-computer-use/LICENSE,\n'
             'NOTICE.md and source.tar.gz (corresponding Linux helper source).\n')
+    browser_notice = ''
+    if profile in BROWSER_PROFILES:
+        browser_notice = '\n' + Path(__file__).with_name('NOTICE-chromium-rust.txt').read_text(encoding='utf-8')
     (doc / 'copyright').write_text(
         ('Project release' if project_release else 'Local build') + ' provenance notice; not a new license grant.\n'
         'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'
         'Copyright and licensing remain those stated in the source and third-party notices.\n'
         'No OS distribution endorsement is implied.\n'
         'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n'
-        + control_notice, encoding='utf-8')
+        + control_notice + browser_notice, encoding='utf-8')
     for path in doc.iterdir():
         if path.is_file():
             path.chmod(0o644)
