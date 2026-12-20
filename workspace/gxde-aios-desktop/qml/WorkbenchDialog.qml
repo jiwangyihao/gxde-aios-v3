@@ -9,6 +9,13 @@ GX.GXAbstractDialog {
     default property alias bodyData: body.data
     property alias standardButtons: buttons.standardButtons
     property real contentPadding: 16
+    enableBlurWindow: {
+        // Settings and extension panels can sit between the dialog and the shell.
+        for (let owner = transientParent; owner; owner = owner.transientParent) {
+            if ("dialogMaterialWanted" in owner) return owner.dialogMaterialWanted
+        }
+        return true
+    }
     // Hidden sibling dialogs must not compete for the active window's Cancel shortcut.
     closeOnEscape: activeFocusItem !== null
     signal accepted()
