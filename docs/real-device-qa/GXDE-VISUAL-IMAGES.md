@@ -1,6 +1,104 @@
-# GXDE AIOS 实机图库
+# GXDE AIOS 界面图库
 
-本页展示 **256 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 8 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[数据目录反馈（隔离）](#设置数据目录反馈隔离) · [聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
+## 新版原窗
+
+本轮新增 **44 张**：GXDE OS 原机 38 张、Debian 13 隔离环境 6 张。均为正版 GXTK7 应用窗口，未使用 Qt 离屏图。各组分别标注构建和采集环境；点击图片查看原尺寸。另有 [256 张历史截图](#历史截图)，共 300 张。
+
+[工作台设置](#工作台设置) · [图片主色](#图片主色) · [音视频本地转写](#音视频本地转写) · [连接本机引擎后（隔离）](#连接本机引擎后隔离) · [历史替换清单](#逐图替换清单)
+
+摄影壁纸：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。
+
+本轮未重拍 Windows、macOS、跨屏网格、已连接的聊天正文和模型账号编辑流程。以下新图不替代这些状态的实机记录，也不代表发行包验收。
+
+### 首页与标题菜单
+
+GXDE OS 25.5 · [`b7d4a6ea`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7d4a6ea57a2bd5be2ae886b779382b01ee0d8d3) 源码构建 · 私有 X11（Xvfb、xcb、软件绘制、1×），未连接引擎。摄影图由应用加载，未在截图上叠加。与[原版主窗](https://github.com/GXDE-OS/gxde-ai-see/blob/f7f8afdac9c086f98daea366fc52297bb48f63c9/src/qml/ChatMainWindow.qml#L10-L24)对照，无壁纸图采用其初始尺寸 1000×700；摄影图按[原版 001 的取景尺寸](GXDE-VISUAL-BASELINE.md)拍摄。标题栏和侧栏共用背景，输入区位于问候语下方。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![摄影首页 · 浅色](images/R148-chat-light.png)](images/R148-chat-light.png) | 摄影首页 · 浅色 · 900×620 | `ccf7c73fbd128e0fcd47c1f594e89d9f05e5ec9025081165d326918f16d3874f` |
+| [![摄影首页 · 深色](images/R148-chat-dark.png)](images/R148-chat-dark.png) | 摄影首页 · 深色 · 900×620 | `f473b3356375896f2640298778d3e97f780bc3db0b6ee0e7d349d44fb513f169` |
+| [![标题菜单 · 浅色](images/R148-menu-light.png)](images/R148-menu-light.png) | 标题菜单 · 浅色 · 900×620 | `429725bad2acbac473c035d29f0099ebefa8ff86c60043d474d197cee20b3b4a` |
+| [![标题菜单 · 深色](images/R148-menu-dark.png)](images/R148-menu-dark.png) | 标题菜单 · 深色 · 900×620 | `7aae5b6d79f460cd8b8e50a1953ff1ab283efc87370d069c351f72eb57de6044` |
+| [![外观子菜单 · 浅色](images/R148-appearance-light.png)](images/R148-appearance-light.png) | 外观子菜单 · 浅色 · 900×620 | `37c3e986fdaa43d7a315872157f59b4f30b7374c6bac171b405ac1e06b1dedff` |
+| [![外观子菜单 · 深色](images/R148-appearance-dark.png)](images/R148-appearance-dark.png) | 外观子菜单 · 深色 · 900×620 | `bb38ae010d52919e5abffb76b6141b3b44c20b19f033afb44da8b780eaf877a1` |
+| [![无壁纸首页 · 浅色](images/R148-chat-plain-light.png)](images/R148-chat-plain-light.png) | 无壁纸首页 · 浅色 · 1000×700 | `1be16be75404be82927224326fd52908d50e9e37e283a4eb91355ac64db2f455` |
+| [![无壁纸首页 · 深色](images/R148-chat-plain-dark.png)](images/R148-chat-plain-dark.png) | 无壁纸首页 · 深色 · 1000×700 | `6d10974e0df89ae8a4837428ae37387a2033b5d0c13fa676f9dfa057f5c040a6` |
+
+### 工作台设置
+
+GXDE OS 25.5 · `b7d4a6ea` · 与首页相同的私有 X11，未连接引擎。八节导航中展示七节；后三节共用滚动区域，以左侧选中项区分。目录为合成配置。模型请求表单未收录，[账号与待补状态](#设置模型账号列表与待补状态)另列。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![引擎连接 · 浅色](images/R148-settings-engine-light.png)](images/R148-settings-engine-light.png) | 引擎连接 · 浅色 · 840×640 | `f013af9d47ee732cf6dbcec11f63f43cee62d2c3e3d4c0d1a3ba6f9f476946b0` |
+| [![引擎连接 · 深色](images/R148-settings-engine-dark.png)](images/R148-settings-engine-dark.png) | 引擎连接 · 深色 · 840×640 | `b6cf04289f02edd54044ac021fb5593c13265e344b5ac2191eda903401162a57` |
+| [![桌面集成 · 浅色](images/R148-settings-desktop-light.png)](images/R148-settings-desktop-light.png) | 桌面集成 · 浅色 · 840×640 | `510793f37cb07f37c4e39dec8bffe562f38d7aaa51ebaa8f8ff58f7da78abe4e` |
+| [![桌面集成 · 深色](images/R148-settings-desktop-dark.png)](images/R148-settings-desktop-dark.png) | 桌面集成 · 深色 · 840×640 | `bf5c64e4c8c0cf41c6720a8161e7a408f6146921517ac9a3ac462eb18887c733` |
+| [![远程设备 · 浅色](images/R148-settings-remote-light.png)](images/R148-settings-remote-light.png) | 远程设备 · 浅色 · 840×640 | `15bcb80082917d829a492a4a631e9da67a0e88b970a955e13878155d3b5216cc` |
+| [![远程设备 · 深色](images/R148-settings-remote-dark.png)](images/R148-settings-remote-dark.png) | 远程设备 · 深色 · 840×640 | `d7d744ee0366333901cea1e3cb822d49f13faaff3670e0508436d573c155a6c6` |
+| [![社区扩展 · 浅色](images/R148-settings-extensions-light.png)](images/R148-settings-extensions-light.png) | 社区扩展 · 浅色 · 840×640 | `4a1032f81132ae24b6606de777ea0ab313d9bcde9883fcfccda9675e7df2c9c4` |
+| [![社区扩展 · 深色](images/R148-settings-extensions-dark.png)](images/R148-settings-extensions-dark.png) | 社区扩展 · 深色 · 840×640 | `6eb25dd9522e11dc7457e6ee4d4e95d413859848b5bb721cc9890abc3b1bb396` |
+| [![数据目录 · 浅色](images/R148-settings-data-light.png)](images/R148-settings-data-light.png) | 数据目录 · 浅色 · 840×640 | `ca6a650d8782d282e895463ade1d31b5acf640c25ceba730e0ae5ae563602ed5` |
+| [![数据目录 · 深色](images/R148-settings-data-dark.png)](images/R148-settings-data-dark.png) | 数据目录 · 深色 · 840×640 | `2ff87b0b3f37ba4acf4ea62d41fab74ecd7e49a88e475b1b0ec6f7f4ad32cefb` |
+| [![连接代理 · 浅色](images/R148-settings-proxy-light.png)](images/R148-settings-proxy-light.png) | 连接代理 · 浅色 · 840×640 | `d36496f6b03ad37323d1492c8a0c0210cf5f406da59bf759b38c224ca0cb5eec` |
+| [![连接代理 · 深色](images/R148-settings-proxy-dark.png)](images/R148-settings-proxy-dark.png) | 连接代理 · 深色 · 840×640 | `58bcd63eab0ef2ead8c60c10f1ae0cfdbeb44d15552c669b2472b6b072b7ecd4` |
+| [![MCP stdio · 浅色](images/R148-settings-mcp-light.png)](images/R148-settings-mcp-light.png) | MCP stdio · 浅色 · 840×640 | `04267114cd73e31ac53a92d5cdc1a7d5c8583131d957f4f122ce34016000a72a` |
+| [![MCP stdio · 深色](images/R148-settings-mcp-dark.png)](images/R148-settings-mcp-dark.png) | MCP stdio · 深色 · 840×640 | `22ee4c9573f21c2b85884283891aefd4b560bdce2fbd8bdb19537ef9f7b9ff99` |
+
+### 未连接的待办与传送门
+
+GXDE OS 25.5 · `b7d4a6ea` · 私有 X11，1×。未读取列表不等于列表为空。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![待办 · 等待连接](images/R148-todo-light.png)](images/R148-todo-light.png) | 待办 · 等待连接 · 320×154 | `66ff9717f310eeba962de0c9406225e703effa169d5e6acab638dd3f8071d6ea` |
+| [![传送门 · 暂存区只读](images/R148-portal-light.png)](images/R148-portal-light.png) | 传送门 · 暂存区只读 · 420×220 | `efa0b7a516924797bfe3d166d9983f375437b84228bfb792a2ade0c21145d00b` |
+
+### 图片主色
+
+GXDE OS · `35fca0eb` · X11 原机，浅色，175% 缩放，软件绘制。合成图片 `coast.png` 的主色以文本保存，原图仍在暂存区。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![选中图片 · 提取主色](images/R148-color-menu.png)](images/R148-color-menu.png) | 选中图片 · 提取主色 · 900×940 | `357b9b7182a7c3ba9e2f2c2c3fed01c5ba66f4a72a6bf5eed60abbbd589559e3` |
+| [![图片主色 · #256EA5](images/R148-color-result0.png)](images/R148-color-result0.png) | 图片主色 · #256EA5 · 928×340 | `1e824b93d5622fb2730a30b1569bb73298737b455ed686aec0b3e41b9f9a45fe` |
+| [![暂存区 · 色值与图片](images/R148-color-saved.png)](images/R148-color-saved.png) | 暂存区 · 色值与图片 · 900×940 | `24188879aeaec9bafdcc130079d1e65227ffb66228311be2982ba02b1000940f` |
+
+### 音视频本地转写
+
+GXDE OS 25.5 · `0.1.0+r148.f127` 候选包 · 私有 X11。合成音视频分别取景；预览与保存分列。不是下方旧版媒体候选的操作记录。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![WAV · 内容工厂](images/R148-media-wav-factory.png)](images/R148-media-wav-factory.png) | WAV · 内容工厂 · 420×508 | `2b0b6fb6fada8f7f941972de3527f9a14627964c3b8acabe2ae356aef4fee1ae` |
+| [![WAV · 处理前确认](images/R148-media-wav-confirmation.png)](images/R148-media-wav-confirmation.png) | WAV · 处理前确认 · 404×165 | `aae9315794fa6f5147149a666df38e8594f288e1ca5df54cd8da8f3577554479` |
+| [![WAV · 转写预览](images/R148-media-wav-transcript.png)](images/R148-media-wav-transcript.png) | WAV · 转写预览 · 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
+| [![WAV · 保存到暂存区](images/R148-media-wav-result.png)](images/R148-media-wav-result.png) | WAV · 保存到暂存区 · 420×637 | `61b0eccedc6c464613ee08f23ca568bec7250d71efed8a0d654c895bfb3015cc` |
+| [![MP4 · 内容工厂](images/R148-media-mp4-factory.png)](images/R148-media-mp4-factory.png) | MP4 · 内容工厂 · 420×508 | `634e8fa13bbb6e8855aa7e3396271ebc805899865a6bfeb3689ef580b10bfbdf` |
+| [![MP4 · 处理前确认](images/R148-media-mp4-confirmation.png)](images/R148-media-mp4-confirmation.png) | MP4 · 处理前确认 · 404×165 | `abdf564b75f6c35ec1e92adbaa44354a08099556b2fa984131673e85b868d0bd` |
+| [![MP4 · 保存到暂存区](images/R148-media-mp4-result.png)](images/R148-media-mp4-result.png) | MP4 · 保存到暂存区 · 420×637 | `ad286eb8a6da6e332c4f0518c0dcd38f94c8a3aee3bb5f54dc32d49b76a2f3d3` |
+| [![反相立体声 · 内容工厂](images/R148-media-inverse-1024-factory.png)](images/R148-media-inverse-1024-factory.png) | 反相立体声 · 内容工厂 · 420×508 | `14b0a426b6c5a835a2bfda83fbbb51cf81e28ced21da79475ae2d2b914ada20f` |
+| [![反相立体声 · 处理前确认](images/R148-media-inverse-1024-confirmation.png)](images/R148-media-inverse-1024-confirmation.png) | 反相立体声 · 处理前确认 · 404×165 | `7b9b0940912542c20946856bf163c0d1ba62539c40f937e0efe54e49aa5f6cc1` |
+| [![反相立体声 · 转写预览](images/R148-media-inverse-1024-transcript.png)](images/R148-media-inverse-1024-transcript.png) | 反相立体声 · 转写预览 · 404×162 | `a5895e74f73ff21f3b8d4be7bd97addcab346feab6f4cd0ae17a2d886572bfab` |
+| [![反相立体声 · 保存到暂存区](images/R148-media-inverse-1024-result.png)](images/R148-media-inverse-1024-result.png) | 反相立体声 · 保存到暂存区 · 420×637 | `ff2d0db07ee852391cf077583bbe825f7e777676c1b91c8fc502b305fc05351d` |
+
+### 连接本机引擎后（隔离）
+
+Debian 13 容器 · `b7d4a6ea` 配套本机宿主 · 私有 X11（Xvfb、xcb、软件绘制、1×）。从设置启动引擎后在同一实例打开各窗口。**不是 GXDE OS 实机图**；空列表不证明同步、跨屏或置顶功能。
+
+| 原窗 | 状态与像素 | PNG SHA-256 |
+| --- | --- | --- |
+| [![摄影首页 · 浅色](images/R148-debian-home-light.png)](images/R148-debian-home-light.png) | 摄影首页 · 浅色 · 1000×700 | `d65fc6e6482c054add590bf8405fd4506f50449993b8b74c3e8ac71a64f95b9c` |
+| [![摄影首页 · 深色](images/R148-debian-home-dark.png)](images/R148-debian-home-dark.png) | 摄影首页 · 深色 · 1000×700 | `d1a139a52b6ecd809bc1f3f7249513b2ccac9e7dd7b08b080c71e41d5ed1a183` |
+| [![待办 · 0 项 · 浅色](images/R148-debian-todo-light.png)](images/R148-debian-todo-light.png) | 待办 · 0 项 · 浅色 · 320×136 | `b6fba12d2c4a3106cf838defe883ca76f8ff106c1ae00f5316350e147edb08b1` |
+| [![待办 · 0 项 · 深色](images/R148-debian-todo-dark.png)](images/R148-debian-todo-dark.png) | 待办 · 0 项 · 深色 · 320×136 | `62b7dee1784b43c3f5aebaa8a64343e7cb4e7102cfcf0ee6c5e601847aa4f117` |
+| [![暂存区 · 0 项 · 浅色](images/R148-debian-portal-light.png)](images/R148-debian-portal-light.png) | 暂存区 · 0 项 · 浅色 · 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
+| [![暂存区 · 0 项 · 深色](images/R148-debian-portal-dark.png)](images/R148-debian-portal-dark.png) | 暂存区 · 0 项 · 深色 · 420×184 | `6e88074ae20d11b7acb5a8614d36c1c1939b8120db78e64a3de217d4260d958d` |
+
+## 历史截图
+
+以下保留 **256 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 8 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[数据目录反馈（隔离）](#设置数据目录反馈隔离) · [聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
 
 图片仅展示自有应用、合成资料及对应的系统提示。部分全帧截图保留私有显示区的窗外黑边。
 

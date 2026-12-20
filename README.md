@@ -30,15 +30,36 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 ## 桌面界面
 
-### 聊天输入框
+### GXDE OS 原窗
 
-以下画面来自 [`e02b2e4d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e02b2e4d381cdcec9571ea51124de3965a380cb9) 在 Debian 13.8 隔离 X11 环境中的应用原窗，使用合成会话，不是发行包或 GXDE OS 实机截图。[查看全部 23 张原图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#聊天输入框隔离)
+[查看本轮 44 张原图、版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#新版原窗)。下方首页、菜单和设置来自 GXDE OS 25.5 上的 `b7d4a6ea` 源码构建，使用正版 GXTK7、私有 X11 和合成配置，未连接引擎。
 
 | 摄影壁纸首页 | 深色外观菜单 |
 | --- | --- |
-| ![摄影壁纸首页](docs/real-device-qa/images/R135-composer-home-light-photo.png) | ![深色外观菜单](docs/real-device-qa/images/R135-composer-menu-dark-appearance.png) |
+| ![摄影壁纸首页](docs/real-device-qa/images/R148-chat-light.png) | ![深色外观菜单](docs/real-device-qa/images/R148-appearance-dark.png) |
 
 首页和菜单中的摄影作品为 Jim Peaco / National Park Service 拍摄的 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)（PD-USGov-NPS）。
+
+| 引擎连接 · 浅色 | 桌面集成 · 深色 |
+| --- | --- |
+| ![引擎连接 · 浅色](docs/real-device-qa/images/R148-settings-engine-light.png) | ![桌面集成 · 深色](docs/real-device-qa/images/R148-settings-desktop-dark.png) |
+
+**内容工厂** · `35fca0eb` 在 GXDE OS X11 上的 175% 原窗。提取合成图片的主色后，色值和原图分别保存在暂存区。
+
+| 选中图片 · 提取主色 | 保存色值 · 保留原图 |
+| --- | --- |
+| ![选中图片 · 提取主色](docs/real-device-qa/images/R148-color-menu.png) | ![保存色值 · 保留原图](docs/real-device-qa/images/R148-color-saved.png) |
+
+**本地转写** · GXDE OS 25.5 私有 X11，`0.1.0+r148.f127` 候选包，合成 WAV。
+
+| 转写前确认 | 转写预览 |
+| --- | --- |
+| ![转写前确认](docs/real-device-qa/images/R148-media-wav-confirmation.png) | ![转写预览](docs/real-device-qa/images/R148-media-wav-transcript.png) |
+
+### 聊天输入框（历史隔离图）
+
+以下画面来自 [`e02b2e4d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e02b2e4d381cdcec9571ea51124de3965a380cb9) 在 Debian 13.8 隔离 X11 环境中的应用原窗，使用合成会话，不是发行包或 GXDE OS 实机截图。[查看全部 23 张原图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#聊天输入框隔离)
+
 
 | 普通聊天：思考收起 | Code：两个进行中的子任务均展开 |
 | --- | --- |
