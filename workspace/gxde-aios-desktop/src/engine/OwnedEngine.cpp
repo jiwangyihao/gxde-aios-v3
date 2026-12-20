@@ -30,7 +30,12 @@
 #endif
 
 namespace {
+#if defined(Q_OS_WIN) && GXDE_DSH_MANAGED_RUNTIME
+// Cold loading the packaged Node modules can exceed 30 seconds on Windows.
+constexpr int StartupTimeout = 90000;
+#else
 constexpr int StartupTimeout = 30000;
+#endif
 // Stock dsh gives its whole-app disposer 5s after SIGTERM. Do not interrupt it
 // twice: its second signal forces exit. Exit 0 alone is not proof of disposal.
 constexpr int TerminateTimeout = 7000;
@@ -129,7 +134,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
     connect(engine, &QObject::destroyed, this, &OwnedEngine::revokeConnection);
     connect(&m_startup, &QTimer::timeout, this, [this] {
         if (m_phase == Phase::Starting || m_phase == Phase::Connecting)
-            fail(tr("本机引擎未能在 30 秒内就绪。连接已取消，请检查引擎后重新启动。"));
+            fail(tr("本机引擎未能在 %1 秒内就绪。连接已取消，请检查引擎后重新启动。").arg(StartupTimeout / 1000));
     });
     connect(&m_shutdown, &QTimer::timeout, this, [this] {
         if (!m_process || m_phase != Phase::Stopping) return;
