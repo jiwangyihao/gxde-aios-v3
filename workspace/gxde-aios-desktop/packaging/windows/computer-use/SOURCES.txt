@@ -1,0 +1,33 @@
+Windows x64 Computer Use — redistribution and source access
+
+Keep these notices with the Host. Paths below are relative to host/node_modules/.
+No browser distribution, Microsoft Visual C++ installer or system DLL is supplied.
+
+@deepseek-ai/dsh-experimental-computer-use-cua-driver-native 0.2.2-rc.1
+  MIT; see the LICENSE in the package. The GXDE Windows consent layer is the
+  managed entry point. Starting the runtime does not grant window access.
+
+@trycua/cua-driver and @trycua/cua-driver-win32-x64-msvc 0.28.0
+  Cua-MIT.txt applies to Cua. The native package also includes MPL-2.0 code;
+  keep @trycua/cua-driver-win32-x64-msvc/node-runtime-NOTICE.md.
+  https://github.com/trycua/cua/tree/1b50c02e2d34734f64d2d22f54eb76cc97b4a663/libs/cua-driver
+
+Mozilla Public License 2.0 — see MPL-2.0.txt and UniFFI-LICENSE.txt.
+The covered source is available under the MPL at the locations below:
+
+  @ubjs/core 0.31.0-3
+  https://github.com/jhugman/uniffi-bindgen-react-native/tree/49bc59194d183a05855ed4104c18eb92fb465e02/typescript
+
+  @ubjs/node and @ubjs/node-win32-x64-msvc 0.31.0-3
+  https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449/runtimes/napi
+
+  Cua's modified cua_driver_node_runtime.node: obtain the runtime sources
+  from the npm archive and apply the transformations in the build script:
+  https://registry.npmjs.org/uniffi-bindgen-react-native/-/uniffi-bindgen-react-native-0.31.0-3.tgz
+  https://github.com/trycua/cua/blob/1b50c02e2d34734f64d2d22f54eb76cc97b4a663/libs/cua-driver/scripts/build-node-runtime.mjs
+
+Cua loads its own runtime beside cua_driver_sdk.dll. The separate stock
+@ubjs x64 addon requires VCRUNTIME140.dll from Microsoft's Visual C++ v14
+x64 Redistributable. Obtain it from Microsoft if needed; do not copy DLLs
+from another installation. The Microsoft license applies separately.
+https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist

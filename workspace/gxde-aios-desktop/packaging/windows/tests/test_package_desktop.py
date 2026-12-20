@@ -324,13 +324,26 @@ class PackageDesktopTests(unittest.TestCase):
                 if edition == 'computer-use-only':
                     # Exercise ZIP layout with synthetic PEs, not a substitute native release gate.
                     files = sorted(package_desktop.host_files(host, edition=edition))
-                    package_desktop._write_zip(archive, desktop, host, notices, files)
+                    package_desktop._write_zip(archive, desktop, host, notices, files, edition=edition)
                 else:
                     package_desktop._write_archive(archive, desktop, host, notices, edition=edition)
                 moved = self.root / ('Moved ' + edition)
                 with ZipFile(archive) as z:
                     z.extractall(moved)
                 installed = moved / 'host'
+                control = moved / 'licenses/computer-use'
+                if edition == 'computer-use-only':
+                    self.assertIn('Copyright (c) 2025 Cua AI', (control / 'Cua-MIT.txt').read_text())
+                    self.assertIn('@ubjs/node', (control / 'SOURCES.txt').read_text())
+                    (control / 'MPL-2.0.txt').write_text('truncated')
+                    with patch.object(package_desktop, 'verify'), self.assertRaisesRegex(ValueError, 'MPL-2.0'):
+                        package_desktop.verify_release(moved, edition=edition)
+                    _write(notices, 'Computer-Use/Cua-MIT.txt', 'shadow')
+                    with self.assertRaisesRegex(ValueError, 'computer-use notices'):
+                        package_desktop._write_zip(self.root / 'shadow.zip', desktop, host, notices, files, edition=edition)
+                    (notices / 'Computer-Use/Cua-MIT.txt').unlink()
+                else:
+                    self.assertFalse(control.exists())
                 members = set(package_desktop.host_files(installed, installed=True, edition=edition))
                 self.assertEqual('node_modules/gxde-dsh-windows-consent/local-safety.ps1' in members, computer)
                 self.assertEqual('browsers/chromium-999/chrome-win64/chrome.exe' in members, browser)

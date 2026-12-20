@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 PLUGINS = HERE.parents[2] / 'gxde-aios-plugins'
 INTENTS = ('chat', 'portal', 'todo')
 NOTICES = ('GCC.txt', 'MinGW.txt', 'LGPL-3.txt', 'QtBase.txt', 'QtDeclarative.txt', 'QtSvg.txt')
+CONTROL_NOTICES = ('Cua-MIT.txt', 'UniFFI-LICENSE.txt', 'MPL-2.0.txt', 'SOURCES.txt')
 BROWSER_SCRIPTS = ('browser-runtime.mjs', 'browser-cache.mjs', 'browser-pins.json')
 HOST_SCRIPTS = ('start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs',
                 'windows-runtime.mjs', 'native-runtime.mjs', 'computer-use-runtime.mjs', 'restricted-control.mjs',
@@ -127,6 +128,12 @@ def _require_control_only(host, build_node):
         raise ValueError('trusted Host validation rejected the control-only payload')
 
 
+def _control_notices():
+    for name in CONTROL_NOTICES:
+        relative = 'computer-use/' + name
+        yield relative, local_file(HERE, relative)
+
+
 def verify_release(root, *, edition='complete'):
     allowed = {'bin', 'host', 'licenses', *(intent + '.cmd' for intent in INTENTS)}
     for path in root.iterdir():
@@ -138,6 +145,9 @@ def verify_release(root, *, edition='complete'):
             raise ValueError(f'invalid {intent} entry')
     count = sum(1 for _ in host_files(root / 'host', installed=True, edition=edition))
     if edition == 'computer-use-only':
+        for name, source in _control_notices():
+            if local_file(root / 'licenses', name).read_bytes() != source.read_bytes():
+                raise ValueError(f'Windows control notice does not match this source: {name}')
         _require_control_only(root / 'host', shutil.which('node.exe'))
     return {'status': result['status'], 'platform': result['platform'], 'appLaunched': False,
             'edition': edition,
@@ -148,20 +158,26 @@ def _write_archive(archive, desktop, host, notice_root, *, edition, build_node=N
     members = sorted(host_files(host, edition=edition))
     if edition == 'computer-use-only':
         _require_control_only(host, build_node)
-    _write_zip(archive, desktop, host, notice_root, members)
+    _write_zip(archive, desktop, host, notice_root, members, edition=edition)
 
 
-def _write_zip(archive, desktop, host, notice_root, members):
+def _write_zip(archive, desktop, host, notice_root, members, *, edition):
+    external = sorted(notices(notice_root))
+    if edition == 'computer-use-only' and any(name.partition('/')[0].casefold() == 'computer-use' for name in external):
+        raise ValueError('computer-use notices are supplied by the Windows packager')
     # Reproducible upstream notices can be dated at the Unix epoch, before DOS time.
     with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as z:
         for intent in INTENTS:
             z.writestr(intent + '.cmd', launcher(intent))
         for prefix, root, names in (('bin', desktop, sorted(_Stage(desktop).files)),
-                                    ('host', host, members), ('licenses', notice_root, sorted(notices(notice_root)))):
+                                    ('host', host, members), ('licenses', notice_root, external)):
             for name in names:
                 z.write(root / name, prefix + '/' + name)
         for path in sorted((HERE.parents[1] / 'cmake/gxtk7/licenses').glob('*.txt')):
             z.write(path, 'licenses/gxtk7/' + path.name)
+        if edition == 'computer-use-only':
+            for name, source in _control_notices():
+                z.write(source, 'licenses/' + name)
 
 
 def package(args):
