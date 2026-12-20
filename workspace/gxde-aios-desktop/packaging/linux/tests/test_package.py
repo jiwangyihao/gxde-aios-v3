@@ -154,6 +154,16 @@ class PackageContract(unittest.TestCase):
         self.assertIn('apt remove gxde-aios-desktop', readme)
         self.assertNotIn('example.invalid', control)
 
+    def test_control_source_notice_matches_installed_capability(self):
+        for profile in ('computer-use-only', 'full', 'browser-use-only', 'slim'):
+            with self.subTest(profile=profile):
+                write_documentation(self.stage, self.dependencies(), profile=profile)
+                notice = (self.stage / 'usr/share/doc' / APP / 'copyright').read_text()
+                for term in ('dsh-computer-use-gxde', 'Mozilla Public License 2.0',
+                             'workspace/gxde-aios-platform/provider', '/usr/share/doc/gxde-computer-use/LICENSE',
+                             'source.tar.gz'):
+                    self.assertEqual(term in notice, profile in ('computer-use-only', 'full'))
+
     def test_managed_modes_require_prepared_host_and_are_mutually_exclusive(self):
         command = [sys.executable, '-B', build_deb.__file__, '--build-dir', str(self.root / 'build'),
                    '--output', str(self.root / 'out'), '--version', '1']
