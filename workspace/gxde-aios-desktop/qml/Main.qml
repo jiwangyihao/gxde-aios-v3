@@ -127,6 +127,7 @@ Native.GXMainWindow {
            ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: false
+    readonly property bool dialogMaterialWanted: appearance.materialWanted
     // On Windows GXMainWindow owns both the Bernese material and its opaque fallback.
     enableBlurWindow: Qt.platform.os === "windows" && appearance.materialWanted
     Binding on windowRadius {
