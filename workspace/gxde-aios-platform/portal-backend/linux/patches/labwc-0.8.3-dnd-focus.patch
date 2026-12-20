@@ -1,18 +1,19 @@
 --- a/include/dnd.h
 +++ b/include/dnd.h
-@@ -5,6 +5,9 @@
+@@ -5,7 +5,10 @@
  #include <wayland-server-core.h>
  
  struct seat;
 +struct foreign_toplevel;
-+
-+void dnd_request_focus(struct seat *seat, struct foreign_toplevel *toplevel);
  
++void dnd_request_focus(struct seat *seat, struct foreign_toplevel *toplevel);
++
  void dnd_init(struct seat *seat);
  void dnd_icons_show(struct seat *seat, bool show);
+ void dnd_icons_move(struct seat *seat, double x, double y);
 --- a/include/labwc.h
 +++ b/include/labwc.h
-@@ -161,7 +161,19 @@
+@@ -161,7 +161,18 @@
  
  	struct {
  		bool active;
@@ -21,20 +22,29 @@
 +		struct wl_resource *observer;
 +		struct wl_event_source *expiry;
 +		struct wl_global *global;
-+		struct wlr_data_source *source;
-+		struct wl_protocol_logger *receipt;
-+		bool finishing, finished;
++		struct wlr_data_offer *offer;
  		struct {
 +			struct wl_listener unmap;
 +			struct wl_listener focus_change;
-+			struct wl_listener source_destroy;
++			struct wl_listener offer_finish;
++			struct wl_listener offer_destroy;
 +			struct wl_listener drop;
  			struct wl_listener request;
  			struct wl_listener start;
  			struct wl_listener destroy;
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -14,6 +14,7 @@
+ )
+ 
+ server_protocols = [
++	'gxde-drop-focus-v1.xml',
+ 	wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+ 	wl_protocol_dir / 'unstable/pointer-constraints/pointer-constraints-unstable-v1.xml',
+ 	wl_protocol_dir / 'stable/tablet/tablet-v2.xml',
 --- a/src/dnd.c
 +++ b/src/dnd.c
-@@ -1,9 +1,13 @@
+@@ -1,12 +1,16 @@
  // SPDX-License-Identifier: GPL-2.0-only
  #include <assert.h>
 +#include <string.h>
@@ -43,18 +53,21 @@
  #include <wlr/types/wlr_scene.h>
  #include <wlr/util/log.h>
  #include "dnd.h"
-+#include "foreign-toplevel-internal.h"
 +#include "gxde-drop-focus-v1-protocol.h"
  #include "input/cursor.h"
  #include "labwc.h"  /* for struct seat */
  #include "view.h"
-@@ -25,6 +29,187 @@
++#include "foreign-toplevel-internal.h"
+ 
+ /* Internal DnD handlers */
+ static void
+@@ -25,13 +29,182 @@
  	}
  }
  
 +static void clear_request(struct seat *seat);
 +
-+static void
+ static void
 +watch_destroy(struct wl_client *client, struct wl_resource *resource)
 +{
 +	wl_resource_destroy(resource);
@@ -119,13 +132,11 @@
 +		wl_list_remove(&seat->drag.events.focus_change.link);
 +		seat->drag.requested = NULL;
 +	}
-+	if (seat->drag.receipt) {
-+		wl_protocol_logger_destroy(seat->drag.receipt);
-+		wl_list_remove(&seat->drag.events.source_destroy.link);
-+		seat->drag.receipt = NULL;
-+		seat->drag.source = NULL;
++	if (seat->drag.offer) {
++		wl_list_remove(&seat->drag.events.offer_finish.link);
++		wl_list_remove(&seat->drag.events.offer_destroy.link);
++		seat->drag.offer = NULL;
 +	}
-+	seat->drag.finishing = seat->drag.finished = false;
 +}
 +
 +static int
@@ -173,42 +184,19 @@
 +		&seat->drag.events.focus_change);
 +}
 +
-+/* wlroots 0.18 has no public finish signal. The request precedes validation;
-+ * only its synchronous dnd_finished reply confirms a successful transfer.
-+ * Observe metadata only, from a matching drop until source destruction. */
 +static void
-+observe_receipt(void *data, enum wl_protocol_logger_type direction,
-+		const struct wl_protocol_logger_message *msg)
++handle_offer_destroy(struct wl_listener *listener, void *data)
 +{
-+	struct seat *seat = data;
-+	if (direction == WL_PROTOCOL_LOGGER_REQUEST) {
-+		seat->drag.finishing = false;
-+		if (strcmp(msg->message->name, "finish")) {
-+			return;
-+		}
-+		struct wlr_data_offer *offer;
-+		wl_list_for_each(offer, &seat->seat->drag_offers, link) {
-+			if (offer->resource == msg->resource && offer->source == seat->drag.source
-+					&& wl_resource_get_client(msg->resource) ==
-+					wl_resource_get_client(seat->drag.requested->resource)) {
-+				seat->drag.finishing = true;
-+				break;
-+			}
-+		}
-+	} else if (seat->drag.finishing && !strcmp(msg->message->name, "dnd_finished")
-+			&& !strcmp(wl_resource_get_class(msg->resource), "wl_data_source")
-+			/* 0.18 client_data_source embeds wlr_data_source first. */
-+			&& wl_resource_get_user_data(msg->resource) == seat->drag.source) {
-+		seat->drag.finished = true;
-+	}
++	struct seat *seat = wl_container_of(listener, seat, drag.events.offer_destroy);
++	clear_request(seat);
 +}
 +
 +static void
-+handle_source_destroy(struct wl_listener *listener, void *data)
++handle_offer_finish(struct wl_listener *listener, void *data)
 +{
-+	struct seat *seat = wl_container_of(listener, seat, drag.events.source_destroy);
++	struct seat *seat = wl_container_of(listener, seat, drag.events.offer_finish);
 +	struct wlr_surface *target = seat->drag.requested;
-+	bool focus = seat->drag.finished && !seat->drag.active && !rc.focus_follow_mouse;
++	bool focus = !seat->drag.active && !rc.focus_follow_mouse;
 +	clear_request(seat);
 +	if (focus) {
 +		seat_focus_surface(seat, target);
@@ -221,22 +209,34 @@
 +	struct seat *seat = wl_container_of(listener, seat, drag.events.drop);
 +	struct wlr_drag_drop_event *event = data;
 +	struct wlr_drag *drag = event->drag;
-+	if (!seat->drag.requested || !drag->focus || !drag->source
++	if (!seat->drag.observer || !drag->focus || !drag->source
 +			|| wlr_surface_get_root_surface(drag->focus) != seat->drag.requested) {
 +		return;
 +	}
-+	seat->drag.receipt = wl_display_add_protocol_logger(seat->server->wl_display,
-+		observe_receipt, seat);
-+	if (seat->drag.receipt) {
-+		seat->drag.source = drag->source;
-+		wl_signal_add(&drag->source->events.destroy, &seat->drag.events.source_destroy);
++	/* Leaving a surface invalidates its offers. Only the final recipient's
++	 * offer for this drag can authorize focus, and only after release. */
++	struct wlr_data_offer *offer, *match = NULL;
++	wl_list_for_each(offer, &seat->seat->drag_offers, link) {
++		if (offer->source != drag->source || wl_resource_get_client(offer->resource)
++				!= wl_resource_get_client(drag->focus->resource)) {
++			continue;
++		}
++		if (match) {
++			return; /* Multiple devices: no unambiguous offer. */
++		}
++		match = offer;
++	}
++	if (match) {
++		seat->drag.offer = match;
++		wl_signal_add(&match->events.finish, &seat->drag.events.offer_finish);
++		wl_signal_add(&match->events.destroy, &seat->drag.events.offer_destroy);
 +	}
 +}
 +
- static void
++static void
  handle_drag_start(struct wl_listener *listener, void *data)
  {
-@@ -32,6 +217,7 @@
+ 	struct seat *seat = wl_container_of(listener, seat, drag.events.start);
  	assert(!seat->drag.active);
  	struct wlr_drag *drag = data;
  
@@ -244,7 +244,7 @@
  	seat->drag.active = true;
  	seat_reset_pressed(seat);
  	if (drag->icon) {
-@@ -40,6 +226,7 @@
+@@ -40,6 +213,7 @@
  		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
  		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
  	}
@@ -252,18 +252,18 @@
  	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
  }
  
-@@ -50,6 +237,10 @@
+@@ -50,6 +224,10 @@
  	assert(seat->drag.active);
  
  	seat->drag.active = false;
 +	wl_list_remove(&seat->drag.events.drop.link);
-+	if (!seat->drag.receipt) {
++	if (!seat->drag.offer) {
 +		clear_request(seat);
 +	}
  	wl_list_remove(&seat->drag.events.destroy.link);
  	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
  
-@@ -82,9 +273,15 @@
+@@ -82,9 +260,16 @@
  void
  dnd_init(struct seat *seat)
  {
@@ -274,12 +274,13 @@
  
 +	seat->drag.events.unmap.notify = handle_target_unmap;
 +	seat->drag.events.focus_change.notify = handle_focus_change;
-+	seat->drag.events.source_destroy.notify = handle_source_destroy;
++	seat->drag.events.offer_finish.notify = handle_offer_finish;
++	seat->drag.events.offer_destroy.notify = handle_offer_destroy;
 +	seat->drag.events.drop.notify = handle_drag_drop;
  	seat->drag.events.request.notify = handle_drag_request;
  	seat->drag.events.start.notify = handle_drag_start;
  	seat->drag.events.destroy.notify = handle_drag_destroy;
-@@ -112,6 +309,10 @@
+@@ -112,6 +297,10 @@
  
  void dnd_finish(struct seat *seat)
  {
@@ -308,13 +309,3 @@
  	desktop_focus_view(toplevel->view, /*raise*/ true);
  }
  
---- a/protocols/meson.build
-+++ b/protocols/meson.build
-@@ -14,6 +14,7 @@
- )
- 
- server_protocols = [
-+	'gxde-drop-focus-v1.xml',
- 	wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
- 	wl_protocol_dir / 'unstable/pointer-constraints/pointer-constraints-unstable-v1.xml',
- 	wl_protocol_dir / 'stable/tablet/tablet-v2.xml',

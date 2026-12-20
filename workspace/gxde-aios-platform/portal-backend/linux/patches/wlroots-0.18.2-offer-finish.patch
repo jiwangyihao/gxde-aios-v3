@@ -1,0 +1,42 @@
+--- a/wlroots/include/wlr/types/wlr_data_device.h
++++ b/wlroots/include/wlr/types/wlr_data_device.h
+@@ -41,6 +41,12 @@
+ 	bool in_ask;
+ 
+ 	struct wl_listener source_destroy;
++
++	struct {
++		// Only a validated wl_data_offer.finish, never legacy teardown.
++		struct wl_signal finish; // struct wlr_data_offer *
++		struct wl_signal destroy; // struct wlr_data_offer *
++	} events;
+ };
+ 
+ /**
+--- a/wlroots/types/data_device/wlr_data_offer.c
++++ b/wlroots/types/data_device/wlr_data_offer.c
+@@ -148,6 +148,7 @@
+ 		return;
+ 	}
+ 
++	wl_signal_emit_mutable(&offer->events.finish, offer);
+ 	data_offer_source_dnd_finish(offer);
+ 	data_offer_destroy(offer);
+ }
+@@ -195,6 +196,7 @@
+ 
+ 	wl_list_remove(&offer->source_destroy.link);
+ 	wl_list_remove(&offer->link);
++	wl_signal_emit_mutable(&offer->events.destroy, offer);
+ 
+ 	if (offer->type == WLR_DATA_OFFER_DRAG && offer->source) {
+ 		// If the drag destination has version < 3, wl_data_offer.finish
+@@ -249,6 +251,8 @@
+ 	}
+ 	offer->source = source;
+ 	offer->type = type;
++	wl_signal_init(&offer->events.finish);
++	wl_signal_init(&offer->events.destroy);
+ 
+ 	struct wl_client *client = wl_resource_get_client(device_resource);
+ 	uint32_t version = wl_resource_get_version(device_resource);

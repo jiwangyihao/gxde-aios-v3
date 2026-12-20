@@ -1,9 +1,7 @@
 #!/bin/sh
-# Debian 13, offline after fetching the two pinned files from
-# https://deb.debian.org/debian/pool/main/l/labwc/ . In a disposable builder:
-# apt install build-essential debhelper cmake libcairo2-dev libdrm-dev libglib2.0-dev \
-#   libinput-dev liblzma-dev libpango1.0-dev libpng-dev librsvg2-dev libsfdo-dev \
-#   libwlroots-0.18-dev libxkbcommon-dev libxml2-dev meson pkgconf wayland-protocols
+# Debian 13: fetch the four named files from https://deb.debian.org/debian/pool/main/
+# (l/labwc/ and w/wlroots/). Install build-essential and the Build-Depends below
+# in a disposable builder, then run offline:
 # ./build-labwc-deb.sh INPUT_DIR NEW_OUTPUT_DIR
 # Rebuild the emitted source with dpkg-source -x *.dsc, then dpkg-buildpackage -us -uc -b.
 set -eu
@@ -14,30 +12,41 @@ mkdir "$2"
 cd "$2"
 orig=labwc_0.8.3.orig.tar.gz
 delta=labwc_0.8.3-1.debian.tar.xz
+wlr=wlroots_0.18.2.orig.tar.bz2
+wlr_delta=wlroots_0.18.2-3.debian.tar.xz
+component=gxde-labwc_0.8.3.orig-wlroots.tar.bz2
+cp "$inputs/$wlr" "$component"
+cp "$inputs/$wlr_delta" "$wlr_delta"
 cp "$inputs/$orig" gxde-labwc_0.8.3.orig.tar.gz
 cp "$inputs/$delta" "$delta"
 sha256sum -c - <<EOF
 746be2ff2d0c0c0b795c97fa24c7058f75586685c88a1194c243b6a846f938a5  gxde-labwc_0.8.3.orig.tar.gz
 52c46f0bf3b4b4186f3111b2a882fd1a0938d4e9995b3a1db1d941b28b32bc43  $delta
+a28061f7778f28f7be377fd4d6f0ebd58cb2a63b52460e9fde28e2ab43e80cab  $component
+4f8f1dc33b20e98ecb39667138faf31b700d72f3e327b54c869ed4db5d245056  $wlr_delta
 EOF
 src=gxde-labwc-0.8.3
 mkdir -p "$src/debian/patches"
 tar -xzf gxde-labwc_0.8.3.orig.tar.gz -C "$src" --strip-components=1
 tar -xJf "$delta" -C "$src" debian/copyright debian/source/format
-rm "$delta"
+mkdir "$src/wlroots"
+tar -xjf "$component" -C "$src/wlroots" --strip-components=1
+tar -xJOf "$wlr_delta" debian/copyright > "$src/debian/wlroots.copyright"
+rm "$delta" "$wlr_delta"
 cd "$src"
 patch=labwc-0.8.3-dnd-focus.patch
-cp "$here/$patch" debian/patches/
+wlr_patch=wlroots-0.18.2-offer-finish.patch
+cp "$here/$patch" "$here/$wlr_patch" debian/patches/
 # Include the same protocol definition used by the desktop in the source package.
 xml=gxde-drop-focus-v1.xml
 diff -u --label /dev/null --label "b/protocols/$xml" /dev/null "$here/../protocols/$xml" >> "debian/patches/$patch" || test "$?" = 1
-printf '%s\n' "$patch" > debian/patches/series
+printf '%s\n' "$patch" "$wlr_patch" > debian/patches/series
 cat > debian/changelog <<'EOF'
-gxde-labwc (0.8.3-1+gxde3) trixie; urgency=medium
+gxde-labwc (0.8.3-1+gxde4) trixie; urgency=medium
 
-  * Revoke deferred drag focus on observer loss, cancellation or expiry.
+  * Link private wlroots 0.18.2 and focus only on validated offer finish.
 
- -- GXDE AIOS <local-build@invalid>  Mon, 21 Dec 2026 00:00:00 +0000
+ -- GXDE AIOS <local-build@invalid>  Mon, 21 Dec 2026 00:00:00 +0800
 EOF
 cat > debian/control <<'EOF'
 Source: gxde-labwc
@@ -47,8 +56,13 @@ Maintainer: GXDE AIOS <local-build@invalid>
 Rules-Requires-Root: no
 Build-Depends: debhelper-compat (= 13), cmake, libcairo2-dev, libdrm-dev,
  libglib2.0-dev, libinput-dev, liblzma-dev, libpango1.0-dev, libpng-dev,
- librsvg2-dev, libsfdo-dev, libwlroots-0.18-dev (>= 0.18.1),
- libxkbcommon-dev, libxml2-dev, meson, pkgconf, wayland-protocols
+ librsvg2-dev, libsfdo-dev, hwdata, libdisplay-info-dev, libegl-dev, libgbm-dev,
+ libgles-dev, liblcms2-dev, libliftoff-dev, libpixman-1-dev, libseat-dev,
+ libudev-dev, libwayland-dev (>= 1.23), libxcb1-dev, libxcb-composite0-dev,
+ libxcb-dri3-dev, libxcb-errors-dev, libxcb-ewmh-dev, libxcb-icccm4-dev,
+ libxcb-image0-dev, libxcb-present-dev, libxcb-render-util0-dev, libxcb-render0-dev,
+ libxcb-res0-dev, libxcb-shm0-dev, libxcb-xfixes0-dev, libxcb-xinput-dev,
+ libxkbcommon-dev, libxml2-dev, meson, pkgconf, wayland-protocols (>= 1.35), xwayland
 
 Package: gxde-labwc
 Architecture: any
@@ -63,10 +77,22 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 %:
 	dh $@ --buildsystem=meson --builddirectory=build
 
+execute_before_dh_auto_configure:
+	ln -sfn ../wlroots subprojects/wlroots
+
+execute_after_dh_auto_clean:
+	rm -f subprojects/wlroots
+
 override_dh_auto_configure:
-	dh_auto_configure -- -Dman-pages=disabled -Dnls=disabled -Dxwayland=enabled --wrap-mode=nodownload
+	dh_auto_configure -- -Dman-pages=disabled -Dnls=disabled -Dxwayland=enabled --wrap-mode=nodownload \
+		--force-fallback-for=wlroots-0.18 -Dwlroots:default_library=static \
+		-Dwlroots:examples=false -Dwlroots:renderers=gles2
 
 override_dh_auto_install:
+	readelf -dW build/labwc > build/dynamic.txt
+	nm -D build/labwc > build/imports.txt
+	! grep -E 'NEEDED.*libwlroots|wl_display_add_protocol_logger|wl_protocol_logger_destroy' build/dynamic.txt build/imports.txt
+	install -Dm644 debian/wlroots.copyright debian/gxde-labwc/usr/share/doc/gxde-labwc/wlroots.copyright
 	install -Dm755 build/labwc debian/gxde-labwc/usr/libexec/gxde-labwc/labwc
 EOF
 chmod 755 debian/rules
