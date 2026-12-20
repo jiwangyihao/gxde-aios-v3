@@ -133,9 +133,10 @@ GX.Frame {
                 }
                 GridLayout {
                     id: grid
+                    readonly property bool audioEntry: factory.entry.audioPropertiesCandidate === true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    visible: mediaTiles.count || previewTile.visible || audioTile.visible || suggested.count || actions.count
+                    visible: mediaTiles.count || factory.imageEntry || audioEntry || suggested.count || actions.count
                     columns: width >= 274 ? 3 : width >= 172 ? 2 : 1
                     uniformCellWidths: true
                     columnSpacing: Metrics.spaceS
@@ -159,7 +160,6 @@ GX.Frame {
                         }
                     }
                     DeskActionTile {
-                        id: previewTile
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         visible: factory.imageEntry
@@ -177,7 +177,7 @@ GX.Frame {
                         objectName: "deskReadAudioProperties"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        visible: factory.entry.audioPropertiesCandidate === true
+                        visible: grid.audioEntry
                         store: factory.portalWindow.store
                         actionId: "audio"
                         glyph: "about"
