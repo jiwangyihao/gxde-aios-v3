@@ -27,6 +27,9 @@ GX.ApplicationWindow {
     property Item returnedFactoryAction: null
     readonly property bool readerFocusHeld: returnedFactoryAction !== null && active && returnedFactoryAction.activeFocus
     onReaderFocusHeldChanged: Qt.callLater(updatePresentation)
+    readonly property bool stagingFocusHeld: active && (stagingActions.keyboardFocus
+            || stagingList.focusedTile?.keyboardFocus === true)
+    onStagingFocusHeldChanged: Qt.callLater(updatePresentation)
     onActiveChanged: if (active && returnedFactoryAction) Qt.callLater(restoreReaderFocus)
     function restoreReaderFocus() {
         const target = returnedFactoryAction
@@ -53,7 +56,7 @@ GX.ApplicationWindow {
     function updatePresentation() {
         if (!idleEligible) { idleDelay.stop(); stagingOnly = false; return }
         if (interactionHeld || readerFocusHeld) { idleDelay.stop(); return }
-        if (pointerInside()) { idleDelay.stop(); stagingOnly = false }
+        if (stagingFocusHeld || pointerInside()) { idleDelay.stop(); stagingOnly = false }
         else if (!stagingOnly) idleDelay.restart()
         Qt.callLater(fitPresentation)
     }
@@ -415,7 +418,8 @@ GX.ApplicationWindow {
     Timer {
         id: idleDelay
         interval: 220
-        onTriggered: if (portal.idleEligible && !portal.pointerInside() && !portal.interactionHeld && !portal.readerFocusHeld)
+        onTriggered: if (portal.idleEligible && !portal.pointerInside() && !portal.interactionHeld
+                         && !portal.readerFocusHeld && !portal.stagingFocusHeld)
                          portal.stagingOnly = true
     }
 
@@ -499,7 +503,7 @@ GX.ApplicationWindow {
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         readonly property real rowExtent: (stagingList.currentItem?.implicitHeight ?? (Metrics.rowHeight + 2 * Metrics.spaceM)) + stagingList.spacing
-                        Layout.preferredHeight: stagingHeader.implicitHeight + Metrics.spaceXS + topPadding + bottomPadding
+                        Layout.preferredHeight: stagingHeader.height + Metrics.spaceXS + topPadding + bottomPadding
                                 + (stagingList.count ? Math.min(stagingList.contentHeight, 6 * rowExtent) : emptyHint.implicitHeight)
                         padding: portal.panelMargin
                         topPadding: 0
@@ -555,8 +559,10 @@ GX.ApplicationWindow {
                                     id: stagingActions
                                     visible: !portal.stagingOnly
                                     spacing: 0
+                                    readonly property bool keyboardFocus: organizeButton.visualFocus || addTextButton.visualFocus
+                                        || pinPanel.visualFocus || hidePortal.visualFocus
                                     opacity: !portal.compactPanel || headerHover.hovered || selectionMenu.visible || pinPanel.checked
-                                        || organizeButton.visualFocus || addTextButton.visualFocus || pinPanel.visualFocus || hidePortal.visualFocus ? 1 : 0
+                                        || keyboardFocus ? 1 : 0
                                     ActionIconButton {
                                         id: organizeButton
                                         objectName: "deskRetentionOrganize"
@@ -642,11 +648,14 @@ GX.ApplicationWindow {
                                 keyNavigationEnabled: false // The row checkbox moves focus; navigation does not select.
                                 property string pendingFocusId: ""
                                 property int pendingReason: Qt.TabFocusReason
-                                function focusedId() {
+                                readonly property DeskItemTile focusedTile: {
                                     for (let node = portal.activeFocusItem; node; node = node.parent) {
-                                        if (node instanceof DeskItemTile) return node.entry.id
+                                        if (node instanceof DeskItemTile) return node
                                     }
-                                    return portal.currentId
+                                    return null
+                                }
+                                function focusedId() {
+                                    return focusedTile ? focusedTile.entry.id : portal.currentId
                                 }
                                 function finishFocus() {
                                     if (!pendingFocusId || !currentItem || currentItem.entry.id !== pendingFocusId) return

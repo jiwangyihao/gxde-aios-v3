@@ -219,7 +219,7 @@ DeskItemCard {
                         margins: Metrics.spaceM
                         y: -implicitHeight - Metrics.spaceS
                         font.pixelSize: Metrics.smallSize
-                        visible: detailsHover.hovered
+                        visible: detailsHover.hovered && !tile.keyboardFocus
                         text: tile.formatSubtitle(tile.storageDescription)
                         delay: 500
                     }
