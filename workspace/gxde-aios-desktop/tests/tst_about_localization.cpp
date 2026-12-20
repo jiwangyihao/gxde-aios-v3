@@ -469,6 +469,16 @@ private slots:
             QVERIFY(mcp);
             QTest::keyClick(dialog, Qt::Key_Tab);
             QTRY_VERIFY(dialog->activeFocusItem() && mcp->isAncestorOf(dialog->activeFocusItem()));
+            auto *focused = dialog->activeFocusItem();
+            const auto originalSize = win->size();
+            const int originalHeight = dialog->height();
+            win->resize(700, 460);
+            QTRY_VERIFY(dialog->height() < originalHeight);
+            QString problem;
+            QTRY_VERIFY2((problem = itemBoundsProblem(focused, dialog)).isEmpty(), qPrintable(problem));
+            QCOMPARE(dialog->activeFocusItem(), focused);
+            win->resize(originalSize);
+            QTRY_COMPARE(dialog->height(), originalHeight);
             QTest::keyClick(dialog, paging ? Qt::Key_PageDown : Qt::Key_Tab, Qt::ControlModifier);
             QTRY_VERIFY(navigation->hasActiveFocus());
             QCOMPARE(dialog->property("selectedGroup").toString(), QStringLiteral("engine"));

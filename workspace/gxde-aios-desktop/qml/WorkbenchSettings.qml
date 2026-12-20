@@ -99,6 +99,12 @@ GX.GXSettingsDialog {
         if (navigationItem) navigationItem.forceActiveFocus(Qt.PopupFocusReason)
     }
 
+    function restoreViewportFocus() {
+        if (!visible || scrollSelectsSection) return
+        if (navigationItem && navigationItem.activeFocus) alignSelectedHeading()
+        else revealFocusedItem()
+    }
+
     function alignSelectedHeading() {
         if (!visible || scrollSelectsSection || !settingsViewport || focusedSection()) return
         const heading = sectionHeadings[selectedGroup]
@@ -167,6 +173,7 @@ GX.GXSettingsDialog {
     }
     Connections {
         target: settingsDialog.navigationItem
+        function onHeightChanged() { Qt.callLater(settingsDialog.revealNavigationEntry) }
         function onCurrentIndexChanged() { Qt.callLater(settingsDialog.revealNavigationEntry) }
         function onGroupClicked(key) {
             if (!settingsDialog.sectionItems[key]) return
@@ -182,11 +189,9 @@ GX.GXSettingsDialog {
     Connections {
         target: settingsDialog.settingsViewport
         function onMovementStarted() { settingsDialog.scrollSelectsSection = true }
-        function onContentHeightChanged() {
-            // A font change can finish laying out rows after keyboard navigation has scrolled.
-            if (settingsDialog.navigationItem && settingsDialog.navigationItem.activeFocus)
-                Qt.callLater(settingsDialog.alignSelectedHeading)
-        }
+        // Wrapping and viewport resizing can move a control without changing focus.
+        function onHeightChanged() { Qt.callLater(settingsDialog.restoreViewportFocus) }
+        function onContentHeightChanged() { Qt.callLater(settingsDialog.restoreViewportFocus) }
     }
     Connections {
         target: settingsDialog.settingsViewport ? settingsDialog.settingsViewport.ScrollBar.vertical : null
