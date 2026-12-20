@@ -2,11 +2,16 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { installedRuntime, requireInstalledHost, requireInstalledNode, requireInstalledComputerUse } from './runtime-manifest.mjs';
 import { guardNativeComputerUse, requireWindowsConsent } from './computer-use-runtime.mjs';
 
 /** Start the stock web profile; user overlays precede the installation-owned helper binding. */
-export async function startHost({ browserUse = false, computerUse = false, restrictedExtensions = false, args = [], patchFiles = [] } = {}) {
+export function startHost(options = {}) {
+  return launchHost(options);
+}
+
+async function launchHost({ browserUse = false, computerUse = false, restrictedExtensions = false, args = [], patchFiles = [] }, startupSignal) {
   if (typeof computerUse !== 'boolean') throw new TypeError('computerUse must be an explicit local boolean selection');
   if (typeof restrictedExtensions !== 'boolean') throw new TypeError('restrictedExtensions must be an explicit local boolean selection');
   if (restrictedExtensions && (process.platform !== 'linux' || process.arch !== 'x64')) throw new Error('F107_ISOLATION: this restricted command build requires Linux x64');
@@ -15,9 +20,15 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   if (restrictedExtensions && !runtime?.manifest.restrictedCommands) throw new Error('F107_ISOLATION: install a Host packaged with --restricted-commands');
   const computerUseBinding = computerUse ? requireInstalledComputerUse(runtime) : null;
   if (runtime) guardNativeComputerUse(runtime.root);
+  // Let the private pipe deliver EOF queued during synchronous payload checks.
+  if (startupSignal) {
+    await setImmediate();
+    startupSignal.throwIfAborted();
+  }
   const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareModelScopeProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
   ]);
+  startupSignal?.throwIfAborted();
   // Native runProfile publishes this application-owned snapshot before mounting any entry.
   // Keep the original environment lookup closures; configuration and process.env cannot select this capability.
   const environment = Object.freeze({
@@ -38,6 +49,10 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   // only profile-owned selections/rows may become a durable reuse decision.
   const providers = prepareModelScopeProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
   const remote = prepareRemoteCompanionProfile(providers, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
+  if (startupSignal) {
+    await setImmediate();
+    startupSignal.throwIfAborted();
+  }
   const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion,
     browserProfile: remote.profile, browserHome: homeOverlays, browserOverlays: userOverlays });
   // Bind selected entries against the same complete patch order that runProfile will apply.
@@ -52,16 +67,19 @@ export async function startHost({ browserUse = false, computerUse = false, restr
     await writeFile(overlay, JSON.stringify(patches), { mode: 0o600, flag: 'wx' });
     const binding = join(directory, 'computer-use.patch.json');
     if (computerUsePatches.length) await writeFile(binding, JSON.stringify(computerUsePatches), { mode: 0o600, flag: 'wx' });
+    startupSignal?.throwIfAborted();
     // runProfile reads overlays into its native profile context before returning.
     // The stock loader, authentication, readiness and shutdown remain authoritative.
     const host = await runProfile({
       profile: 'web',
       environment,
+      startupSignal,
       resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
       patchFiles: [overlay, ...patchFiles, ...(computerUsePatches.length ? [binding] : [])],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
     try {
+      if (startupSignal?.aborted) return host;
       if (computerUse && process.platform === 'win32') requireWindowsConsent(host.ctx);
       if (restrictedExtensions) {
         const {attachRestrictedControl} = await import('./restricted-control.mjs');
@@ -75,6 +93,31 @@ export async function startHost({ browserUse = false, computerUse = false, restr
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+async function runWindowsDesktop(options) {
+  // Only OwnedEngine holds the write end. Observe EOF before any Host work,
+  // not just after runProfile has mounted every plugin and published readiness.
+  const owner = new AbortController();
+  let pipeError;
+  const closed = new Promise(resolve => {
+    const stop = () => { owner.abort(); resolve(); };
+    process.stdin.once('end', stop);
+    process.stdin.once('error', error => { pipeError = error; stop(); });
+  });
+  process.stdin.resume();
+  try {
+    const host = await launchHost(options, owner.signal);
+    await closed;
+    await host.shutdown.shutdown(pipeError ? 1 : 0);
+  } catch (error) {
+    // boot wraps a cancelled loader wait after disposing its partial tree.
+    const { aborted, reason } = owner.signal;
+    if (!aborted || (error !== reason && error?.cause !== reason)) throw error;
+  } finally {
+    process.stdin.destroy();
+  }
+  if (pipeError) throw pipeError;
 }
 
 function launchOptions(argv) {
@@ -134,15 +177,8 @@ if (import.meta.main) {
   } else {
     try {
       const desktop = process.platform === 'win32' && argv[0] === '--windows-desktop-stdin';
-      if (desktop) argv.shift();
-      const host = await startHost(launchOptions(argv));
-      if (desktop) {
-        // Windows has no SIGTERM for a console-less Node child. Only the owning
-        // desktop has the write end; no HTTP route or shared control file.
-        process.stdin.resume();
-        for await (const _ of process.stdin) { /* drain until the owner closes */ }
-        await host.shutdown.shutdown(0);
-      }
+      if (desktop) await runWindowsDesktop(launchOptions(argv.slice(1)));
+      else await startHost(launchOptions(argv));
     } catch (error) {
       process.stderr.write('gxde-aios-host: ' + (error instanceof Error ? error.message : String(error)) + '\n');
       process.exitCode = 1;

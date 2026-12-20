@@ -219,6 +219,8 @@
   ],
   "patchedDependencies": {
     "ds-harness-remote@0.6.9": "patches/ds-harness-remote-0.6.9.patch",
+    "@deepseek-ai/dsh@0.2.2-rc.1": "patches/dsh-0.2.2-rc.1-startup.patch",
+    "@deepseek-ai/cordis-plugin-loader@1.1.0": "patches/cordis-plugin-loader-1.1.0-startup.patch",
     "@deepseek-ai/dsh-api-workspace-files@0.2.2-rc.1": "patches/dsh-api-workspace-files-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-tool-fs@0.2.2-rc.1": "patches/dsh-tool-fs-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",

@@ -1,0 +1,45 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -88,12 +88,27 @@
+ 			...oldMap,
+ 			...newMap
+ 		});
+-		await Promise.all(ids.map(async (id) => {
++		const updateEntry = async (id) => {
+ 			if (newMap[id]) await this.create(newMap[id]).catch((error) => {
+ 				this.ctx.logger.error(error);
+ 			});
+ 			else this.remove(id);
+-		}));
++		};
++		const signal = this.ctx.loader.startupSignal;
++		if (!signal) {
++			await Promise.all(ids.map(updateEntry));
++			return;
++		}
++		// Node's synchronous module hooks can starve pipe I/O for the entire
++		// import graph. Yield between submissions without serializing plugins
++		// that may need services from later entries.
++		const pending = [];
++		for (const id of ids) {
++			if (pending.length % 8 === 0) await new Promise(resolve => setImmediate(resolve));
++			if (signal.aborted) break;
++			pending.push(updateEntry(id));
++		}
++		await Promise.all(pending);
+ 	}
+ 	stop() {
+ 		for (const options of this.data) this.remove(options.id, true);
+@@ -229,7 +244,10 @@
+ 	async await() {
+ 		while (true) {
+ 			const tasks = this.getTasks();
+-			if (!tasks.length) return;
++			if (!tasks.length) {
++				this.startupSignal?.throwIfAborted();
++				return;
++			}
+ 			await Promise.allSettled(tasks);
+ 		}
+ 	}

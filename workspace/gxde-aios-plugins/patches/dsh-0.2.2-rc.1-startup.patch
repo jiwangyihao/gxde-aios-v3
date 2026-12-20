@@ -1,0 +1,42 @@
+diff --git a/lib/profile-boot-e2mS45fC.js b/lib/profile-boot-e2mS45fC.js
+--- a/lib/profile-boot-e2mS45fC.js
++++ b/lib/profile-boot-e2mS45fC.js
+@@ -269,7 +269,9 @@ async function runProfile(options) {
+ 		if (failures.length === 1) throw failures[0];
+ 		if (failures.length > 1) throw new AggregateError(failures, "dsh: profile cleanup failed");
+ 	})();
++	let startupLoader;
+ 	try {
++		options.startupSignal?.throwIfAborted();
+ 		const composed = await composeProfile(options.profile, options.patchFiles, options.fromDefaultProfile, options.resolvedProfile);
+ 		const appReady = createAppReady();
+ 		const shutdown = createProcessShutdown(dispose);
+@@ -302,6 +304,10 @@ async function runProfile(options) {
+ 		};
+ 		const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
+ 			app.current = hostCtx;
++			if (options.startupSignal) {
++				startupLoader = hostCtx.loader;
++				startupLoader.startupSignal = options.startupSignal;
++			}
+ 			hostCtx.provide("profileContext", profileContext);
+ 			hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment);
+ 			await hostCtx.plugin(PluginPackages, { resolution: composed.resolution });
+@@ -312,7 +318,7 @@ async function runProfile(options) {
+ 			});
+ 		});
+ 		app.current = ctx;
+-		if (!signalShutdown.signal.aborted && ctx.fiber.state === 2 && ctx.get("loader") !== void 0) appReady.commit();
++		if (!options.startupSignal?.aborted && !signalShutdown.signal.aborted && ctx.fiber.state === 2 && ctx.get("loader") !== void 0) appReady.commit();
+ 		return {
+ 			ctx,
+ 			shutdown
+@@ -324,6 +330,8 @@ async function runProfile(options) {
+ 			throw new AggregateError([error, cleanupError], "dsh: profile startup and cleanup failed");
+ 		}
+ 		throw error;
++	} finally {
++		if (startupLoader) delete startupLoader.startupSignal;
+ 	}
+ }
+ //#endregion
