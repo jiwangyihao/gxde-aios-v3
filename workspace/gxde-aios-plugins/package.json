@@ -56,6 +56,7 @@
     "zustand": "4.5.7"
   },
   "patchedDependencies": {
+    "ds-harness-remote@0.6.9": "patches/ds-harness-remote-0.6.9.patch",
     "@deepseek-ai/dsh-api-session-controller@0.2.2-rc.1": "patches/dsh-api-session-controller-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-api-workspace-controller@0.2.2-rc.1": "patches/dsh-api-workspace-controller-0.2.2-rc.1-order-revision.patch",
     "@deepseek-ai/dsh-api-workspace-files@0.2.2-rc.1": "patches/dsh-api-workspace-files-0.2.2-rc.1.patch",

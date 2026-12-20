@@ -1,0 +1,22 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -122136,7 +122136,7 @@
+   const swapRoute = (nextWebServer) => {
+     hasRegistered = true;
+     if (pendingTransitions === 0 && disposeRoute === void 0) {
+-      if (!disposed) {
++      if (!disposed && isFiberActive(ctx)) {
+         try {
+           disposeRoute = controlRuntime.register(connection, nextWebServer);
+         } catch (error62) {
+@@ -122156,7 +122156,8 @@
+           onError?.(error62);
+         }
+       }
+-      if (disposed) return;
++      // Cordis can retire the parent fiber before the route disposer runs.
++      if (disposed || !isFiberActive(ctx)) return;
+       disposeRoute = controlRuntime.register(connection, nextWebServer);
+     }).catch((error62) => {
+       onError?.(error62);

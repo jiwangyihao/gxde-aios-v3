@@ -132,12 +132,21 @@ def write_documentation(stage, dependencies, *, profile=None):
              'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
              'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n')
     (doc / 'README.Debian').write_text(text, encoding='utf-8')
+    control_notice = ''
+    if profile in COMPUTER_PROFILES:
+        control_notice = (
+            '\nLinux Computer Use: https://github.com/jiwangyihao/dsh-computer-use-gxde\n'
+            'The original provider and helper are covered by the Mozilla Public License 2.0.\n'
+            'Provider source: workspace/gxde-aios-platform/provider in the matching desktop source archive.\n'
+            'The separate helper package supplies /usr/share/doc/gxde-computer-use/LICENSE,\n'
+            'NOTICE.md and source.tar.gz (corresponding Linux helper source).\n')
     (doc / 'copyright').write_text(
         ('Project release' if project_release else 'Local build') + ' provenance notice; not a new license grant.\n'
         'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'
         'Copyright and licensing remain those stated in the source and third-party notices.\n'
         'No OS distribution endorsement is implied.\n'
-        'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n', encoding='utf-8')
+        'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n'
+        + control_notice, encoding='utf-8')
     for path in doc.iterdir():
         if path.is_file():
             path.chmod(0o644)
