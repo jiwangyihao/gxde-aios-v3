@@ -85,6 +85,7 @@ Item {
         }
         LiveComboBox {
             id: targetBox
+            focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             visible: !catalogOption.checked
@@ -119,6 +120,8 @@ Item {
                 highlighted: targetBox.highlightedIndex === index
                 contentItem: GX.Label {
                     text: targetOption.text
+                    color: targetOption.selected && GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                    Accessible.ignored: true
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone

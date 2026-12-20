@@ -199,6 +199,8 @@ Item {
             }
             contentItem: GX.Label {
                 text: option.text
+                color: option.selected && GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                Accessible.ignored: true
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
@@ -240,6 +242,7 @@ Item {
         }
         LiveComboBox {
             id: accountBox
+            focusPolicy: Qt.StrongFocus
             objectName: "modelAccountSelector"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -282,6 +285,8 @@ Item {
                 highlighted: accountBox.highlightedIndex === index
                 contentItem: GX.Label {
                     text: accountOption.text
+                    color: accountOption.selected && GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                    Accessible.ignored: true
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
@@ -507,6 +512,7 @@ Item {
             }
             GX.CheckBox {
                 id: changeDefaultBox
+                focusPolicy: Qt.StrongFocus
                 objectName: "modelAccountChangeDefaultModel"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -589,6 +595,7 @@ Item {
             GX.Label { text: qsTr("账号目录模型"); visible: catalogBox.visible; Accessible.ignored: true }
             LiveComboBox {
                 id: catalogBox
+                focusPolicy: Qt.StrongFocus
                 objectName: "modelAccountCatalogModel"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -633,6 +640,8 @@ Item {
                     }
                     contentItem: GX.Label {
                         text: catalogOption.text
+                        color: catalogOption.selected && GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                        Accessible.ignored: true
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
                         verticalAlignment: Text.AlignVCenter

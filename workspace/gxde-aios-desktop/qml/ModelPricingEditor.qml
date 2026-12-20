@@ -45,6 +45,7 @@ ColumnLayout {
         }
         GX.TextField {
             id: field
+            focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             background: SettingsFieldBackground { editor: field }
@@ -78,6 +79,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         columns: width >= 360 ? 2 : 1
+        uniformCellWidths: true
         columnSpacing: Metrics.spaceM
         rowSpacing: Metrics.spaceS
         QuoteField { id: denominator; title: qsTr("计价分母（token）"); hint: qsTr("正整数"); inputHints: Qt.ImhDigitsOnly }

@@ -44,6 +44,7 @@ Item {
             font.bold: true
         }
         GX.ComboBox {
+            focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             model: page.controller.providers
@@ -71,6 +72,7 @@ Item {
             ScrollBar.vertical: GX.ScrollBar {}
             GX.TextArea {
                 id: catalogText
+                focusPolicy: Qt.StrongFocus
                 readOnly: !page.editing || !page.controller.ready || page.controller.busy
                 wrapMode: TextEdit.WrapAnywhere
                 selectByMouse: true
@@ -84,6 +86,7 @@ Item {
         }
         GX.CheckBox {
             id: emptyConfirmation
+            focusPolicy: Qt.StrongFocus
             visible: page.emptyDraft && page.controller.ready
             enabled: page.editing && !page.controller.busy
             text: qsTr("我确认将此提供者的显式模型目录保存为空数组")
