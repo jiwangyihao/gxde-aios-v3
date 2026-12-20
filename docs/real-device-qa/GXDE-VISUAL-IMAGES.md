@@ -77,18 +77,32 @@ macOS 的 24 px 原图中，账号操作按钮分成两行；向下滚动可见�
 
 ### 传送门（Portal）· 图片已选中，内容工厂已展开
 
-**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134)**。Windows 取自非活动桌面（168 DPI）。截图不证明前台交互或三端验收通过。
+**R164 · [受测源码 `8d5d2072`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8d5d207200d9fe08e02eaa5971152e1f18ee866c)**。Linux 取自 GXDE OS rina 的私有 Xvfb/KWin 桌面，Windows 取自非输入私有桌面。以下只对照窗口内的可见状态，不代表前台交互或三端验收通过。
 
-三端暂存区都只勾选了 `sample.png`，显示「已选 1 项」。展开的内容工厂提供预览图片、复制原件和图片另存为等操作。
+两端都勾选了 `sample.png`，下方显示「已选 1 项」。从预览返回时，键盘打开的预览在缩略图上恢复蓝色焦点框，鼠标打开的预览返回后不显示蓝框。Windows 鼠标打开后按 Esc 返回。紧凑态也用蓝框表示键盘焦点，勾选不变。
+
+Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windows 同一状态下暂存区占满整行。紧凑态只显示暂存区和操作行。切窗区是否显示不代表窗口切换已经验证。
+
+| 平台 · 状态 · 原图尺寸 | 浅色 | 深色 |
+| --- | --- | --- |
+| Linux · 已选中 · 734×660 | [![Linux 传送门 · 已选中 · 浅色](images/R164-linux-portal-selected-light.png)](images/R164-linux-portal-selected-light.png) | [![Linux 传送门 · 已选中 · 深色](images/R164-linux-portal-selected-dark.png)](images/R164-linux-portal-selected-dark.png) |
+| Linux · 键盘打开预览后返回 · 734×660 | [![Linux 传送门 · 键盘打开预览后返回 · 浅色](images/R164-linux-portal-keyboard-return-light.png)](images/R164-linux-portal-keyboard-return-light.png) | [![Linux 传送门 · 键盘打开预览后返回 · 深色](images/R164-linux-portal-keyboard-return-dark.png)](images/R164-linux-portal-keyboard-return-dark.png) |
+| Linux · 鼠标打开预览后返回 · 734×660 | [![Linux 传送门 · 鼠标打开预览后返回 · 浅色](images/R164-linux-portal-mouse-return-light.png)](images/R164-linux-portal-mouse-return-light.png) | [![Linux 传送门 · 鼠标打开预览后返回 · 深色](images/R164-linux-portal-mouse-return-dark.png)](images/R164-linux-portal-mouse-return-dark.png) |
+| Linux · 紧凑态 · 已选中 · 560×266 | [![Linux 传送门 · 紧凑态 · 已选中 · 浅色](images/R164-linux-portal-compact-light.png)](images/R164-linux-portal-compact-light.png) | [![Linux 传送门 · 紧凑态 · 已选中 · 深色](images/R164-linux-portal-compact-dark.png)](images/R164-linux-portal-compact-dark.png) |
+| Linux · 紧凑态 · 键盘焦点 · 560×266 | [![Linux 传送门 · 紧凑态 · 键盘焦点 · 浅色](images/R164-linux-portal-compact-keyboard-light.png)](images/R164-linux-portal-compact-keyboard-light.png) | [![Linux 传送门 · 紧凑态 · 键盘焦点 · 深色](images/R164-linux-portal-compact-keyboard-dark.png)](images/R164-linux-portal-compact-keyboard-dark.png) |
+| Windows · 已选中 · 735×585 | [![Windows 传送门 · 已选中 · 浅色](images/R164-windows-portal-selected-light.png)](images/R164-windows-portal-selected-light.png) | [![Windows 传送门 · 已选中 · 深色](images/R164-windows-portal-selected-dark.png)](images/R164-windows-portal-selected-dark.png) |
+| Windows · 键盘打开预览后返回 · 735×585 | [![Windows 传送门 · 键盘打开预览后返回 · 浅色](images/R164-windows-portal-keyboard-return-light.png)](images/R164-windows-portal-keyboard-return-light.png) | [![Windows 传送门 · 键盘打开预览后返回 · 深色](images/R164-windows-portal-keyboard-return-dark.png)](images/R164-windows-portal-keyboard-return-dark.png) |
+| Windows · 鼠标打开预览，Esc 返回 · 735×585 | [![Windows 传送门 · 鼠标打开预览，Esc 返回 · 浅色](images/R164-windows-portal-mouse-return-light.png)](images/R164-windows-portal-mouse-return-light.png) | [![Windows 传送门 · 鼠标打开预览，Esc 返回 · 深色](images/R164-windows-portal-mouse-return-dark.png)](images/R164-windows-portal-mouse-return-dark.png) |
+| Windows · 紧凑态 · 已选中 · 560×266 | [![Windows 传送门 · 紧凑态 · 已选中 · 浅色](images/R164-windows-portal-compact-light.png)](images/R164-windows-portal-compact-light.png) | [![Windows 传送门 · 紧凑态 · 已选中 · 深色](images/R164-windows-portal-compact-dark.png)](images/R164-windows-portal-compact-dark.png) |
+| Windows · 紧凑态 · 键盘焦点 · 560×266 | [![Windows 传送门 · 紧凑态 · 键盘焦点 · 浅色](images/R164-windows-portal-compact-keyboard-light.png)](images/R164-windows-portal-compact-keyboard-light.png) | [![Windows 传送门 · 紧凑态 · 键盘焦点 · 深色](images/R164-windows-portal-compact-keyboard-dark.png)](images/R164-windows-portal-compact-keyboard-dark.png) |
+
+#### macOS · 旧版对照
+
+**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134)**。非前台原窗中已勾选 `sample.png`，内容工厂已展开，左侧提示「暂时无法切换窗口」。这两张旧图不覆盖 R164 的键鼠回焦或紧凑态。
 
 | 平台 · 原图尺寸 | 浅色 | 深色 |
 | --- | --- | --- |
-| Linux · 735×702 | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-linux-portal-selected-image-light.png)](images/R160-linux-portal-selected-image-light.png) | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-linux-portal-selected-image-dark.png)](images/R160-linux-portal-selected-image-dark.png) |
 | macOS · 840×730 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
-| Windows · 735×585 | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-windows-portal-clean-light.png)](images/R160-windows-portal-clean-light.png) | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-windows-portal-clean-dark.png)](images/R160-windows-portal-clean-dark.png) |
-
-- **窗口管理**：Linux 和 macOS 均提示「暂时无法切换窗口」。Linux 底部另提示「当前环境无法保证置顶，面板可能被其他窗口遮挡。」macOS 图中底部没有暂存成功提示。Windows 图中未显示切窗或置顶提示，不能据此推断这些能力可用。
-- **焦点与选中**：Windows 图片卡片有蓝色焦点框，Linux 和 macOS 没有同样的蓝框。选中状态看勾选标记和「已选 1 项」，焦点框不代表窗口处于前台。
 
 ## 历史截图
 

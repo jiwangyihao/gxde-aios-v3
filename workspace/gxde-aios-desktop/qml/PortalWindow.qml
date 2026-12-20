@@ -27,7 +27,10 @@ GX.ApplicationWindow {
     property Item returnedFactoryAction: null
     readonly property bool readerFocusHeld: returnedFactoryAction !== null && active && returnedFactoryAction.activeFocus
     onReaderFocusHeldChanged: Qt.callLater(updatePresentation)
-    onActiveChanged: if (active && returnedFactoryAction) Qt.callLater(restoreReaderFocus)
+    onActiveChanged: {
+        if (active && returnedFactoryAction) Qt.callLater(restoreReaderFocus)
+        if (active && previewDialog.sourceButton) Qt.callLater(previewDialog.restoreIndicator)
+    }
     function restoreReaderFocus() {
         const target = returnedFactoryAction
         if (!active || !target || !target.visible || !target.enabled) return
@@ -500,7 +503,7 @@ GX.ApplicationWindow {
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         readonly property real rowExtent: (stagingList.currentItem?.implicitHeight ?? (Metrics.rowHeight + 2 * Metrics.spaceM)) + stagingList.spacing
-                        Layout.preferredHeight: stagingHeader.implicitHeight + Metrics.spaceXS + topPadding + bottomPadding
+                        Layout.preferredHeight: stagingHeader.height + Metrics.spaceXS + topPadding + bottomPadding
                                 + (stagingList.count ? Math.min(stagingList.contentHeight, 6 * rowExtent) : emptyHint.implicitHeight)
                         padding: portal.panelMargin
                         topPadding: 0
@@ -719,11 +722,18 @@ GX.ApplicationWindow {
                                     listOnly: portal.stagingOnly
                                     compactRow: listOnly || (!selected && portal.droppedId === entry.id)
                                     onNativeDragStarted: source => portal.rowDragSource = source
-                                    onActivated: portal.selectOnly(modelData.id)
+                                    onActivated: {
+                                        contentItem.forceActiveFocus(Qt.MouseFocusReason)
+                                        portal.selectOnly(modelData.id)
+                                    }
                                     onSelectionToggled: portal.toggleSelection(modelData.id)
                                     onRowStep: (delta, moving) => stagingList.step(modelData.id, delta, moving)
                                     onContextRequested: anchor => itemMenu.openFor(modelData.id, anchor)
-                                    onPreviewRequested: portal.preview(modelData.id)
+                                    onPreviewRequested: (source, keyboard) => {
+                                        previewDialog.sourceButton = source
+                                        previewDialog.keyboardOpened = keyboard
+                                        portal.preview(modelData.id)
+                                    }
                                 }
                             }
                             GX.Label {
@@ -1117,6 +1127,16 @@ GX.ApplicationWindow {
 
     AttachmentPreviewDialog {
         id: previewDialog
+        property Item sourceButton: null
+        property bool keyboardOpened: false
+        // Native reactivation can refocus the same button with ActiveWindowFocusReason.
+        function restoreIndicator() {
+            if (visible || !portal.active) return
+            if (sourceButton && sourceButton.activeFocus)
+                sourceButton.focusReason = keyboardOpened ? Qt.BacktabFocusReason : Qt.MouseFocusReason
+            sourceButton = null
+        }
+        onClosed: Qt.callLater(restoreIndicator)
         objectName: "deskPreviewDialog"
         title: qsTr("暂存内容预览")
         transientParent: portal

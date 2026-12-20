@@ -42,7 +42,7 @@ DeskItemCard {
     signal rowStep(int delta, bool moving)
     function focusCheck(reason) { check.forceActiveFocus(reason) }
     signal contextRequested(Item anchor)
-    signal previewRequested()
+    signal previewRequested(Item source, bool keyboard)
 
     onContextMenuRequested: tile.contextRequested(more)
     // Menu keys bubble from every focusable control in the row.
@@ -74,12 +74,17 @@ DeskItemCard {
             : reorder.containsDrag || tile.selected ? GX.GxdePalette.settingsNavSelected
             : rowHover.hovered ? GX.GxdePalette.settingsTileHover : "transparent"
         border.color: GX.GxdePalette.highlight
-        border.width: tile.keyboardFocus || reorder.containsDrag ? Metrics.focusWidth : 0
+        // GXTK7 paints focus on the individual control, not the selected row.
+        border.width: reorder.containsDrag ? Metrics.focusWidth : 0
     }
 
     contentItem: Item {
         implicitWidth: rowContent.implicitWidth
         implicitHeight: rowContent.implicitHeight
+        Keys.onTabPressed: event => {
+            event.accepted = activeFocus
+            if (event.accepted) tile.focusCheck(Qt.TabFocusReason)
+        }
         HoverHandler { id: rowHover }
         MouseArea {
             id: rowMouse
@@ -116,7 +121,12 @@ DeskItemCard {
                 focusPolicy: Qt.StrongFocus
                 Accessible.name: qsTr("选择 %1").arg(tile.entry.name)
                 Accessible.description: qsTr("方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。")
-                onClicked: tile.selectionToggled()
+                onClicked: {
+                    // GXTK7 draws the checkbox focus asset even for mouse focus.
+                    if (!visualFocus)
+                        tile.contentItem.forceActiveFocus(Qt.MouseFocusReason)
+                    tile.selectionToggled()
+                }
                 Keys.onPressed: event => {
                     if ((event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
                         || (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.AltModifier)) return
@@ -143,7 +153,17 @@ DeskItemCard {
                 Accessible.name: (tile.canPreview ? qsTr("预览 %1") : qsTr("暂存内容类型 %1")).arg(tile.entry.name)
                 Accessible.description: tile.entry.kind === "text" || tile.entry.kind === "link"
                     ? qsTr("打开完整原文，可选择复制或编辑文本。") : qsTr("查看原始内容，不改变原件。")
-                onClicked: tile.previewRequested()
+                property bool keyboardPress: false
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Select)
+                        keyboardPress = true
+                    event.accepted = false
+                }
+                onCanceled: keyboardPress = false
+                onClicked: {
+                    tile.previewRequested(preview, keyboardPress)
+                    keyboardPress = false
+                }
                 contentItem: Rectangle {
                     radius: Metrics.radiusS
                     color: tile.entry.kind === "image" && thumbnail.status === Image.Ready ? "transparent" : GX.GxdePalette.settingsTile

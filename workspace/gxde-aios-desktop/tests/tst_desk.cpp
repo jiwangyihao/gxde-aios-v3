@@ -1381,7 +1381,13 @@ void DeskTest::portalPreviewPreservesSelection()
             QTest::keyClick(portal, Qt::Key_Escape);
             QTRY_VERIFY(!menu->property("visible").toBool());
         }
-        QTest::mouseClick(portal, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        const bool keyboard = id == ids.last();
+        if (keyboard) {
+            button->forceActiveFocus(Qt::TabFocusReason);
+            QTest::keyClick(portal, Qt::Key_Space);
+        } else {
+            QTest::mouseClick(portal, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        }
         auto *dialog = portal->findChild<QQuickWindow *>(QStringLiteral("deskPreviewDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->isVisible() && dialog->isActive());
@@ -1416,6 +1422,7 @@ void DeskTest::portalPreviewPreservesSelection()
         QCOMPARE(rejected.count(), 1);
         QTRY_VERIFY(portal->isActive());
         QTRY_COMPARE(portal->activeFocusItem(), button);
+        QTRY_COMPARE(button->property("visualFocus").toBool(), keyboard);
         QCOMPARE(selection(), ids);
         QVERIFY(portal->isVisible());
     }
@@ -1423,7 +1430,7 @@ void DeskTest::portalPreviewPreservesSelection()
     QCOMPARE(external.size(), 0);
     QCOMPARE(localOpen.size(), 0);
     QCOMPARE(store.items().size(), 2);
-    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel", Q_ARG(QVariant, false), Q_ARG(QVariant, false)));
 }
 
 void DeskTest::nativeGridOutcomeInQuietPanel()
