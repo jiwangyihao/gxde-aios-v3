@@ -66,13 +66,13 @@ Item {
         id: contents
         width: page.width
         spacing: Metrics.spaceM
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             visible: !catalogOption.checked
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
             wrapMode: Text.Wrap
         }
-        GX.Label {
+        ModelSettingsLabel {
             readonly property var selected: targetBox.selection
             Layout.fillWidth: true
             visible: !catalogOption.checked
@@ -84,6 +84,7 @@ Item {
             wrapMode: Text.Wrap
         }
         LiveComboBox {
+            Layout.minimumHeight: 24
             id: targetBox
             focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
@@ -139,7 +140,7 @@ Item {
             GX.RadioButton { id: pricingOption; text: qsTr("计价单位") }
             GX.RadioButton { id: catalogOption; text: qsTr("模型目录") }
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: !contextOption.checked && !pricingOption.checked && !catalogOption.checked && page.controller.selectedIndex >= 0
@@ -158,7 +159,7 @@ Item {
             selectByMouse: true
             inputMethodHints: Qt.ImhDigitsOnly
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             visible: contextOption.checked && page.controller.selectedIndex >= 0
             text: page.controller.hasContextOverride ? qsTr("上下文窗口覆盖：%1 token").arg(page.controller.contextWindow)
@@ -179,7 +180,7 @@ Item {
             selectByMouse: true
             inputMethodHints: Qt.ImhDigitsOnly
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             visible: temperatureOption.checked || topPOption.checked
             wrapMode: Text.Wrap
@@ -241,7 +242,7 @@ Item {
             }
             GX.BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
         }
-        GX.Label {
+        ModelSettingsLabel {
             id: feedback
             // Wrapped feedback can grow after the save notification has moved focus.
             function revealAfterLayout() {

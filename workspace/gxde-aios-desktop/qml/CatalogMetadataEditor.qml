@@ -38,12 +38,13 @@ Item {
         id: contents
         width: page.width
         spacing: Metrics.spaceM
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             text: qsTr("模型目录元数据")
             font.bold: true
         }
         GX.ComboBox {
+            Layout.minimumHeight: 24
             focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -54,7 +55,7 @@ Item {
             Accessible.name: qsTr("官方目录中已配置的提供者")
             onActivated: index => page.controller.select(index)
         }
-        GX.Label {
+        ModelSettingsLabel {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
@@ -115,7 +116,7 @@ Item {
             }
             GX.BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
         }
-        GX.Label {
+        ModelSettingsLabel {
             id: feedback
             Layout.fillWidth: true
             wrapMode: Text.Wrap
