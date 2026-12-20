@@ -143,6 +143,14 @@ def write_documentation(stage, dependencies, *, profile=None):
     browser_notice = ''
     if profile in BROWSER_PROFILES:
         browser_notice = '\n' + Path(__file__).with_name('NOTICE-chromium-rust.txt').read_text(encoding='utf-8')
+    if profile == 'full':
+        recipe = Path(__file__).with_name('chromium-source.sh')
+        shutil.copyfile(recipe, doc / recipe.name)
+        browser_notice += (
+            '\nChromium and shared FFmpeg corresponding source (Linux x64):\n'
+            'In an empty writable directory as a regular user, run:\n'
+            '  bash /usr/share/doc/gxde-aios-desktop/chromium-source.sh\n'
+            'The recipe includes the public archive URL, hashes, offline option and build instructions.\n')
     (doc / 'copyright').write_text(
         ('Project release' if project_release else 'Local build') + ' provenance notice; not a new license grant.\n'
         'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'
