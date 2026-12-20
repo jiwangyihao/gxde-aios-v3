@@ -53,6 +53,27 @@ QString shellSocketEndpoint(const QString &dir) {
 #endif
 }
 
+// Keep the native action tree for platform tray services (including DBusMenu).
+// Only redirect popups that Qt would otherwise paint as a local QWidget.
+class TrayMenu final : public QMenu {
+public:
+    explicit TrayMenu(ShellHost &host) : host(host) {}
+
+    void setVisible(bool visible) override {
+        if (!visible) {
+            QMenu::setVisible(false);
+            return;
+        }
+        QVariantList entries;
+        for (auto *action : actions())
+            entries.append(action->isSeparator() ? QVariant() : QVariant::fromValue(action));
+        emit host.trayMenuRequested(QCursor::pos(), entries);
+    }
+
+private:
+    ShellHost &host;
+};
+
 class QtShellHost final : public ShellHost {
 public:
     Start start(const QString &intent, QString &error) override {
@@ -123,7 +144,7 @@ public:
     bool trayAvailable() const override { return QSystemTrayIcon::isSystemTrayAvailable(); }
     void installTray() override {
         // Qt docks a visible icon when a tray manager becomes available, including after restart.
-        menu = std::make_unique<QMenu>();
+        menu = std::make_unique<TrayMenu>(*this);
         auto action = [this](const QString &label, const QString &intent) {
             menu->addAction(label, this, [this, intent] { emit activated(intent); });
         };
@@ -149,7 +170,7 @@ public:
             return;
         }
         if (todoTray) return;
-        todoMenu = std::make_unique<QMenu>();
+        todoMenu = std::make_unique<TrayMenu>(*this);
         const auto action = [this](const QString &label, const QString &intent) {
             todoMenu->addAction(label, this, [this, intent] { emit activated(intent); });
         };

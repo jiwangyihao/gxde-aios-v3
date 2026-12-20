@@ -149,8 +149,7 @@ bool blurPolicyAllows()
 
 bool eligibleSurface(QWindow *window, HWND hwnd)
 {
-    if (!window->property(qwkReadyProperty).toBool() || !window->isVisible()
-        || !IsWindowVisible(hwnd) || IsIconic(hwnd) || window->opacity() != 1.0)
+    if (window->opacity() != 1.0)
         return false;
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     const LONG_PTR extended = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -262,7 +261,9 @@ int nativeCorner(QWindow *window, HWND hwnd, int radius)
     return -1;
 }
 
-bool arrangedOrUnknown(HWND hwnd)
+enum class Placement { Floating, Tiled, Unknown };
+
+Placement placement(HWND hwnd)
 {
     using IsWindowArrangedFunction = BOOL (WINAPI *)(HWND);
     // Snapped windows are not maximized, but DWM never rounds them. Resolve
@@ -271,7 +272,9 @@ bool arrangedOrUnknown(HWND hwnd)
         reinterpret_cast<QFunctionPointer>(
             GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged")));
     // Without a supported query, do not claim an exact rounded native clip.
-    return !isWindowArranged || isWindowArranged(hwnd);
+    if (!isWindowArranged)
+        return Placement::Unknown;
+    return isWindowArranged(hwnd) ? Placement::Tiled : Placement::Floating;
 }
 
 // Set-only DWM attributes have no documented getters. Their release values
@@ -585,38 +588,52 @@ private:
         int current = 0;
         if (FAILED(DwmGetWindowAttribute(hwnd_, backdropAttribute, &current, sizeof(current))))
             return false;
-        if (backdropOwned_ && current == backdropAcrylic)
-            return true;
+        if (backdropOwned_)
+            return current == backdropAcrylic;
         const int next = backdropAcrylic;
         if (FAILED(DwmSetWindowAttribute(hwnd_, backdropAttribute, &next, sizeof(next))))
             return false;
         previousBackdrop_ = current;
         backdropOwned_ = true;
-        return true;
+        // A successful request alone does not establish the effective material.
+        return SUCCEEDED(DwmGetWindowAttribute(hwnd_, backdropAttribute, &current, sizeof(current)))
+            && current == backdropAcrylic;
     }
 
     void refresh()
     {
-        frameActive_ = blurActive_ = false;
-        if (!attachSurface())
+        blurActive_ = false;
+        if (!attachSurface()) {
+            frameActive_ = false;
             return;
+        }
+
+        // A minimized HWND has iconic bounds, not the restored frame size.
+        // Suspend only the material. Tearing down the clip and disabling NC
+        // here creates a system region that races the first restored frame.
+        if (frameRequested_ && (!window_->isVisible() || !IsWindowVisible(hwnd_) || IsIconic(hwnd_))) {
+            restoreBackdrop();
+            if (marginsFull_)
+                setMargins(frameActive_ ? 1 : 0, false);
+            return;
+        }
+        frameActive_ = false;
 
         const bool composed = compositing();
-        const bool maximizedOrFullScreen = IsZoomed(hwnd_)
-            || window_->windowState() == Qt::WindowFullScreen;
-        const bool arranged = !maximizedOrFullScreen && arrangedOrUnknown(hwnd_);
+        const auto state = IsZoomed(hwnd_) || window_->windowState() == Qt::WindowFullScreen
+            ? Placement::Tiled : placement(hwnd_);
+        const bool floating = state == Placement::Floating;
         // Round the DWM material separately from the exact User32 clip.
         // Replace the region directly when switching sizes: removing it at
         // 8 DIP lets the standard resize frame bleed through the acrylic.
         const bool needsRegion = radius_ == 12 || radius_ == 8;
-        const bool customClip = needsRegion && !maximizedOrFullScreen && !arranged;
-        const int requestedCorner = needsRegion ? cornerRound : nativeCorner(window_, hwnd_, radius_);
+        const bool customClip = needsRegion && floating;
+        const int requestedCorner = state == Placement::Tiled ? cornerSquare
+            : needsRegion ? cornerRound : nativeCorner(window_, hwnd_, radius_);
         const bool nativeFrame = frameRequested_ && realWindowsBuild(22000)
             && composed && normalContrast() && !GetSystemMetrics(SM_REMOTESESSION)
-            && requestedCorner >= 0 && (!arranged || radius_ == 0)
+            && requestedCorner >= 0 && (state != Placement::Unknown || radius_ == 0)
             && eligibleSurface(window_, hwnd_);
-        const int effectiveCorner = maximizedOrFullScreen || arranged
-            ? cornerSquare : requestedCorner;
         bool waitingForRegion = false;
         if (nativeFrame && (customClip || clip_.clear(hwnd_))) {
             // DWMNCRP_DISABLED creates a system region. Windows removes it
@@ -626,7 +643,7 @@ private:
             RECT region{};
             waitingForRegion = enabled && !clip_.owns(hwnd_)
                 && GetWindowRgnBox(hwnd_, &region) != ERROR;
-            const bool applied = enabled && !waitingForRegion && corner_.set(hwnd_, effectiveCorner)
+            const bool applied = enabled && !waitingForRegion && corner_.set(hwnd_, requestedCorner)
                 && (!customClip || clip_.apply(hwnd_, qRound(radius_ * window_->devicePixelRatio())));
             BOOL rendered = FALSE;
             // A custom region suppresses DWM's standard non-client drawing.
@@ -657,12 +674,11 @@ private:
         const QRect entire(QPoint(), window_->size());
         // A rounded requested region must coincide with the native window clip.
         // Rectangle radius zero permits the HWND's existing (narrower) clip.
-        const bool shapeMatches = blurRadius_ == 0
-            || (!maximizedOrFullScreen && !arranged && blurRadius_ == radius_);
+        const bool shapeMatches = blurRadius_ == 0 || blurRadius_ == radius_;
         // Qt can report an active window on a background desktop. Windows
         // substitutes a solid fill for transient acrylic outside the foreground.
-        const bool wantBlur = blurRequested_ && frameActive_ && window_->isActive()
-            && GetForegroundWindow() == hwnd_ && !maximizedOrFullScreen
+        const bool wantBlur = blurRequested_ && frameActive_ && floating
+            && window_->isActive() && GetForegroundWindow() == hwnd_
             && (blurWholeWindow_ || blurRect_ == entire) && !entire.isEmpty()
             && shapeMatches && blurPolicyAllows() && watchPowerStatus();
         RECT client{};

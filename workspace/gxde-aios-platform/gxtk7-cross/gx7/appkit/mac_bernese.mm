@@ -1,6 +1,11 @@
 // AppKit implementation of the unchanged Bernese public API.
 // Compile as Objective-C++ with ARC. QWindowKit remains the window agent:
 // no event swizzling, replacement content view, or synthetic window controls.
+#if defined(__arm64__)
+// Qt 6.10 uses __yield before Apple Clang 21 sees its declaration.
+#include <arm_acle.h>
+#endif
+
 #include <bernese/window_effects.h>
 #include <bernese/window_stack.h>
 
@@ -583,8 +588,9 @@ private:
             const QRect surface(QPoint(), window_->size());
             if (clientRadius_ == 0 && blurAreas_.size() <= 1) {
                 const QRect area = blurAreas_.isEmpty() ? surface : blurAreas_.first();
-                if (surface.contains(area))
-                    return applyGlass(area, appearance);
+                // A failed glass attachment can still use the masked visual effect below.
+                if (surface.contains(area) && applyGlass(area, appearance))
+                    return true;
             }
         }
 #endif

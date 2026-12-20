@@ -123,16 +123,16 @@ Native.GXMainWindow {
     windowColor: Colors.frame(Native.GxdeTheme.isDark)
     // Qt negotiates the alpha visual before the native surface exists. Once created,
     // clear an undecorated client's complete pixel extent, including fractional-DPR edges.
-    color: !appPlatform.chatSurfaceReady || decorated || (Qt.platform.os === "windows" && blurActive)
+    color: !appPlatform.chatSurfaceReady || decorated || blurActive
            ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: false
     readonly property bool dialogMaterialWanted: appearance.materialWanted
-    // On Windows GXMainWindow owns both the Bernese material and its opaque fallback.
-    enableBlurWindow: Qt.platform.os === "windows" && appearance.materialWanted
+    // Keep the native mask, blur result and opaque fallback under one owner.
+    enableBlurWindow: appearance.toolkitBackdrop && appearance.materialWanted
     Binding on windowRadius {
         // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
-        when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
+        when: Qt.platform.os !== "osx" && root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
         value: 0
     }
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
@@ -166,6 +166,46 @@ Native.GXMainWindow {
             const message = qsTr("全屏隐藏偏好未能保存。")
             if (root.settingsVisible) settings.notify(message)
             else root.notify(message)
+        }
+    }
+
+    // A popup transient to the hidden workspace is not mapped in daemon mode.
+    Window {
+        id: trayAnchor
+        transientParent: null
+        flags: Qt.Tool | Qt.FramelessWindowHint
+        width: 1; height: 1
+        color: "transparent"
+        opacity: 0
+    }
+    Native.Menu {
+        id: trayMenu
+        parent: trayAnchor.contentItem
+        onClosed: trayAnchor.hide()
+        popupType: Popup.Window
+        Component {
+            id: trayEntry
+            Native.MenuItem {
+                required property var command
+                text: command ? command.text : ""
+                enabled: command && command.enabled
+                onTriggered: command.trigger()
+            }
+        }
+        Component { id: traySeparator; Native.MenuSeparator {} }
+        Connections {
+            target: root.appHost
+            function onTrayMenuRequested(globalPosition, entries) {
+                while (trayMenu.count) trayMenu.removeItem(trayMenu.itemAt(0))
+                for (const command of entries) {
+                    trayMenu.addItem(command ? trayEntry.createObject(trayAnchor.contentItem, {command})
+                                             : traySeparator.createObject(trayAnchor.contentItem))
+                }
+                trayAnchor.x = globalPosition.x
+                trayAnchor.y = globalPosition.y
+                trayAnchor.show()
+                Qt.callLater(() => trayMenu.popup(trayAnchor.contentItem.mapFromGlobal(globalPosition)))
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QObject>
+#include <QPoint>
+#include <QVariantList>
 #include <memory>
 
 // The IPC endpoint accepts only the four launch verbs; Todo tray actions stay local.
@@ -15,6 +17,7 @@ public:
     // Opens only the installed local safety UI; returns an explanation if it cannot start.
     Q_INVOKABLE QString openLocalSafetyCenter() const;
 signals:
+    void trayMenuRequested(const QPoint &globalPosition, const QVariantList &entries);
     void activated(const QString &intent);
     void quitRequested();
 };

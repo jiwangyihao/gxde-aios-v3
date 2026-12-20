@@ -185,6 +185,8 @@ DeskItemCard {
                 Layout.row: 0
                 Layout.column: rowContent.stacked ? 0 : 2
                 Layout.columnSpan: rowContent.stacked ? 5 : 1
+                // GXDE's two text lines occupy 39 DIP; shorter fonts must not lift the action row.
+                Layout.minimumHeight: rowContent.stacked ? Math.max(39, implicitHeight) : 0
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.leftMargin: tile.compactImage ? Metrics.spaceXS : 0
