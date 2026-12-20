@@ -11,7 +11,7 @@ START = "<!-- progress:start -->"
 END = "<!-- progress:end -->"
 
 REVIEW_DATE = "2026-12-20"
-REVIEW_PASSED = 127
+REVIEW_PASSED = 129
 REVIEW_SCOPE = 144
 
 LABELS = {
@@ -54,7 +54,12 @@ def render(coverage, groups, total, cancelled):
     lines = [
         f"**{REVIEW_DATE} 本轮实机复核通过 {REVIEW_PASSED}/{REVIEW_SCOPE} 项，尚未通过本轮验收 {REVIEW_SCOPE - REVIEW_PASSED} 项。**",
         "",
-        "本轮新增通过 F121：在真实 VS Code 中验证了两个工作区的审批流程。",
+        "本轮新增通过两项：",
+        "",
+        "- F135：在正式桌面的私有 KWin-X11 会话中验证了文本预览，独立收件端收到 50 字节。",
+        "- F138：仅在 `r128-chat-c6029449` 正式 Host 上验证了排队和在途任务的暂停、删除和到期。",
+        "",
+        "本轮此前已通过 F121：在真实 VS Code 中验证了两个工作区的审批流程。",
         "",
         "F133 撤回完整验收结论，不计入本轮通过数。受测起拖源由 `PortalServiceFixture` 暂存，真实起拖入口待验。",
         "本次仅在 KWin 嵌套 Wayland 环境中验证了虚拟触摸与数据源同时取消，未使用物理触屏。",
