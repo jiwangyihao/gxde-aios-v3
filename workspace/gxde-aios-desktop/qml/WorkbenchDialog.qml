@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
+import QtQuick.Templates as T
+import "ShellMetrics.js" as Metrics
 
 GX.GXAbstractDialog {
     id: dialog
@@ -59,6 +61,20 @@ GX.GXAbstractDialog {
                 return item && item !== window.contentItem && item.Window.window === window
                         && item.visible && item.enabled
             }
+        },
+        // GXTK7's standard actions paint hover and press, but not keyboard focus.
+        Rectangle {
+            readonly property T.Button action: dialog.activeFocusItem instanceof T.Button
+                                               ? dialog.activeFocusItem : null
+            parent: action
+            visible: action !== null && action.visualFocus
+            anchors.fill: parent
+            anchors.margins: Metrics.focusWidth
+            z: 1
+            color: "transparent"
+            border.width: Metrics.focusWidth
+            border.color: GX.GxdePalette.highlight
+            radius: Metrics.radiusS
         },
         ColumnLayout {
             anchors.fill: parent
