@@ -1,12 +1,18 @@
 # GXDE AIOS
 
-GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下载完整桌面](#跨平台完整桌面010) · [从源码运行](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项进度](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
+GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下载完整桌面](#跨平台完整桌面010) · [从源码运行](#官方-dsh-发行入口) · [源码导航](#文件导航) · [本轮进度](#总体进度) · [历史矩阵](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
 ## 总体进度
 
 <!-- progress:start -->
 
-**实机通过 144/144 项，仅隔离通过 0 项，未过 0 项。**
+**2026-12-20 本轮已核 120/144 项，未核 24 项。**
+
+未核表示尚未复核，不等于未通过。
+
+### 历史验收（不计入本轮）
+
+**历史矩阵：实机通过 144/144 项，仅隔离通过 0 项，未过 0 项。**
 
 | 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -23,38 +29,14 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 **通过范围：** [跨屏跃迁](docs/real-device-qa/PROGRESS.md#跨屏拖放账号撤销和文件恢复)使用带补丁的 gxde-wlcom 和实机上的两个嵌套 Wayland 输出，不代表原版合成器或物理双屏通过。[双原生宿主](docs/real-device-qa/PROGRESS.md#同一插件在两个原生宿主上如何工作)验证 GXDE Qt 与 DSH Go Windows 共用插件后端时的面板交互。DSH Go 2.1.0 的 Windows 退出修复需要[单独打补丁](workspace/gxde-aios-platform/third-party/dsh-go/patches/v2.1.0-windows-close.patch)并重新构建。
 
-**本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
+**历史原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
 > **第一优先：在 GXDE OS 逐项完成功能实机验收。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。Windows 原机已验同一会话收发和主托盘退出。Mac 的正式聊天窗已绘出可读内容并正常退出，前台点按待验。
 
 ## 桌面界面
 
-### GXDE OS 原窗
-
-[查看本轮 44 张原图、版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#新版原窗)。下方首页、菜单和设置来自 GXDE OS 25.5 上的 `b7d4a6ea` 源码构建，使用正版 GXTK7、私有 X11 和合成配置，未连接引擎。
-
-| 摄影壁纸首页 | 深色外观菜单 |
-| --- | --- |
-| ![摄影壁纸首页](docs/real-device-qa/images/R148-chat-light.png) | ![深色外观菜单](docs/real-device-qa/images/R148-appearance-dark.png) |
-
-首页和菜单中的摄影作品为 Jim Peaco / National Park Service 拍摄的 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)（PD-USGov-NPS）。
-
-| 引擎连接 · 浅色 | 桌面集成 · 深色 |
-| --- | --- |
-| ![引擎连接 · 浅色](docs/real-device-qa/images/R148-settings-engine-light.png) | ![桌面集成 · 深色](docs/real-device-qa/images/R148-settings-desktop-dark.png) |
-
-**内容工厂** · `35fca0eb` 在 GXDE OS X11 上的 175% 原窗。提取合成图片的主色后，色值和原图分别保存在暂存区。
-
-| 选中图片 · 提取主色 | 保存色值 · 保留原图 |
-| --- | --- |
-| ![选中图片 · 提取主色](docs/real-device-qa/images/R148-color-menu.png) | ![保存色值 · 保留原图](docs/real-device-qa/images/R148-color-saved.png) |
-
-**本地转写** · GXDE OS 25.5 私有 X11，`0.1.0+r148.f127` 候选包，合成 WAV。
-
-| 转写前确认 | 转写预览 |
-| --- | --- |
-| ![转写前确认](docs/real-device-qa/images/R148-media-wav-confirmation.png) | ![转写预览](docs/real-device-qa/images/R148-media-wav-transcript.png) |
+[R148 历史图库：GXDE OS 原窗、受测版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#新版原窗)
 
 ### 聊天输入框（历史隔离图）
 
@@ -278,7 +260,7 @@ N03 公开源码核对点：[真实模型接收端的字节/来源断言](https:
 
 ## 文件导航
 
-- [逐项进度台账](workspace/contracts/COVERAGE_MATRIX.json)：架构归属、合入/隔离/真机层级、剩余项及历史证据。
+- [历史逐项验收矩阵](workspace/contracts/COVERAGE_MATRIX.json)：架构归属、合入/隔离/真机层级、剩余项及历史证据，不代表本轮复核进度。
 - [原机照片与缺陷](docs/real-device-qa/PROGRESS.md)：实际操作、平台和候选版本的边界。
 - [共享契约](workspace/contracts/) · [桌面交互](workspace/gxde-aios-desktop/) · [功能插件](workspace/gxde-aios-plugins/) · [平台适配](workspace/gxde-aios-platform/)。
 
@@ -382,6 +364,6 @@ node scripts/start-host.mjs extension disable org.example.notes "$digest"
 
 ## 开发与验收
 
-从 `main` 开分支，按功能或修复提交。开发分支不改仓根 README 和覆盖矩阵。合并负责人用 `git merge` 合入已验收的分支，统一更新[覆盖矩阵](workspace/contracts/COVERAGE_MATRIX.json)，运行一次 `python3 workspace/contracts/progress_readme.py` 同步进度，再推送 `main`。
+从 `main` 开分支，按功能或修复提交。开发分支不改仓根 README 和覆盖矩阵。合并负责人用 `git merge` 合入已验收的分支，按管理台账更新 `workspace/contracts/progress_readme.py` 中的本轮快照，运行一次 `python3 workspace/contracts/progress_readme.py` 同步进度，再推送 `main`。[历史矩阵](workspace/contracts/COVERAGE_MATRIX.json)仅用于生成历史验收表。
 
 实拍标注受测版本。公开仓不收凭据、私有日志、运行产物或未获再发行许可的素材。

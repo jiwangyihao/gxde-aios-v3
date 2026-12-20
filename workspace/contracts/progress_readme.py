@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the matrix summaries and README from the same active feature rows."""
+"""Publish the current review snapshot separately from historical matrix results."""
 
 import json
 from collections import Counter
@@ -9,6 +9,12 @@ CONTRACTS = Path(__file__).resolve().parent
 README = CONTRACTS.parents[1] / "README.md"
 START = "<!-- progress:start -->"
 END = "<!-- progress:end -->"
+
+# 管理台账 status.md 首行 118 项，另核 F112、F113；历史矩阵不记录本轮复核。
+REVIEW_DATE = "2026-12-20"
+REVIEWED = 118 + 2
+REVIEW_SCOPE = 144
+
 LABELS = {
     "official_dsh": "官方 DSH 直接承载",
     "dsh_with_desktop": "DSH + 桌面接入",
@@ -47,7 +53,13 @@ def summarize(features):
 
 def render(coverage, groups, total, cancelled):
     lines = [
-        f"**实机通过 {coverage['fraction']} 项，仅隔离通过 {total['isolated_only']} 项，未过 {total['remaining']} 项。**",
+        f"**{REVIEW_DATE} 本轮已核 {REVIEWED}/{REVIEW_SCOPE} 项，未核 {REVIEW_SCOPE - REVIEWED} 项。**",
+        "",
+        "未核表示尚未复核，不等于未通过。",
+        "",
+        "### 历史验收（不计入本轮）",
+        "",
+        f"**历史矩阵：实机通过 {coverage['fraction']} 项，仅隔离通过 {total['isolated_only']} 项，未过 {total['remaining']} 项。**",
         "",
         "| 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
