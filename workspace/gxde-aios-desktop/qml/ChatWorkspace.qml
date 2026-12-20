@@ -538,6 +538,7 @@ GX.Page {
                     GX.ToolButton {
                         id: connectionButton
                         objectName: "connectionButton"
+                        font.pixelSize: Metrics.smallSize
                         visible: !root.connected || root.connectionError.length > 0
                         text: qsTranslate("Main", "连接 DSH")
                         Accessible.name: text
@@ -553,6 +554,7 @@ GX.Page {
                     GX.ToolButton {
                         id: contextButton
                         objectName: "contextUsageButton"
+                        font.pixelSize: Metrics.smallSize
                         text: headerData.contextText
                         Accessible.name: qsTr("上下文用量：%1").arg(text)
                         Accessible.description: headerData.contextSource || qsTr("暂无可核对的上下文用量。")
@@ -586,6 +588,7 @@ GX.Page {
                     }
                     GX.ToolButton {
                         objectName: "balanceDetailsButton"
+                        font.pixelSize: Metrics.smallSize
                         visible: !!root.session || headerData.balanceKnown
                         text: qsTr("余额 %1").arg(headerData.balanceText)
                         Layout.maximumWidth: Math.max(90, pageArea.availableWidth / 3)

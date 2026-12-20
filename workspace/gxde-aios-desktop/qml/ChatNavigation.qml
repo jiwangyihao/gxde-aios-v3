@@ -50,6 +50,7 @@ GX.Frame {
     signal todoRequested()
     padding: 10
     topPadding: 0
+    font.pixelSize: Metrics.smallSize
     // The shell supplies the shared backdrop, including its opaque fallback.
     background: null
 
@@ -911,17 +912,15 @@ GX.Frame {
                         Accessible.description: [pinned ? qsTr("已置顶") : "", cwd, sessionId, root.timeLabel(session)].filter(Boolean).join(" · ")
                         contentItem: RowLayout {
                             spacing: 6
-                            GX.Label {
+                            AppGlyph {
                                 id: grip
                                 objectName: "sessionOrderGrip-" + row.sessionId
                                 visible: !row.pinned
                                 Layout.preferredWidth: 12
                                 Layout.preferredHeight: 22
                                 Layout.alignment: Qt.AlignVCenter
-                                text: "⋮⋮"
-                                font.pixelSize: 18
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                                glyph: "drag"
+                                Accessible.ignored: false
                                 enabled: root.orderAllowed && row.orderMovable && !row.archived
                                 opacity: enabled && (row.hovered || row.activeFocus) ? 0.7 : 0
                                 Accessible.role: Accessible.Button
