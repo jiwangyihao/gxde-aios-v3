@@ -58,7 +58,8 @@ GX.ApplicationWindow {
         Qt.callLater(fitPresentation)
     }
     function fitPresentation() {
-        if (visible && !automaticOpening && !interactionHeld)
+        // The held drag opens the picker; its targets must fit before the drag ends.
+        if (visible && !automaticOpening && (!interactionHeld || (windowGrid.expanded && naturalHeight > height)))
             placement.fitManualContent(naturalHeight, stagingOnly)
     }
     onIdleEligibleChanged: Qt.callLater(updatePresentation)
