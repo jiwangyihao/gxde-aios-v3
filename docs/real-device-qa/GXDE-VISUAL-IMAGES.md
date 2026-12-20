@@ -129,6 +129,47 @@ Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windo
 | --- | --- | --- |
 | macOS · 840×730 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
 
+## Linux 完整桌面验收（R166 · 服务端隔离）
+
+**`0.1.0+r166.fulllinux4` · amd64 · [受测源码 `b0ee3189`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b0ee3189d7e9121cbeeab80fa6f2d2cc3de932d9)**。桌面包 SHA-256：`0058a3b38bebf29f55ba5d65b9a9aac91a92cb9ed640157b8ccee2d24151ba43`。
+
+以下是同版安装包在服务端隔离桌面上处理合成资料的原始截图。点击查看完整 PNG，黑色区域为桌面背景。**不计入 GXDE OS 实机通过数**，也不替换[实机原窗](#新版原窗)。
+
+### 内容工厂：逐文件确认、处理与重开
+
+| 功能与原图尺寸 | 确认 | 处理结果 | 重开后 |
+| --- | --- | --- | --- |
+| F127 本地转写 · 1280×900 | [![F127 本地转写 · 1280×900 确认](images/R166-linux-Transcript4-confirm.png)](images/R166-linux-Transcript4-confirm.png) | [![预览时仅有原音频](images/R166-linux-Transcript4-transcript.png)](images/R166-linux-Transcript4-transcript.png) | [![文本和原音频共两项](images/R166-linux-Transcript4-reopened.png)](images/R166-linux-Transcript4-reopened.png) |
+| F128 去背景 · 1280×900 | [![F128 去背景 · 1280×900 确认](images/R166-linux-RemBg4-confirm.png)](images/R166-linux-RemBg4-confirm.png) | [![透明 PNG 与原图并存](images/R166-linux-RemBg4-processed.png)](images/R166-linux-RemBg4-processed.png) | [![熊脚下仍有残点](images/R166-linux-RemBg4-reopened.png)](images/R166-linux-RemBg4-reopened.png) |
+| F129 提取人声 · 1440×960 | [![F129 提取人声 · 1440×960 确认](images/R166-linux-Vocals4-confirm.png)](images/R166-linux-Vocals4-confirm.png) | [![分离结果与原混音并存](images/R166-linux-Vocals4-result.png)](images/R166-linux-Vocals4-result.png) | [![重新导入的人声文件时长 10 秒](images/R166-linux-Vocals4-reopened.png)](images/R166-linux-Vocals4-reopened.png) |
+
+- **F127**：`morning.wav` 的合成英语转写保存后可再次复制，回读与预览一致。原文两句被连成一句，未保留句间标点。
+- **F128**：离线模型移除了熊形图案的大部分彩色背景。重开 `bear-transparent.png`，两脚之间下方仍有彩色残点；不能判为无残留抠图。
+- **F129**：离线 Demucs 从合成混音中另存 `river-vocals.wav`。相对同一人声参考，混音与分离结果的 SI-SDR 分别为 −4.18 和 5.48 dB。只说明此样本有改善，不代表无失真。
+
+### 传送门：连续拖动与单跳反例（1600×950）
+
+| 拖动时展开窗口网格 | 连续拖动：收件窗出现文件 | 单跳反例：收件窗仍为空 |
+| --- | --- | --- |
+| [![网格列出发件窗和收件窗](images/R166-linux-Portal4-continuous-grid.png)](images/R166-linux-Portal4-continuous-grid.png) | [![连续拖动后收到 Blue37.txt](images/R166-linux-Portal4-continuous-uninterrupted.png)](images/R166-linux-Portal4-continuous-uninterrupted.png) | [![单跳后未收到文件](images/R166-linux-Portal4-jump-final.png)](images/R166-linux-Portal4-jump-final.png) |
+
+两次都以 `Blue37.txt` 为投递对象。单跳直接移到目标再松手，未复现连续拖动的投递结果。网格展开不等于投递成功。
+
+### 待办：退出与重新连接（1280×900）
+
+| 初次打开，尚未连接 | 保存一项后打开退出菜单 | 重启后仍需连接 |
+| --- | --- | --- |
+| [![未连接时提示可写草稿](images/R166-linux-Todo4-01-disconnected.png)](images/R166-linux-Todo4-01-disconnected.png) | [![退出前显示一条合成待办](images/R166-linux-Todo4-04-exit-menu.png)](images/R166-linux-Todo4-04-exit-menu.png) | [![重启后提示连接待办宿主](images/R166-linux-Todo4-05-restarted-offline.png)](images/R166-linux-Todo4-05-restarted-offline.png) |
+
+重新连接后读回同一条待办。离线提示不表示条目丢失，也不能据此认定离线可读。回读画面含连接地址，不公开。
+
+### 双能力：浏览器操作与桌面控制拒绝
+
+本组使用**合成模型回复**驱动工具调用，并非真实模型自主决策。原图含连接地址或环境标识，仅记录结果，不公开原图及回执。
+
+- **浏览器**：打开合成表单，填写别名并提交。提交后的页面快照显示确认信息，与聊天返回一致；不涉及真实预订。
+- **桌面控制**：列出窗口后，仅向合成测试窗申请一次控制。拒绝后申请失败，未取得控制权，目标窗文字未变。这里只验证拒绝路径，不代表授权后可操作。
+
 ## 内容工厂（Linux 完整桌面版）
 
 **R164 · [受测源码 `7de07ccb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7de07ccb36a06ca17dfd75afde0cf189fe4bd140)**。以下原图来自服务端隔离桌面，不是 GXDE OS 实机验收。[实机对照：传送门、内容工厂与结果窗](#传送门内容工厂与结果窗)保留原版本记录。
