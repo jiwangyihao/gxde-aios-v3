@@ -7,6 +7,7 @@ import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
+    signal focusReturnRequested()
     required property var host
     implicitWidth: visible ? Math.max(credit.implicitWidth + 2 * Metrics.spaceS, controls.implicitWidth) : 0
     implicitHeight: visible ? contents.implicitHeight : 0
@@ -15,6 +16,12 @@ Item {
     component MascotAction: GX.ToolButton {
         id: action
         focusPolicy: Qt.StrongFocus
+        Keys.onPressed: event => {
+            if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
+                    || (event.modifiers & ~Qt.KeypadModifier) !== 0) return
+            event.accepted = true
+            if (!event.isAutoRepeat) action.click()
+        }
         Accessible.name: text
         contentItem: GX.Label {
             text: action.text
@@ -87,7 +94,11 @@ Item {
             MascotAction {
                 objectName: "mascot-off"
                 text: qsTr("关闭形象")
-                onClicked: root.host.mascotEnabled = false
+                onClicked: {
+                    const returnFocus = activeFocus
+                    root.host.mascotEnabled = false
+                    if (returnFocus) root.focusReturnRequested()
+                }
             }
         }
     }
