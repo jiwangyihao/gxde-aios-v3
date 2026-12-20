@@ -2,99 +2,50 @@
 
 ## 新版原窗
 
-本轮新增 **44 张**：GXDE OS 原机 38 张、Debian 13 隔离环境 6 张。均为正版 GXTK7 应用窗口，未使用 Qt 离屏图。各组分别标注构建和采集环境；点击图片查看原尺寸。另有 [256 张历史截图](#历史截图)，共 300 张。
+**GXDE OS 25.5 · 桌面 0.1.0 · [受测源码 `0585f680`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0585f680e9d943fe6fc68be8bd729cc75745cb53)**。以下 32 张为 R156 在同一台 GXDE OS 设备上采集的正式应用原窗。使用独立配置和私有 X11 显示（Xvfb、Qt 6.8.2、GXTK7、软件绘制、1×），不是发行包验收。点击图片查看原尺寸 PNG。
 
-[工作台设置](#工作台设置) · [图片主色](#图片主色) · [音视频本地转写](#音视频本地转写) · [连接本机引擎后（隔离）](#连接本机引擎后隔离) · [历史替换清单](#逐图替换清单)
+首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-摄影壁纸：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [历史截图](#历史截图)
 
-本轮未重拍 Windows、macOS、跨屏网格、已连接的聊天正文和模型账号编辑流程。以下新图不替代这些状态的实机记录，也不代表发行包验收。
+### 已连接本机引擎
 
-### 首页与标题菜单
+在设置中启动[GXDE AIOS 宿主 `cc79eff1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/cc79eff1615e2a65e88324562565a2304df2951d)（DSH 0.2.2-rc.1、Node 24.12.0）。「已登录 DSH」指桌面已连到本机引擎，不代表已配置模型账号或完成对话。新配置没有会话，待办和暂存区均已读取，结果为 0 项。
 
-GXDE OS 25.5 · [`b7d4a6ea`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7d4a6ea57a2bd5be2ae886b779382b01ee0d8d3) 源码构建 · 私有 X11（Xvfb、xcb、软件绘制、1×），未连接引擎。摄影图由应用加载，未在截图上叠加。与[原版主窗](https://github.com/GXDE-OS/gxde-ai-see/blob/f7f8afdac9c086f98daea366fc52297bb48f63c9/src/qml/ChatMainWindow.qml#L10-L24)对照，无壁纸图采用其初始尺寸 1000×700；摄影图按[原版 001 的取景尺寸](GXDE-VISUAL-BASELINE.md)拍摄。标题栏和侧栏共用背景，输入区位于问候语下方。
-
-| 原窗 | 状态与像素 | PNG SHA-256 |
+| 窗口与状态 | 浅色 | 深色 |
 | --- | --- | --- |
-| [![摄影首页 · 浅色](images/R148-chat-light.png)](images/R148-chat-light.png) | 摄影首页 · 浅色 · 900×620 | `ccf7c73fbd128e0fcd47c1f594e89d9f05e5ec9025081165d326918f16d3874f` |
-| [![摄影首页 · 深色](images/R148-chat-dark.png)](images/R148-chat-dark.png) | 摄影首页 · 深色 · 900×620 | `f473b3356375896f2640298778d3e97f780bc3db0b6ee0e7d349d44fb513f169` |
-| [![标题菜单 · 浅色](images/R148-menu-light.png)](images/R148-menu-light.png) | 标题菜单 · 浅色 · 900×620 | `429725bad2acbac473c035d29f0099ebefa8ff86c60043d474d197cee20b3b4a` |
-| [![标题菜单 · 深色](images/R148-menu-dark.png)](images/R148-menu-dark.png) | 标题菜单 · 深色 · 900×620 | `7aae5b6d79f460cd8b8e50a1953ff1ab283efc87370d069c351f72eb57de6044` |
-| [![外观子菜单 · 浅色](images/R148-appearance-light.png)](images/R148-appearance-light.png) | 外观子菜单 · 浅色 · 900×620 | `37c3e986fdaa43d7a315872157f59b4f30b7374c6bac171b405ac1e06b1dedff` |
-| [![外观子菜单 · 深色](images/R148-appearance-dark.png)](images/R148-appearance-dark.png) | 外观子菜单 · 深色 · 900×620 | `bb38ae010d52919e5abffb76b6141b3b44c20b19f033afb44da8b780eaf877a1` |
-| [![无壁纸首页 · 浅色](images/R148-chat-plain-light.png)](images/R148-chat-plain-light.png) | 无壁纸首页 · 浅色 · 1000×700 | `1be16be75404be82927224326fd52908d50e9e37e283a4eb91355ac64db2f455` |
-| [![无壁纸首页 · 深色](images/R148-chat-plain-dark.png)](images/R148-chat-plain-dark.png) | 无壁纸首页 · 深色 · 1000×700 | `6d10974e0df89ae8a4837428ae37387a2033b5d0c13fa676f9dfa057f5c040a6` |
+| 首页 · 暂无会话 · 1000×700 | [![首页 · 暂无会话 · 1000×700 · 浅色](images/R156-home-light.png)](images/R156-home-light.png) | [![首页 · 暂无会话 · 1000×700 · 深色](images/R156-home-dark.png)](images/R156-home-dark.png) |
+| 设置 · 已登录 DSH · 840×640 | [![设置 · 已登录 DSH · 840×640 · 浅色](images/R156-running-light.png)](images/R156-running-light.png) | [![设置 · 已登录 DSH · 840×640 · 深色](images/R156-running-dark.png)](images/R156-running-dark.png) |
+| 待办 · 0 项 · 320×136 | [![待办 · 0 项 · 320×136 · 浅色](images/R156-online-todo-light.png)](images/R156-online-todo-light.png) | [![待办 · 0 项 · 320×136 · 深色](images/R156-online-todo-dark.png)](images/R156-online-todo-dark.png) |
+| 传送门 · 0 项 · 420×184 | [![传送门 · 0 项 · 420×184 · 浅色](images/R156-online-portal-light.png)](images/R156-online-portal-light.png) | [![传送门 · 0 项 · 420×184 · 深色](images/R156-online-portal-dark.png)](images/R156-online-portal-dark.png) |
+
+私有显示没有提供窗口切换和置顶保证。传送门中的相关提示与暂存区连接状态无关。
+
+### 未连接与标题菜单
+
+未启动本机引擎，也未连接外部 DSH。首页提示连接主机，待办需要核对，暂存区只读。「未读取」不是「0 项」。
+
+| 窗口与状态 | 浅色 | 深色 |
+| --- | --- | --- |
+| 首页 · 连接 DSH · 1000×700 | [![首页 · 连接 DSH · 1000×700 · 浅色](images/R156-chat-light.png)](images/R156-chat-light.png) | [![首页 · 连接 DSH · 1000×700 · 深色](images/R156-chat-dark.png)](images/R156-chat-dark.png) |
+| 标题菜单 · 1000×700 | [![标题菜单 · 1000×700 · 浅色](images/R156-menu-light.png)](images/R156-menu-light.png) | [![标题菜单 · 1000×700 · 深色](images/R156-menu-dark.png)](images/R156-menu-dark.png) |
+| 外观子菜单 · 1000×700 | [![外观子菜单 · 1000×700 · 浅色](images/R156-appearance-light.png)](images/R156-appearance-light.png) | [![外观子菜单 · 1000×700 · 深色](images/R156-appearance-dark.png)](images/R156-appearance-dark.png) |
+| 待办 · 未连接 · 320×154 | [![待办 · 未连接 · 320×154 · 浅色](images/R156-todo-light.png)](images/R156-todo-light.png) | [![待办 · 未连接 · 320×154 · 深色](images/R156-todo-dark.png)](images/R156-todo-dark.png) |
+| 传送门 · 未读取 · 420×220 | [![传送门 · 未读取 · 420×220 · 浅色](images/R156-portal-light.png)](images/R156-portal-light.png) | [![传送门 · 未读取 · 420×220 · 深色](images/R156-portal-dark.png)](images/R156-portal-dark.png) |
 
 ### 工作台设置
 
-GXDE OS 25.5 · `b7d4a6ea` · 与首页相同的私有 X11，未连接引擎。八节导航中展示七节；后三节共用滚动区域，以左侧选中项区分。目录为合成配置。模型请求表单未收录，[账号与待补状态](#设置模型账号列表与待补状态)另列。
+以下均为未连接 DSH 的设置窗口（840×640）。展示八个导航项中的七项，不含模型请求表单。数据目录、连接代理和 MCP stdio 共用滚动区域，当前项以左侧高亮为准。
 
-| 原窗 | 状态与像素 | PNG SHA-256 |
+| 窗口与状态 | 浅色 | 深色 |
 | --- | --- | --- |
-| [![引擎连接 · 浅色](images/R148-settings-engine-light.png)](images/R148-settings-engine-light.png) | 引擎连接 · 浅色 · 840×640 | `f013af9d47ee732cf6dbcec11f63f43cee62d2c3e3d4c0d1a3ba6f9f476946b0` |
-| [![引擎连接 · 深色](images/R148-settings-engine-dark.png)](images/R148-settings-engine-dark.png) | 引擎连接 · 深色 · 840×640 | `b6cf04289f02edd54044ac021fb5593c13265e344b5ac2191eda903401162a57` |
-| [![桌面集成 · 浅色](images/R148-settings-desktop-light.png)](images/R148-settings-desktop-light.png) | 桌面集成 · 浅色 · 840×640 | `510793f37cb07f37c4e39dec8bffe562f38d7aaa51ebaa8f8ff58f7da78abe4e` |
-| [![桌面集成 · 深色](images/R148-settings-desktop-dark.png)](images/R148-settings-desktop-dark.png) | 桌面集成 · 深色 · 840×640 | `bf5c64e4c8c0cf41c6720a8161e7a408f6146921517ac9a3ac462eb18887c733` |
-| [![远程设备 · 浅色](images/R148-settings-remote-light.png)](images/R148-settings-remote-light.png) | 远程设备 · 浅色 · 840×640 | `15bcb80082917d829a492a4a631e9da67a0e88b970a955e13878155d3b5216cc` |
-| [![远程设备 · 深色](images/R148-settings-remote-dark.png)](images/R148-settings-remote-dark.png) | 远程设备 · 深色 · 840×640 | `d7d744ee0366333901cea1e3cb822d49f13faaff3670e0508436d573c155a6c6` |
-| [![社区扩展 · 浅色](images/R148-settings-extensions-light.png)](images/R148-settings-extensions-light.png) | 社区扩展 · 浅色 · 840×640 | `4a1032f81132ae24b6606de777ea0ab313d9bcde9883fcfccda9675e7df2c9c4` |
-| [![社区扩展 · 深色](images/R148-settings-extensions-dark.png)](images/R148-settings-extensions-dark.png) | 社区扩展 · 深色 · 840×640 | `6eb25dd9522e11dc7457e6ee4d4e95d413859848b5bb721cc9890abc3b1bb396` |
-| [![数据目录 · 浅色](images/R148-settings-data-light.png)](images/R148-settings-data-light.png) | 数据目录 · 浅色 · 840×640 | `ca6a650d8782d282e895463ade1d31b5acf640c25ceba730e0ae5ae563602ed5` |
-| [![数据目录 · 深色](images/R148-settings-data-dark.png)](images/R148-settings-data-dark.png) | 数据目录 · 深色 · 840×640 | `2ff87b0b3f37ba4acf4ea62d41fab74ecd7e49a88e475b1b0ec6f7f4ad32cefb` |
-| [![连接代理 · 浅色](images/R148-settings-proxy-light.png)](images/R148-settings-proxy-light.png) | 连接代理 · 浅色 · 840×640 | `d36496f6b03ad37323d1492c8a0c0210cf5f406da59bf759b38c224ca0cb5eec` |
-| [![连接代理 · 深色](images/R148-settings-proxy-dark.png)](images/R148-settings-proxy-dark.png) | 连接代理 · 深色 · 840×640 | `58bcd63eab0ef2ead8c60c10f1ae0cfdbeb44d15552c669b2472b6b072b7ecd4` |
-| [![MCP stdio · 浅色](images/R148-settings-mcp-light.png)](images/R148-settings-mcp-light.png) | MCP stdio · 浅色 · 840×640 | `04267114cd73e31ac53a92d5cdc1a7d5c8583131d957f4f122ce34016000a72a` |
-| [![MCP stdio · 深色](images/R148-settings-mcp-dark.png)](images/R148-settings-mcp-dark.png) | MCP stdio · 深色 · 840×640 | `22ee4c9573f21c2b85884283891aefd4b560bdce2fbd8bdb19537ef9f7b9ff99` |
-
-### 未连接的待办与传送门
-
-GXDE OS 25.5 · `b7d4a6ea` · 私有 X11，1×。未读取列表不等于列表为空。
-
-| 原窗 | 状态与像素 | PNG SHA-256 |
-| --- | --- | --- |
-| [![待办 · 等待连接](images/R148-todo-light.png)](images/R148-todo-light.png) | 待办 · 等待连接 · 320×154 | `66ff9717f310eeba962de0c9406225e703effa169d5e6acab638dd3f8071d6ea` |
-| [![传送门 · 暂存区只读](images/R148-portal-light.png)](images/R148-portal-light.png) | 传送门 · 暂存区只读 · 420×220 | `efa0b7a516924797bfe3d166d9983f375437b84228bfb792a2ade0c21145d00b` |
-
-### 图片主色
-
-GXDE OS · `35fca0eb` · X11 原机，浅色，175% 缩放，软件绘制。合成图片 `coast.png` 的主色以文本保存，原图仍在暂存区。
-
-| 原窗 | 状态与像素 | PNG SHA-256 |
-| --- | --- | --- |
-| [![选中图片 · 提取主色](images/R148-color-menu.png)](images/R148-color-menu.png) | 选中图片 · 提取主色 · 900×940 | `357b9b7182a7c3ba9e2f2c2c3fed01c5ba66f4a72a6bf5eed60abbbd589559e3` |
-| [![图片主色 · #256EA5](images/R148-color-result0.png)](images/R148-color-result0.png) | 图片主色 · #256EA5 · 928×340 | `1e824b93d5622fb2730a30b1569bb73298737b455ed686aec0b3e41b9f9a45fe` |
-| [![暂存区 · 色值与图片](images/R148-color-saved.png)](images/R148-color-saved.png) | 暂存区 · 色值与图片 · 900×940 | `24188879aeaec9bafdcc130079d1e65227ffb66228311be2982ba02b1000940f` |
-
-### 音视频本地转写
-
-GXDE OS 25.5 · `0.1.0+r148.f127` 候选包 · 私有 X11。合成音视频分别取景；预览与保存分列。不是下方旧版媒体候选的操作记录。
-
-| 原窗 | 状态与像素 | PNG SHA-256 |
-| --- | --- | --- |
-| [![WAV · 内容工厂](images/R148-media-wav-factory.png)](images/R148-media-wav-factory.png) | WAV · 内容工厂 · 420×508 | `2b0b6fb6fada8f7f941972de3527f9a14627964c3b8acabe2ae356aef4fee1ae` |
-| [![WAV · 处理前确认](images/R148-media-wav-confirmation.png)](images/R148-media-wav-confirmation.png) | WAV · 处理前确认 · 404×165 | `aae9315794fa6f5147149a666df38e8594f288e1ca5df54cd8da8f3577554479` |
-| [![WAV · 转写预览](images/R148-media-wav-transcript.png)](images/R148-media-wav-transcript.png) | WAV · 转写预览 · 404×162 | `d7eef2e7e8ce80b001884d1cd015e80fb40aa4220bfb5cd1f2a67a4979212cfc` |
-| [![WAV · 保存到暂存区](images/R148-media-wav-result.png)](images/R148-media-wav-result.png) | WAV · 保存到暂存区 · 420×637 | `61b0eccedc6c464613ee08f23ca568bec7250d71efed8a0d654c895bfb3015cc` |
-| [![MP4 · 内容工厂](images/R148-media-mp4-factory.png)](images/R148-media-mp4-factory.png) | MP4 · 内容工厂 · 420×508 | `634e8fa13bbb6e8855aa7e3396271ebc805899865a6bfeb3689ef580b10bfbdf` |
-| [![MP4 · 处理前确认](images/R148-media-mp4-confirmation.png)](images/R148-media-mp4-confirmation.png) | MP4 · 处理前确认 · 404×165 | `abdf564b75f6c35ec1e92adbaa44354a08099556b2fa984131673e85b868d0bd` |
-| [![MP4 · 保存到暂存区](images/R148-media-mp4-result.png)](images/R148-media-mp4-result.png) | MP4 · 保存到暂存区 · 420×637 | `ad286eb8a6da6e332c4f0518c0dcd38f94c8a3aee3bb5f54dc32d49b76a2f3d3` |
-| [![反相立体声 · 内容工厂](images/R148-media-inverse-1024-factory.png)](images/R148-media-inverse-1024-factory.png) | 反相立体声 · 内容工厂 · 420×508 | `14b0a426b6c5a835a2bfda83fbbb51cf81e28ced21da79475ae2d2b914ada20f` |
-| [![反相立体声 · 处理前确认](images/R148-media-inverse-1024-confirmation.png)](images/R148-media-inverse-1024-confirmation.png) | 反相立体声 · 处理前确认 · 404×165 | `7b9b0940912542c20946856bf163c0d1ba62539c40f937e0efe54e49aa5f6cc1` |
-| [![反相立体声 · 转写预览](images/R148-media-inverse-1024-transcript.png)](images/R148-media-inverse-1024-transcript.png) | 反相立体声 · 转写预览 · 404×162 | `a5895e74f73ff21f3b8d4be7bd97addcab346feab6f4cd0ae17a2d886572bfab` |
-| [![反相立体声 · 保存到暂存区](images/R148-media-inverse-1024-result.png)](images/R148-media-inverse-1024-result.png) | 反相立体声 · 保存到暂存区 · 420×637 | `ff2d0db07ee852391cf077583bbe825f7e777676c1b91c8fc502b305fc05351d` |
-
-### 连接本机引擎后（隔离）
-
-Debian 13 容器 · `b7d4a6ea` 配套本机宿主 · 私有 X11（Xvfb、xcb、软件绘制、1×）。从设置启动引擎后在同一实例打开各窗口。**不是 GXDE OS 实机图**；空列表不证明同步、跨屏或置顶功能。
-
-| 原窗 | 状态与像素 | PNG SHA-256 |
-| --- | --- | --- |
-| [![摄影首页 · 浅色](images/R148-debian-home-light.png)](images/R148-debian-home-light.png) | 摄影首页 · 浅色 · 1000×700 | `d65fc6e6482c054add590bf8405fd4506f50449993b8b74c3e8ac71a64f95b9c` |
-| [![摄影首页 · 深色](images/R148-debian-home-dark.png)](images/R148-debian-home-dark.png) | 摄影首页 · 深色 · 1000×700 | `d1a139a52b6ecd809bc1f3f7249513b2ccac9e7dd7b08b080c71e41d5ed1a183` |
-| [![待办 · 0 项 · 浅色](images/R148-debian-todo-light.png)](images/R148-debian-todo-light.png) | 待办 · 0 项 · 浅色 · 320×136 | `b6fba12d2c4a3106cf838defe883ca76f8ff106c1ae00f5316350e147edb08b1` |
-| [![待办 · 0 项 · 深色](images/R148-debian-todo-dark.png)](images/R148-debian-todo-dark.png) | 待办 · 0 项 · 深色 · 320×136 | `62b7dee1784b43c3f5aebaa8a64343e7cb4e7102cfcf0ee6c5e601847aa4f117` |
-| [![暂存区 · 0 项 · 浅色](images/R148-debian-portal-light.png)](images/R148-debian-portal-light.png) | 暂存区 · 0 项 · 浅色 · 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
-| [![暂存区 · 0 项 · 深色](images/R148-debian-portal-dark.png)](images/R148-debian-portal-dark.png) | 暂存区 · 0 项 · 深色 · 420×184 | `6e88074ae20d11b7acb5a8614d36c1c1939b8120db78e64a3de217d4260d958d` |
+| 引擎连接 | [![引擎连接 · 浅色](images/R156-settings-engine-light.png)](images/R156-settings-engine-light.png) | [![引擎连接 · 深色](images/R156-settings-engine-dark.png)](images/R156-settings-engine-dark.png) |
+| 桌面集成 | [![桌面集成 · 浅色](images/R156-settings-desktop-light.png)](images/R156-settings-desktop-light.png) | [![桌面集成 · 深色](images/R156-settings-desktop-dark.png)](images/R156-settings-desktop-dark.png) |
+| 远程设备 | [![远程设备 · 浅色](images/R156-settings-remote-light.png)](images/R156-settings-remote-light.png) | [![远程设备 · 深色](images/R156-settings-remote-dark.png)](images/R156-settings-remote-dark.png) |
+| 社区扩展 | [![社区扩展 · 浅色](images/R156-settings-extensions-light.png)](images/R156-settings-extensions-light.png) | [![社区扩展 · 深色](images/R156-settings-extensions-dark.png)](images/R156-settings-extensions-dark.png) |
+| 数据目录 | [![数据目录 · 浅色](images/R156-settings-data-light.png)](images/R156-settings-data-light.png) | [![数据目录 · 深色](images/R156-settings-data-dark.png)](images/R156-settings-data-dark.png) |
+| 连接代理 | [![连接代理 · 浅色](images/R156-settings-proxy-light.png)](images/R156-settings-proxy-light.png) | [![连接代理 · 深色](images/R156-settings-proxy-dark.png)](images/R156-settings-proxy-dark.png) |
+| MCP stdio | [![MCP stdio · 浅色](images/R156-settings-mcp-light.png)](images/R156-settings-mcp-light.png) | [![MCP stdio · 深色](images/R156-settings-mcp-dark.png)](images/R156-settings-mcp-dark.png) |
 
 ## 历史截图
 
