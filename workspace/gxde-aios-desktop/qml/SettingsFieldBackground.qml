@@ -9,5 +9,5 @@ Rectangle {
     radius: Metrics.radiusS
     color: GX.GxdePalette.dark && editor.enabled ? GX.GxdePalette.editBackground : GX.GxdePalette.settingsTile
     border.width: editor.activeFocus ? Metrics.focusWidth : 0
-    border.color: GX.GxdePalette.highlight
+    border.color: GX.GxdePalette.dark ? GX.GxdePalette.highlight : Qt.darker(GX.GxdePalette.accent, 1.5)
 }
