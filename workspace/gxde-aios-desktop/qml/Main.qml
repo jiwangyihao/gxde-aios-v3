@@ -266,13 +266,13 @@ Native.GXMainWindow {
         // Keep the native controls in the owning window's accessibility tree.
         popupType: Popup.Item
         focus: true
-        // An item popup is constrained to its window, even when part of that window is offscreen.
+        // Intersect the visible GX frame (excluding its shadow) with the screen work area.
         readonly property rect area: root.workArea.width > 0 && root.workArea.height > 0
                                      ? root.workArea : Qt.rect(root.x, root.y, root.width, root.height)
-        leftMargin: Math.max(0, area.x - root.x)
-        rightMargin: Math.max(0, root.x + root.width - area.x - area.width)
-        topMargin: Math.max(0, area.y - root.y)
-        bottomMargin: Math.max(0, root.y + root.height - area.y - area.height)
+        leftMargin: Math.max(root.frameMarginLeft, area.x - root.x)
+        rightMargin: Math.max(root.frameMarginRight, root.x + root.width - area.x - area.width)
+        topMargin: Math.max(root.frameMarginTop, area.y - root.y)
+        bottomMargin: Math.max(root.frameMarginBottom, root.y + root.height - area.y - area.height)
         width: Math.max(1, Math.min(implicitWidth, root.width - leftMargin - rightMargin))
         height: Math.max(1, Math.min(implicitHeight, root.height - topMargin - bottomMargin))
         // The GX list remains flickable, but only Menu may choose the next action.
