@@ -104,6 +104,24 @@ Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windo
 | --- | --- | --- |
 | macOS · 840×730 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
 
+## 内容工厂（Linux 完整桌面版）
+
+**R164 · [受测源码 `7de07ccb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7de07ccb36a06ca17dfd75afde0cf189fe4bd140)**。以下原图来自服务端隔离桌面，不是 GXDE OS 实机验收。[实机对照：传送门、内容工厂与结果窗](#传送门内容工厂与结果窗)保留原版本记录。
+
+两种主题都用 `scene.png` 预览图片。切换到音频后，浅色选中 `tone.wav`，深色选中 `speech.wav`，不是同一段录音的配色对照。点击查看原尺寸 PNG。
+
+| 操作 · 原图尺寸 | 浅色 | 深色 |
+| --- | --- | --- |
+| 勾选图片，显示常用操作 · 420×385 | [![浅色 · 勾选图片，显示常用操作](images/R164-linux-factory-light-selected.png)](images/R164-linux-factory-light-selected.png) | [![深色 · 勾选图片，显示常用操作](images/R164-linux-factory-night-selected.png)](images/R164-linux-factory-night-selected.png) |
+| 预览图片 · 1280×900 | [![浅色 · 预览图片](images/R164-linux-factory-light-preview.png)](images/R164-linux-factory-light-preview.png) | [![深色 · 预览图片](images/R164-linux-factory-night-preview.png)](images/R164-linux-factory-night-preview.png) |
+| 选中音频，展开本地转写和读取音频属性等操作 · 420×496 | [![浅色 · 选中音频，展开本地转写和读取音频属性等操作](images/R164-linux-factory-light-media.png)](images/R164-linux-factory-light-media.png) | [![深色 · 选中音频，展开本地转写和读取音频属性等操作](images/R164-linux-factory-night-ready.png)](images/R164-linux-factory-night-ready.png) |
+| 确认在本机转写所选音频 · 1280×900 | [![浅色 · 确认在本机转写所选音频](images/R164-linux-factory-light-confirm.png)](images/R164-linux-factory-light-confirm.png) | [![深色 · 确认在本机转写所选音频](images/R164-linux-factory-night-confirm.png)](images/R164-linux-factory-night-confirm.png) |
+| 取消勾选，暂存区仍有图片 · 420×193 | [![浅色 · 取消勾选，暂存区仍有图片](images/R164-linux-factory-light-cleared.png)](images/R164-linux-factory-light-cleared.png) | [![深色 · 取消勾选，暂存区仍有图片](images/R164-linux-factory-night-cleared.png)](images/R164-linux-factory-night-cleared.png) |
+
+| 浅色 · 改选 `scene.png` 后展开图片操作，本机 OCR、语音和翻译显示不可用（420×556） | 深色 · `speech.wav` 的本地转写预览，仅展示界面，不作转写准确率验收（1280×900） |
+| --- | --- |
+| [![浅色 · 图片操作与本机服务状态](images/R164-linux-factory-light-image-settled.png)](images/R164-linux-factory-light-image-settled.png) | [![深色 · 语音文件的转写预览](images/R164-linux-factory-night-result.png)](images/R164-linux-factory-night-result.png) |
+
 ## 历史截图
 
 以下保留 **256 张**截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 8 张）。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[数据目录反馈（隔离）](#设置数据目录反馈隔离) · [聊天输入框（隔离）](#聊天输入框隔离) · [逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · r2 中文聊天思考展开（[浅色](#普通聊天浅色无壁纸思考展开) / [深色](#普通聊天深色无壁纸思考展开)） · [r2 Code 提问卡：已选待提交](#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](#后台审批与窗口跃迁通知) · [Windows 双版通知说明](#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](#设置本机引擎的两项工具) · [r2 中文引擎连接](#设置引擎连接简体中文) · [r2 中文桌面集成](#设置桌面集成简体中文) · [r2 中文社区扩展](#设置社区扩展简体中文) · [r2 浅深色搜索授权（合成预置）](#设置搜索授权合成预置) · [Windows 本地限窗同意窗](#windows-本地限窗同意窗) · [逐图替换清单](#逐图替换清单)。
