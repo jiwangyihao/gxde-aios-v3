@@ -775,6 +775,40 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中�
 
 </details>
 
+### 投递后谁收到保存快捷键
+
+**F031 · rina 私有 headless Wayland，非默认桌面。** [`abb0e8d7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/abb0e8d7adb458b670728a66fc6adba273edc245) 的 Portal 未连接 Host，暂存区只读。以下是两个 FeatherPad 窗口之间的真实文本拖放，文本为测试用例生成。点击查看 1280×720 原图。
+
+| gxde-labwc `0.8.3-1+gxde3`：悬停选窗 | 移入目标编辑器松手，`*` 表示尚未保存 |
+| --- | --- |
+| [![按住文本悬停在 Target.txt 卡片上](images/portal-labwc-gxde3-hover.png)](images/portal-labwc-gxde3-hover.png) | [![松手后目标显示文本，尚未保存](images/portal-labwc-gxde3-drop.png)](images/portal-labwc-gxde3-drop.png) |
+
+松手后不再点击，直接按 `Ctrl+S`。两边都能看到文本，只有右边的 `*` 消失。
+
+| 原版 Labwc：目标未持焦，文件仍为空 | gxde3：目标获焦，保存了 22 字节 |
+| --- | --- |
+| [![原版：保存后目标仍有星号](images/portal-labwc-stock-saved.png)](images/portal-labwc-stock-saved.png) | [![gxde3：保存后目标星号消失](images/portal-labwc-gxde3-saved.png)](images/portal-labwc-gxde3-saved.png) |
+
+| gxde3：等待超时，迟到的完成事件未抢焦 | gxde3：取消选窗，已投递的文本没有撤回 |
+| --- | --- |
+| [![gxde3：超时后目标有文本，未获焦](images/portal-labwc-gxde3-expired.png)](images/portal-labwc-gxde3-expired.png) | [![gxde3：取消后目标仍有文本](images/portal-labwc-gxde3-cancel.png)](images/portal-labwc-gxde3-cancel.png) |
+
+[焦点事件、文件结果与旧版风险](PROGRESS.md#投递后谁收到保存快捷键)
+
+<details>
+<summary>投递对照原图与 SHA-256</summary>
+
+| 原图 | SHA-256 |
+| --- | --- |
+| [按住文本悬停在 Target.txt 卡片上](images/portal-labwc-gxde3-hover.png) | 832941cfa3774a4ef52a35106148fc39d77302744e7bc7edc6e069cd9e5f34fc |
+| [松手后目标显示文本，尚未保存](images/portal-labwc-gxde3-drop.png) | c18d04782568a630bb8f77d9ac5a11c55079b763d4dfe9ba215eb25ef57e3c2e |
+| [原版：保存后目标仍有星号](images/portal-labwc-stock-saved.png) | 292bdcdc4f71d0a376528bdebf8434e834119fe4dde08252f363febd14ba5e7f |
+| [gxde3：保存后目标星号消失](images/portal-labwc-gxde3-saved.png) | 07ca0540271804035cc82edbd6e4f61e77049d5c23cf0cd1779b31fe025804f0 |
+| [gxde3：超时后目标有文本，未获焦](images/portal-labwc-gxde3-expired.png) | 36b09da70226f49a43a448d73545c093be6c84297c51f1916027ac733ed8bffa |
+| [gxde3：取消后目标仍有文本](images/portal-labwc-gxde3-cancel.png) | 661211ff5373da202be7efe88f9537341b7b69a86a3a5b6c26d6a605496fbbc0 |
+
+</details>
+
 ### 离线媒体新同包候选
 
 以下 **15 张原窗**来自 Debian 13 的独立私有 X11 会话，以普通用户实际安装并运行桌面包；不是 GXDE OS 实机验收、日用桌面取景或 Qt 离屏图。WAV 与 MP4 转写预览逐字节相同，16 次窗口取景共用 15 个公开 PNG。

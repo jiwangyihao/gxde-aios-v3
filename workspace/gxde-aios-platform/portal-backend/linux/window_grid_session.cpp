@@ -40,25 +40,48 @@ struct WindowGridSession::State {
     bool passive = false;
     bool active = false, ready = false, working = false, cancelRequested = false;
 
+    QEventLoop *focusWait = nullptr;
+
     // WM requests are asynchronous. In particular, mapping an already mapped
     // window before its iconify request was processed is NOT an undo operation.
-    template<class Predicate> Status observe(QList<TaskWindow> &live, Predicate reached, const QString &failure) {
+    template<class Predicate> Status observe(QList<TaskWindow> &live, Predicate reached, const QString &failure,
+                                             const QString &focusId = {}) {
         if (!tasks) return unavailable();
         QEventLoop loop;
+        QScopedValueRollback<QEventLoop *> waiting(focusWait, focusId.isEmpty() ? nullptr : &loop);
         QTimer timeout;
         timeout.setSingleShot(true);
         QObject::connect(tasks, &ITaskWindows::windowsChanged, &loop, &QEventLoop::quit, Qt::QueuedConnection);
         QObject::connect(tasks, &QObject::destroyed, &loop, &QEventLoop::quit);
         QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-        const QDeadlineTimer deadline(1200, Qt::PreciseTimer);
+        QDeadlineTimer deadline(1200, Qt::PreciseTimer);
         timeout.setTimerType(Qt::PreciseTimer);
         timeout.start(1200);
+        bool deferred = false;
+#ifdef GXDE_PORTAL_WAYLAND
+        const QDeadlineTimer limit(12000, Qt::PreciseTimer);
+#endif
         for (;;) {
             if (!tasks) return unavailable();
             if (auto s = tasks->list(live); !s) return s;
-            if (reached(live)) return {};
+            if (focusWait && cancelRequested) return cancelled();
+#ifdef GXDE_PORTAL_WAYLAND
+            // A pending grant extends only the initial acknowledgement window.
+            // Changes to other windows never renew the absolute limit.
+            if (focusWait) {
+                const bool pending = linuxportal::waylandDropPending(*tasks, focusId);
+                if (limit.hasExpired()) return {Code::Failed, failure};
+                if (pending != deferred) {
+                    deferred = pending;
+                    deadline = pending ? limit : std::min(limit, QDeadlineTimer(1200, Qt::PreciseTimer));
+                    timeout.start(int(deadline.remainingTime()));
+                }
+            }
+#endif
+            if (!deferred && reached(live)) return {};
             if (deadline.hasExpired() || !timeout.isActive()) return {Code::Failed, failure};
-            loop.exec(QEventLoop::ExcludeUserInputEvents);
+            // A button press can end the grant before its release delivers cancel.
+            loop.exec(focusWait ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
         }
     }
     Status settled(QList<TaskWindow> &live, bool minimized) {
@@ -74,7 +97,10 @@ struct WindowGridSession::State {
         const auto focus = observe(live, [&](const auto &windows){
             auto w = std::find_if(windows.cbegin(), windows.cend(), [&](const auto &item){ return item.id == id; });
             return w == windows.cend() || w->active;
-        }, QStringLiteral("Window manager did not confirm focus on the requested window"));
+        }, QStringLiteral("Window manager did not confirm focus on the requested window"), passive ? id : QString{});
+#ifdef GXDE_PORTAL_WAYLAND
+        if (passive && tasks) linuxportal::revokeWaylandDrop(*tasks, id);
+#endif
         if (!focus) return focus;
         return containsId(live, id) ? Status{} : gone();
     }
@@ -170,6 +196,7 @@ struct WindowGridSession::State {
     Status finish(const QString &id, bool selection) {
         if (working) {
             if (!selection) cancelRequested = true;
+            if (cancelRequested && focusWait) focusWait->quit();
             return busy();
         }
         if (!active) return selection ? gone() : Status{};

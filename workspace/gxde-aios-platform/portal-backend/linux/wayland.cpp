@@ -1,6 +1,7 @@
 #include "native.h"
 #include <gxde_portal/foreground_fullscreen.h>
 
+#include "gxde-drop-focus-v1-client-protocol.h"
 #include "treeland-dde-shell-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include <QElapsedTimer>
@@ -227,9 +228,19 @@ public:
         if (connection_.synchronize())
             connection_.synchronize();
     }
+    bool dropPending(const QString &id) const { return pendingId_ == id; }
+    void revokeDrop(const QString &id)
+    {
+        if (!observer_ || requestedId_ != id) return;
+        gxde_drop_focus_v1_destroy(observer_);
+        observer_ = nullptr;
+        pendingId_.clear();
+        connection_.flush();
+    }
     ~WaylandTasks() override
     {
         connection_.failed = {};
+        if (observer_) gxde_drop_focus_v1_destroy(observer_);
         clear();
         for (const auto &seat : seats_)
             wl_seat_destroy(seat.second);
@@ -275,7 +286,29 @@ public:
             return {Code::NotFound, QStringLiteral("The Wayland task window no longer exists")};
         if (seats_.size() != 1)
             return {Code::Unsupported, QStringLiteral("Activation requires one unambiguous compositor seat")};
+        revokeDrop(requestedId_);
         zwlr_foreign_toplevel_handle_v1_activate(window->handle, seats_.begin()->second);
+        if (observerName_ && connection_.globals.contains(observerName_)) {
+            observer_ = static_cast<gxde_drop_focus_v1 *>(wl_registry_bind(connection_.registry(),
+                observerName_, &gxde_drop_focus_v1_interface, 1));
+            static const gxde_drop_focus_v1_listener listener = {
+                [](void *data, gxde_drop_focus_v1 *) {
+                    auto *self = static_cast<WaylandTasks *>(data);
+                    self->pendingId_ = self->requestedId_;
+                    self->notifyChanged();
+                },
+                [](void *data, gxde_drop_focus_v1 *observer) {
+                    auto *self = static_cast<WaylandTasks *>(data);
+                    self->pendingId_.clear();
+                    self->observer_ = nullptr;
+                    gxde_drop_focus_v1_destroy(observer);
+                    self->notifyChanged();
+                }
+            };
+            requestedId_ = id;
+            gxde_drop_focus_v1_add_listener(observer_, &listener, this);
+            gxde_drop_focus_v1_watch(observer_, wl_proxy_get_id(reinterpret_cast<wl_proxy *>(window->handle)));
+        }
         return connection_.flush();
     }
     Status setMinimized(const QString &id, bool minimized) override
@@ -311,6 +344,8 @@ private:
     }
     void add(uint32_t name, const WaylandConnection::Global &global)
     {
+        if (global.interface == gxde_drop_focus_v1_interface.name)
+            observerName_ = name;
         if (global.interface == "wl_seat") {
             seats_.emplace(name, bindSeat(connection_, name, global.version));
         } else if (global.interface == "zwlr_foreign_toplevel_manager_v1" && !manager_ && !revoked_) {
@@ -404,6 +439,9 @@ private:
         }, Qt::QueuedConnection);
     }
     WaylandConnection connection_;
+    uint32_t observerName_ = 0;
+    gxde_drop_focus_v1 *observer_ = nullptr;
+    QString requestedId_, pendingId_;
     zwlr_foreign_toplevel_manager_v1 *manager_ = nullptr;
     uint32_t managerName_ = 0;
     std::map<uint32_t, wl_seat *> seats_;
@@ -764,6 +802,15 @@ private:
 
 std::unique_ptr<IDragWatcher> waylandDrag() { return std::make_unique<WaylandDrag>(); }
 std::unique_ptr<ITaskWindows> waylandTasks() { return std::make_unique<WaylandTasks>(); }
+bool waylandDropPending(ITaskWindows &tasks, const QString &id)
+{
+    auto *native = dynamic_cast<WaylandTasks *>(&tasks);
+    return native && native->dropPending(id);
+}
+void revokeWaylandDrop(ITaskWindows &tasks, const QString &id)
+{
+    if (auto *native = dynamic_cast<WaylandTasks *>(&tasks)) native->revokeDrop(id);
+}
 std::unique_ptr<NativeOverlay> waylandOverlay(QWindow &window) { return std::make_unique<WaylandOverlay>(window); }
 } // namespace gxde::platform::linuxportal
 

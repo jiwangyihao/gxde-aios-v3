@@ -18,6 +18,7 @@ find_program(GXDE_PORTAL_WAYLAND_SCANNER wayland-scanner)
 if(GXDE_PORTAL_WAYLAND_FOUND AND GXDE_PORTAL_WAYLAND_SCANNER)
     enable_language(C)
     set(portal_protocols
+        gxde-drop-focus-v1
         wlr-foreign-toplevel-management-unstable-v1
         treeland-dde-shell-v1)
     foreach(protocol IN LISTS portal_protocols)

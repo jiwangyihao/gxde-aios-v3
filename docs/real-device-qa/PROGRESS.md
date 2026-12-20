@@ -290,6 +290,24 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 这次修复只调整手动面板高度，不改变合成器的焦点策略。以下 KWin 历史结果不变，不新增实机通过项。
 
+### 投递后谁收到保存快捷键
+
+**F031 · 仅隔离验证，不新增实机通过项。** 在 rina 的私有 headless Wayland 会话中，用同一版 Portal（[`abb0e8d7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/abb0e8d7adb458b670728a66fc6adba273edc245)）分别搭配原版 Labwc 和 `gxde-labwc 0.8.3-1+gxde3`。这不是默认桌面，Portal 未连接 Host，结果只覆盖原生拖放与键盘焦点，不覆盖暂存或发送。[查看投递对照原图](GXDE-VISUAL-IMAGES.md#投递后谁收到保存快捷键)。
+
+从 FeatherPad 的 `Source.txt` 拖出选中文本，经传送门选中 `Target.txt`，移入编辑器松手。两组都完成了 `text/plain` 投递。随后不点窗口，直接按 `Ctrl+S`：
+
+| 合成器 | 松手后的键盘焦点 | 磁盘上的 `Target.txt` |
+| --- | --- | --- |
+| 原版 Labwc | 目标虽已显示文本，焦点仍在源窗口 | 0 字节，目标仍标为已修改 |
+| gxde3 | 收到 `wl_data_offer.finish` 后，键盘离开源窗口，目标收到 `wl_keyboard.enter` | 22 字节，与源文件逐字节相同 |
+
+旧版 `gxde2` 有迟到的完成事件抢走焦点的风险。为检验 `gxde3`，在松手前暂停目标进程，分别让等待超时或取消选窗，再恢复目标：
+
+- **超时**：从 `pending` 到 `ended` 为 12 秒。约 5.1 秒后才收到 `finish`，目标没有获焦。
+- **取消**：点击传送门取消选窗后，`ended` 先于 `finish`，目标没有抢回焦点。取消的是焦点请求，不会撤回已经交给接收端的数据。
+
+两次恢复后，目标编辑器里都能看到文本，直接按 `Ctrl+S` 后目标文件均为 0 字节。
+
 ### KWin X11 历史验证
 
 **F031 在 GXDE OS 的两个独立 KWin 会话中通过。** [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) 在无托盘的私有 X11 桌面上，用同一份文件连续取消一次、选中一次。两次运行都只操作测试窗口。

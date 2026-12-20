@@ -28,13 +28,16 @@ rm "$delta"
 cd "$src"
 patch=labwc-0.8.3-dnd-focus.patch
 cp "$here/$patch" debian/patches/
+# Include the same protocol definition used by the desktop in the source package.
+xml=gxde-drop-focus-v1.xml
+diff -u --label /dev/null --label "b/protocols/$xml" /dev/null "$here/../protocols/$xml" >> "debian/patches/$patch" || test "$?" = 1
 printf '%s\n' "$patch" > debian/patches/series
 cat > debian/changelog <<'EOF'
-gxde-labwc (0.8.3-1+gxde1) trixie; urgency=medium
+gxde-labwc (0.8.3-1+gxde3) trixie; urgency=medium
 
-  * Separate opt-in build. Restore requested focus only on matching drops.
+  * Revoke deferred drag focus on observer loss, cancellation or expiry.
 
- -- GXDE AIOS <local-build@invalid>  Sun, 20 Dec 2026 00:00:00 +0000
+ -- GXDE AIOS <local-build@invalid>  Mon, 21 Dec 2026 00:00:00 +0000
 EOF
 cat > debian/control <<'EOF'
 Source: gxde-labwc
