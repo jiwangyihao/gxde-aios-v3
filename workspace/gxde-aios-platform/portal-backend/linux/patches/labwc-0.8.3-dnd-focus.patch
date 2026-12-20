@@ -1,37 +1,194 @@
+--- a/include/dnd.h
++++ b/include/dnd.h
+@@ -5,6 +5,9 @@
+ #include <wayland-server-core.h>
+ 
+ struct seat;
++struct foreign_toplevel;
++
++void dnd_request_focus(struct seat *seat, struct foreign_toplevel *toplevel);
+ 
+ void dnd_init(struct seat *seat);
+ void dnd_icons_show(struct seat *seat, bool show);
 --- a/include/labwc.h
 +++ b/include/labwc.h
-@@ -161,9 +161,13 @@
+@@ -161,7 +161,18 @@
  
  	struct {
  		bool active;
 +		struct wlr_surface *requested;
-+		bool matched;
++		struct wlr_foreign_toplevel_handle_v1 *handle;
++		struct wl_resource *observer;
++		struct wl_global *global;
++		struct wlr_data_source *source;
++		struct wl_protocol_logger *receipt;
++		bool finishing, finished;
  		struct {
++			struct wl_listener unmap;
++			struct wl_listener focus_change;
++			struct wl_listener source_destroy;
++			struct wl_listener drop;
  			struct wl_listener request;
  			struct wl_listener start;
-+			struct wl_listener unmap;
-+			struct wl_listener drop;
  			struct wl_listener destroy;
- 		} events;
- 		struct wlr_scene_tree *icons;
 --- a/src/dnd.c
 +++ b/src/dnd.c
-@@ -1,5 +1,6 @@
+@@ -1,9 +1,13 @@
  // SPDX-License-Identifier: GPL-2.0-only
  #include <assert.h>
++#include <string.h>
 +#include <wlr/types/wlr_compositor.h>
  #include <wlr/types/wlr_data_device.h>
  #include <wlr/types/wlr_scene.h>
  #include <wlr/util/log.h>
-@@ -26,6 +27,24 @@
+ #include "dnd.h"
++#include "foreign-toplevel-internal.h"
++#include "gxde-drop-focus-v1-protocol.h"
+ #include "input/cursor.h"
+ #include "labwc.h"  /* for struct seat */
+ #include "view.h"
+@@ -26,12 +30,172 @@
  }
  
  static void
++watch_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static void
++watch_release(struct wl_resource *resource)
++{
++	struct seat *seat = wl_resource_get_user_data(resource);
++	if (seat->drag.observer == resource) {
++		seat->drag.observer = NULL;
++	}
++}
++
++static void
++watch_focus(struct wl_client *client, struct wl_resource *resource,
++	uint32_t id)
++{
++	struct wl_resource *handle = wl_client_get_object(client, id);
++	struct seat *seat = wl_resource_get_user_data(resource);
++	if (handle && seat->drag.handle && !seat->drag.observer
++			&& !strcmp(wl_resource_get_class(handle), "zwlr_foreign_toplevel_handle_v1")
++			&& wl_resource_get_user_data(handle) == seat->drag.handle) {
++		seat->drag.observer = resource;
++		gxde_drop_focus_v1_send_pending(resource);
++	} else {
++		gxde_drop_focus_v1_send_ended(resource);
++	}
++}
++
++static void
++bind_focus(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	static const struct gxde_drop_focus_v1_interface impl = {
++		.destroy = watch_destroy,
++		.watch = watch_focus,
++	};
++	struct wl_resource *resource = wl_resource_create(client,
++		&gxde_drop_focus_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &impl, data, watch_release);
++}
++
++static void
++clear_request(struct seat *seat)
++{
++	if (seat->drag.observer) {
++		gxde_drop_focus_v1_send_ended(seat->drag.observer);
++		seat->drag.observer = NULL;
++	}
++	seat->drag.handle = NULL;
++	if (seat->drag.requested) {
++		wl_list_remove(&seat->drag.events.unmap.link);
++		wl_list_remove(&seat->drag.events.focus_change.link);
++		seat->drag.requested = NULL;
++	}
++	if (seat->drag.receipt) {
++		wl_protocol_logger_destroy(seat->drag.receipt);
++		wl_list_remove(&seat->drag.events.source_destroy.link);
++		seat->drag.receipt = NULL;
++		seat->drag.source = NULL;
++	}
++	seat->drag.finishing = seat->drag.finished = false;
++}
++
++static void
 +handle_target_unmap(struct wl_listener *listener, void *data)
 +{
 +	struct seat *seat = wl_container_of(listener, seat, drag.events.unmap);
-+	wl_list_remove(&listener->link);
-+	seat->drag.requested = NULL;
++	clear_request(seat);
++}
++
++static void
++handle_focus_change(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.focus_change);
++	clear_request(seat);
++}
++
++void
++dnd_request_focus(struct seat *seat, struct foreign_toplevel *toplevel)
++{
++	struct wlr_surface *surface = toplevel->view->surface;
++	clear_request(seat);
++	if (!seat->drag.active || seat->seat->drag->dropped || rc.focus_follow_mouse
++			|| !surface || !surface->mapped) {
++		return;
++	}
++	seat->drag.handle = toplevel->wlr_toplevel.handle;
++	seat->drag.requested = surface;
++	wl_signal_add(&surface->events.unmap, &seat->drag.events.unmap);
++	wl_signal_add(&seat->seat->keyboard_state.events.focus_change,
++		&seat->drag.events.focus_change);
++}
++
++/* wlroots 0.18 has no public finish signal. The request precedes validation;
++ * only its synchronous dnd_finished reply confirms a successful transfer.
++ * Observe metadata only, from a matching drop until source destruction. */
++static void
++observe_receipt(void *data, enum wl_protocol_logger_type direction,
++		const struct wl_protocol_logger_message *msg)
++{
++	struct seat *seat = data;
++	if (direction == WL_PROTOCOL_LOGGER_REQUEST) {
++		seat->drag.finishing = false;
++		if (strcmp(msg->message->name, "finish")) {
++			return;
++		}
++		struct wlr_data_offer *offer;
++		wl_list_for_each(offer, &seat->seat->drag_offers, link) {
++			if (offer->resource == msg->resource && offer->source == seat->drag.source
++					&& wl_resource_get_client(msg->resource) ==
++					wl_resource_get_client(seat->drag.requested->resource)) {
++				seat->drag.finishing = true;
++				break;
++			}
++		}
++	} else if (seat->drag.finishing && !strcmp(msg->message->name, "dnd_finished")
++			&& !strcmp(wl_resource_get_class(msg->resource), "wl_data_source")
++			/* 0.18 client_data_source embeds wlr_data_source first. */
++			&& wl_resource_get_user_data(msg->resource) == seat->drag.source) {
++		seat->drag.finished = true;
++	}
++}
++
++static void
++handle_source_destroy(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.source_destroy);
++	struct wlr_surface *target = seat->drag.requested;
++	bool focus = seat->drag.finished && !seat->drag.active && !rc.focus_follow_mouse;
++	clear_request(seat);
++	if (focus) {
++		seat_focus_surface(seat, target);
++	}
 +}
 +
 +static void
@@ -39,16 +196,31 @@
 +{
 +	struct seat *seat = wl_container_of(listener, seat, drag.events.drop);
 +	struct wlr_drag_drop_event *event = data;
-+	struct wlr_surface *focus = event->drag->focus;
-+	struct wlr_surface *root = focus ? wlr_surface_get_root_surface(focus) : NULL;
-+	seat->drag.matched = root && root == seat->drag.requested;
++	struct wlr_drag *drag = event->drag;
++	if (!seat->drag.requested || !drag->focus || !drag->source
++			|| wlr_surface_get_root_surface(drag->focus) != seat->drag.requested) {
++		return;
++	}
++	seat->drag.receipt = wl_display_add_protocol_logger(seat->server->wl_display,
++		observe_receipt, seat);
++	if (seat->drag.receipt) {
++		seat->drag.source = drag->source;
++		wl_signal_add(&drag->source->events.destroy, &seat->drag.events.source_destroy);
++	}
 +}
 +
 +static void
  handle_drag_start(struct wl_listener *listener, void *data)
  {
  	struct seat *seat = wl_container_of(listener, seat, drag.events.start);
-@@ -40,6 +59,7 @@
+ 	assert(!seat->drag.active);
+ 	struct wlr_drag *drag = data;
+ 
++	clear_request(seat);
+ 	seat->drag.active = true;
+ 	seat_reset_pressed(seat);
+ 	if (drag->icon) {
+@@ -40,6 +204,7 @@
  		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
  		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
  	}
@@ -56,73 +228,69 @@
  	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
  }
  
-@@ -50,19 +70,29 @@
+@@ -50,6 +215,10 @@
  	assert(seat->drag.active);
  
  	seat->drag.active = false;
 +	wl_list_remove(&seat->drag.events.drop.link);
-+	struct wlr_surface *target = seat->drag.matched ? seat->drag.requested : NULL;
-+	if (seat->drag.requested) {
-+		wl_list_remove(&seat->drag.events.unmap.link);
-+		seat->drag.requested = NULL;
++	if (!seat->drag.receipt) {
++		clear_request(seat);
 +	}
-+	seat->drag.matched = false;
  	wl_list_remove(&seat->drag.events.destroy.link);
  	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
  
- 	/*
--	 * The default focus behaviour at the end of a dnd operation is that the
--	 * window that originally had keyboard-focus retains that focus. This is
--	 * consistent with the default behaviour of openbox and mutter.
-+	 * Replay an explicit activation only after the keyboard grab ends,
-+	 * and only for the same drag's actual destination. Otherwise retain
-+	 * the original keyboard focus under the default policy.
- 	 *
- 	 * However, if the 'focus/followMouse' option is enabled we need to
- 	 * refocus the current surface under the cursor because keyboard focus
- 	 * is not changed during drag.
- 	 */
- 	if (!rc.focus_follow_mouse) {
-+		if (target) {
-+			seat_focus_surface(seat, target);
-+		}
- 		return;
- 	}
+@@ -82,9 +251,15 @@
+ void
+ dnd_init(struct seat *seat)
+ {
++	seat->drag.global = wl_global_create(seat->server->wl_display,
++		&gxde_drop_focus_v1_interface, 1, seat, bind_focus);
+ 	seat->drag.icons = wlr_scene_tree_create(&seat->server->scene->tree);
+ 	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
  
-@@ -87,6 +117,8 @@
- 
++	seat->drag.events.unmap.notify = handle_target_unmap;
++	seat->drag.events.focus_change.notify = handle_focus_change;
++	seat->drag.events.source_destroy.notify = handle_source_destroy;
++	seat->drag.events.drop.notify = handle_drag_drop;
  	seat->drag.events.request.notify = handle_drag_request;
  	seat->drag.events.start.notify = handle_drag_start;
-+	seat->drag.events.unmap.notify = handle_target_unmap;
-+	seat->drag.events.drop.notify = handle_drag_drop;
  	seat->drag.events.destroy.notify = handle_drag_destroy;
+@@ -112,6 +287,10 @@
  
- 	wl_signal_add(&seat->seat->events.request_start_drag,
+ void dnd_finish(struct seat *seat)
+ {
++	clear_request(seat);
++	if (seat->drag.global) {
++		wl_global_destroy(seat->drag.global);
++	}
+ 	wlr_scene_node_destroy(&seat->drag.icons->node);
+ 	wl_list_remove(&seat->drag.events.request.link);
+ 	wl_list_remove(&seat->drag.events.start.link);
 --- a/src/foreign-toplevel/foreign.c
 +++ b/src/foreign-toplevel/foreign.c
-@@ -1,5 +1,6 @@
- // SPDX-License-Identifier: GPL-2.0-only
- #include <assert.h>
-+#include <wlr/types/wlr_compositor.h>
+@@ -3,6 +3,7 @@
  #include <wayland-server-core.h>
  #include "common/macros.h"
  #include "common/mem.h"
-@@ -35,6 +36,18 @@
++#include "dnd.h"
+ #include "labwc.h"
+ #include "view.h"
+ #include "foreign-toplevel-internal.h"
+@@ -35,6 +36,7 @@
  		return;
  	}
  
-+	struct seat *seat = &toplevel->view->server->seat;
-+	if (seat->drag.active && !rc.focus_follow_mouse && !seat->drag.matched) {
-+		if (seat->drag.requested) {
-+			wl_list_remove(&seat->drag.events.unmap.link);
-+			seat->drag.requested = NULL;
-+		}
-+		struct wlr_surface *surface = toplevel->view->surface;
-+		if (surface && surface->mapped) {
-+			seat->drag.requested = surface;
-+			wl_signal_add(&surface->events.unmap, &seat->drag.events.unmap);
-+		}
-+	}
++	dnd_request_focus(&toplevel->view->server->seat, toplevel);
  	desktop_focus_view(toplevel->view, /*raise*/ true);
  }
  
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -14,6 +14,7 @@
+ )
+ 
+ server_protocols = [
++	'gxde-drop-focus-v1.xml',
+ 	wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+ 	wl_protocol_dir / 'unstable/pointer-constraints/pointer-constraints-unstable-v1.xml',
+ 	wl_protocol_dir / 'stable/tablet/tablet-v2.xml',

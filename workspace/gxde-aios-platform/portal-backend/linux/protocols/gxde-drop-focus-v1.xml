@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="gxde_drop_focus_v1">
+  <interface name="gxde_drop_focus_v1" version="1">
+    <description summary="observe deferred activation on a foreign toplevel">
+      Bind once per selection. After zwlr_foreign_toplevel_handle_v1.activate,
+      watch the same handle. A pending event suspends normal focus confirmation
+      until ended. Neither event asserts keyboard focus or requests activation.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="watch">
+      <arg name="handle" type="uint" summary="client-local zwlr_foreign_toplevel_handle_v1 object ID"/>
+    </request>
+    <event name="pending"/>
+    <event name="ended"/>
+  </interface>
+</protocol>

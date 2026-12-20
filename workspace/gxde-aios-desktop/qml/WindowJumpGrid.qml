@@ -15,6 +15,7 @@ GX.Pane {
     property string hoverSessionKey: ""
     property string hoverWindowId: ""
     property bool gateOccupied: false
+    property bool selecting: false
     property bool hasDragPosition: false
     property real lastDragX: 0
     property real lastDragY: 0
@@ -51,7 +52,10 @@ GX.Pane {
         // selectGridWindow can synchronously retire every delegate (including the
         // one that initiated the choice). The grid owns the result and Portal dismissal.
         trackHover(null)
-        if (platform.selectGridWindow(sessionKey, windowId))
+        selecting = true
+        const selected = platform.selectGridWindow(sessionKey, windowId)
+        selecting = false
+        if (selected)
             activated(windowId)
         else
             activationFailed()
@@ -356,7 +360,9 @@ GX.Pane {
             grid.gateOccupied = false
             // Retain the last global position: relayout under a stationary drag is
             // not a fresh entry, even if the scene sends another enter event.
-            grid.cancelNavigation()
+            // Moving from the selected tile to the receiver is part of the drag.
+            if (!grid.selecting)
+                grid.cancelNavigation()
         }
         onDropped: drop => {
             drop.action = Qt.IgnoreAction
