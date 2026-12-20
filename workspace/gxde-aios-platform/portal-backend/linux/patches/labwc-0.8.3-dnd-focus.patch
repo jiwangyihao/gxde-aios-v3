@@ -12,13 +12,14 @@
  void dnd_icons_show(struct seat *seat, bool show);
 --- a/include/labwc.h
 +++ b/include/labwc.h
-@@ -161,7 +161,18 @@
+@@ -161,7 +161,19 @@
  
  	struct {
  		bool active;
 +		struct wlr_surface *requested;
 +		struct wlr_foreign_toplevel_handle_v1 *handle;
 +		struct wl_resource *observer;
++		struct wl_event_source *expiry;
 +		struct wl_global *global;
 +		struct wlr_data_source *source;
 +		struct wl_protocol_logger *receipt;
@@ -47,10 +48,13 @@
  #include "input/cursor.h"
  #include "labwc.h"  /* for struct seat */
  #include "view.h"
-@@ -26,12 +30,172 @@
+@@ -25,6 +29,187 @@
+ 	}
  }
  
- static void
++static void clear_request(struct seat *seat);
++
++static void
 +watch_destroy(struct wl_client *client, struct wl_resource *resource)
 +{
 +	wl_resource_destroy(resource);
@@ -62,6 +66,7 @@
 +	struct seat *seat = wl_resource_get_user_data(resource);
 +	if (seat->drag.observer == resource) {
 +		seat->drag.observer = NULL;
++		clear_request(seat);
 +	}
 +}
 +
@@ -104,6 +109,10 @@
 +		gxde_drop_focus_v1_send_ended(seat->drag.observer);
 +		seat->drag.observer = NULL;
 +	}
++	if (seat->drag.expiry) {
++		wl_event_source_remove(seat->drag.expiry);
++		seat->drag.expiry = NULL;
++	}
 +	seat->drag.handle = NULL;
 +	if (seat->drag.requested) {
 +		wl_list_remove(&seat->drag.events.unmap.link);
@@ -117,6 +126,13 @@
 +		seat->drag.source = NULL;
 +	}
 +	seat->drag.finishing = seat->drag.finished = false;
++}
++
++static int
++expire_request(void *data)
++{
++	clear_request(data);
++	return 0;
 +}
 +
 +static void
@@ -140,6 +156,14 @@
 +	clear_request(seat);
 +	if (!seat->drag.active || seat->seat->drag->dropped || rc.focus_follow_mouse
 +			|| !surface || !surface->mapped) {
++		return;
++	}
++	/* Bound the grant even if the receiver or the observer stops dispatching.
++	 * Neither drag motion nor offer traffic renews it. */
++	struct wl_event_loop *loop = wl_display_get_event_loop(seat->server->wl_display);
++	seat->drag.expiry = wl_event_loop_add_timer(loop, expire_request, seat);
++	if (!seat->drag.expiry || wl_event_source_timer_update(seat->drag.expiry, 12000) < 0) {
++		clear_request(seat);
 +		return;
 +	}
 +	seat->drag.handle = toplevel->wlr_toplevel.handle;
@@ -209,10 +233,10 @@
 +	}
 +}
 +
-+static void
+ static void
  handle_drag_start(struct wl_listener *listener, void *data)
  {
- 	struct seat *seat = wl_container_of(listener, seat, drag.events.start);
+@@ -32,6 +217,7 @@
  	assert(!seat->drag.active);
  	struct wlr_drag *drag = data;
  
@@ -220,7 +244,7 @@
  	seat->drag.active = true;
  	seat_reset_pressed(seat);
  	if (drag->icon) {
-@@ -40,6 +204,7 @@
+@@ -40,6 +226,7 @@
  		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
  		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
  	}
@@ -228,7 +252,7 @@
  	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
  }
  
-@@ -50,6 +215,10 @@
+@@ -50,6 +237,10 @@
  	assert(seat->drag.active);
  
  	seat->drag.active = false;
@@ -239,7 +263,7 @@
  	wl_list_remove(&seat->drag.events.destroy.link);
  	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
  
-@@ -82,9 +251,15 @@
+@@ -82,9 +273,15 @@
  void
  dnd_init(struct seat *seat)
  {
@@ -255,7 +279,7 @@
  	seat->drag.events.request.notify = handle_drag_request;
  	seat->drag.events.start.notify = handle_drag_start;
  	seat->drag.events.destroy.notify = handle_drag_destroy;
-@@ -112,6 +287,10 @@
+@@ -112,6 +309,10 @@
  
  void dnd_finish(struct seat *seat)
  {

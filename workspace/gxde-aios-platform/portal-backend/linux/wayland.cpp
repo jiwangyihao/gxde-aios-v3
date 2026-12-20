@@ -229,6 +229,14 @@ public:
             connection_.synchronize();
     }
     bool dropPending(const QString &id) const { return pendingId_ == id; }
+    void revokeDrop(const QString &id)
+    {
+        if (!observer_ || requestedId_ != id) return;
+        gxde_drop_focus_v1_destroy(observer_);
+        observer_ = nullptr;
+        pendingId_.clear();
+        connection_.flush();
+    }
     ~WaylandTasks() override
     {
         connection_.failed = {};
@@ -278,11 +286,7 @@ public:
             return {Code::NotFound, QStringLiteral("The Wayland task window no longer exists")};
         if (seats_.size() != 1)
             return {Code::Unsupported, QStringLiteral("Activation requires one unambiguous compositor seat")};
-        if (observer_) {
-            gxde_drop_focus_v1_destroy(observer_);
-            observer_ = nullptr;
-            pendingId_.clear();
-        }
+        revokeDrop(requestedId_);
         zwlr_foreign_toplevel_handle_v1_activate(window->handle, seats_.begin()->second);
         if (observerName_ && connection_.globals.contains(observerName_)) {
             observer_ = static_cast<gxde_drop_focus_v1 *>(wl_registry_bind(connection_.registry(),
@@ -802,6 +806,10 @@ bool waylandDropPending(ITaskWindows &tasks, const QString &id)
 {
     auto *native = dynamic_cast<WaylandTasks *>(&tasks);
     return native && native->dropPending(id);
+}
+void revokeWaylandDrop(ITaskWindows &tasks, const QString &id)
+{
+    if (auto *native = dynamic_cast<WaylandTasks *>(&tasks)) native->revokeDrop(id);
 }
 std::unique_ptr<NativeOverlay> waylandOverlay(QWindow &window) { return std::make_unique<WaylandOverlay>(window); }
 } // namespace gxde::platform::linuxportal

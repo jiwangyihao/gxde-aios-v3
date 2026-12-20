@@ -33,9 +33,9 @@ xml=gxde-drop-focus-v1.xml
 diff -u --label /dev/null --label "b/protocols/$xml" /dev/null "$here/../protocols/$xml" >> "debian/patches/$patch" || test "$?" = 1
 printf '%s\n' "$patch" > debian/patches/series
 cat > debian/changelog <<'EOF'
-gxde-labwc (0.8.3-1+gxde2) trixie; urgency=medium
+gxde-labwc (0.8.3-1+gxde3) trixie; urgency=medium
 
-  * Require a matching destination and completed Wayland transfer before focus.
+  * Revoke deferred drag focus on observer loss, cancellation or expiry.
 
  -- GXDE AIOS <local-build@invalid>  Mon, 21 Dec 2026 00:00:00 +0000
 EOF

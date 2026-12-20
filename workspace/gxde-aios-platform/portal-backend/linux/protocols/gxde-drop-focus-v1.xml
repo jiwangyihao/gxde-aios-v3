@@ -3,8 +3,9 @@
   <interface name="gxde_drop_focus_v1" version="1">
     <description summary="observe deferred activation on a foreign toplevel">
       Bind once per selection. After zwlr_foreign_toplevel_handle_v1.activate,
-      watch the same handle. A pending event suspends normal focus confirmation
-      until ended. Neither event asserts keyboard focus or requests activation.
+      watch the same handle. Pending permits a bounded wait for ended.
+      Destroying a pending watch revokes the request. Neither event asserts
+      keyboard focus or requests activation.
     </description>
     <request name="destroy" type="destructor"/>
     <request name="watch">

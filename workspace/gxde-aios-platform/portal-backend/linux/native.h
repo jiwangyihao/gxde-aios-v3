@@ -46,6 +46,7 @@ std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window);
 std::unique_ptr<IDragWatcher> waylandDrag();
 std::unique_ptr<ITaskWindows> waylandTasks();
 bool waylandDropPending(ITaskWindows &tasks, const QString &id);
+void revokeWaylandDrop(ITaskWindows &tasks, const QString &id);
 std::unique_ptr<NativeOverlay> waylandOverlay(QWindow &window);
 #endif
 } // namespace gxde::platform::linuxportal
