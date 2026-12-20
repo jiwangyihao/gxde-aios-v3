@@ -13,6 +13,7 @@ GX.Frame {
     signal segmentRequested(string itemId, Item source)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
+    readonly property bool audioPropertiesCandidate: entry.audioPropertiesCandidate === true
     readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
     readonly property var itemActions: portalWindow.currentActions.filter(action => {
         if (compactImageActions) return ["save_as", "ocr", "describe", "todo"].includes(action.id)
@@ -135,7 +136,7 @@ GX.Frame {
                     id: grid
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    visible: mediaTiles.count || previewTile.visible || audioTile.visible || suggested.count || actions.count
+                    visible: mediaTiles.count || factory.imageEntry || factory.audioPropertiesCandidate || suggested.count || actions.count
                     columns: width >= 274 ? 3 : width >= 172 ? 2 : 1
                     uniformCellWidths: true
                     columnSpacing: Metrics.spaceS
@@ -159,7 +160,6 @@ GX.Frame {
                         }
                     }
                     DeskActionTile {
-                        id: previewTile
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         visible: factory.imageEntry
@@ -177,7 +177,7 @@ GX.Frame {
                         objectName: "deskReadAudioProperties"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        visible: factory.entry.audioPropertiesCandidate === true
+                        visible: factory.audioPropertiesCandidate
                         store: factory.portalWindow.store
                         actionId: "audio"
                         glyph: "about"
