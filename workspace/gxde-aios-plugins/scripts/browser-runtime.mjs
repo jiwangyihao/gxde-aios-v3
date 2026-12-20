@@ -4,19 +4,30 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { requireMachO } from './native-runtime.mjs';
 import { requireWindowsPE } from './windows-runtime.mjs';
 
-// bun.lock -> @playwright/mcp -> playwright-core/browsers.json. Pin the official
-// Chrome for Testing ZIP *and* its portable contents, not a cache-supplied receipt.
-export function browserTarget(platform = process.platform, arch = process.arch) {
+// The Playwright descriptor identifies the driver baseline, not the version of a separate Chromium build.
+export function browserTarget(platform = process.platform, arch = process.arch, { cache, chromium = false } = {}) {
   if (process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE) throw new Error('Unset PLAYWRIGHT_HOST_PLATFORM_OVERRIDE; native targets only');
-  const { chromiumVersion, browserRevision, browserVersions, targets } = JSON.parse(readFileSync(new URL('./browser-pins.json', import.meta.url), 'utf8'));
-  const pins = targets[`${platform}-${arch}`];
+  const { chromiumVersion, browserRevision, browserVersions, targets, chromiumTargets } = JSON.parse(readFileSync(new URL('./browser-pins.json', import.meta.url), 'utf8'));
+  const key = `${platform}-${arch}`, pins = targets[key], candidate = chromiumTargets[key];
+  const common = { platform, arch, browserRevision, browserVersions, browserDirectory: `chromium-${browserRevision}`,
+    playwrightChromiumVersion: chromiumVersion };
   if (!pins) throw new Error(`No pinned Chromium for ${platform}/${arch}`);
   const { target } = pins;
   const folder = `chrome-${target}`;
   const binary = platform === 'darwin' ? 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
     : platform === 'win32' ? 'chrome.exe' : 'chrome';
-  return { ...pins, platform, arch, folder, executable: `${folder}/${binary}`, chromiumVersion, browserRevision,
-    browserVersions, browserDirectory: `chromium-${browserRevision}`,
+  if (cache && candidate) {
+    const revision = join(cache, common.browserDirectory);
+    requireDirectory(revision);
+    const names = readdirSync(revision);
+    chromium = names.includes(candidate.folder);
+    if (chromium && names.includes(folder)) throw new Error('Ambiguous managed Chromium cache');
+  }
+  if (chromium) {
+    if (!candidate) throw new Error(`No independent Chromium pin for ${platform}/${arch}`);
+    return { ...common, ...candidate, browserSource: candidate.url };
+  }
+  return { ...common, ...pins, folder, executable: `${folder}/${binary}`, chromiumVersion,
     url: `https://storage.googleapis.com/chrome-for-testing-public/${chromiumVersion}/${target}/${folder}.zip` };
 }
 
@@ -36,7 +47,7 @@ function requireDirectory(path) {
 
 /** Hash exactly the subtree we ship. No cache markers, other revisions, local
  * profiles or download origins. The revision-relative names are portable. */
-export function inspectBrowserCache(cache, target = browserTarget(), installed = false) {
+export function inspectBrowserCache(cache, target = browserTarget(undefined, undefined, { cache }), installed = false) {
   const { platform, arch, folder, executable, browserDirectory, browserRevision, chromiumVersion } = target;
   const revision = join(cache, browserDirectory), bundle = join(revision, folder);
   requireDirectory(cache);
@@ -82,5 +93,6 @@ export function inspectBrowserCache(cache, target = browserTarget(), installed =
   if (platform === 'linux') accessSync(join(bundle, 'chrome_crashpad_handler'), constants.X_OK);
   if (platform === 'darwin') requireMachO(executablePath, arch, true);
   if (platform === 'win32') requireWindowsPE(executablePath, arch, true);
-  return { browserExecutable: `browsers/${browserDirectory}/${executable}`, browserRevision, browserSha256, browserTreeSha256 };
+  return { browserExecutable: `browsers/${browserDirectory}/${executable}`, browserRevision, browserSha256, browserTreeSha256,
+    ...(target.browserSource && { browserSource: target.browserSource }) };
 }

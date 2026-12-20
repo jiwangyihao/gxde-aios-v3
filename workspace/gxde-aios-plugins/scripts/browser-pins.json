@@ -8,6 +8,45 @@
     "playwright": "1.63.0-alpha-2026-08-31",
     "playwright-core": "1.63.0-alpha-2026-08-31"
   },
+  "chromiumTargets": {
+    "linux-x64": {
+      "chromiumVersion": "153.0.8010.12",
+      "url": "https://storage.googleapis.com/chromium-browser-official/chromium-153.0.8010.12.tar.xz?generation=1787776857784663",
+      "sourceSha256": "ec0000939c222665e412c54e84ed8283a0eef179c0ce557a1b4c2ac6f4fdd963",
+      "folder": "chrome-linux",
+      "executable": "chrome-linux/chrome",
+      "treeSha256": "dcdbe3e023d063c5e7540e5f888d519e662cd7c33d0023bfeb097f6d7bf772de",
+      "executableSha256": "e48a487db868c65fb213bc8be821e17bc03ba3aa5f4ef5d4d9afbc5f6efb7c93"
+    },
+    "darwin-arm64": {
+      "chromiumVersion": "153.0.8010.0",
+      "url": "https://storage.googleapis.com/chromium-browser-snapshots/Mac_Arm/1681088/chrome-mac.zip",
+      "archiveSha256": "dc5d537378cc3b4e1d61c306f8c0bf0ba1fe65eebc5cee2c80d4c4befecd7af1",
+      "folder": "chrome-mac",
+      "executable": "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+      "treeSha256": "a75bd937a7d69b9e9f766fdf24680558f22315455717e1b470ba5f3fbcec6748",
+      "executableSha256": "018cd72320c5c27c2164435c062b6786bfcd130916be87068dc0aed5ca9737b5"
+    },
+    "win32-x64": {
+      "chromiumVersion": "153.0.8010.0",
+      "url": "https://storage.googleapis.com/chromium-browser-snapshots/Win_x64/1681099/chrome-win.zip?generation=1787032579982030",
+      "archiveSha256": "e4d9f875915ebe3bb6ec5966de1850cfc4e76dcad459bf38b858d2529ca122b6",
+      "folder": "chrome-win",
+      "executable": "chrome-win/chrome.exe",
+      "exclude": [
+        "D3DCompiler_47.dll",
+        "dxil.dll",
+        "dxcompiler.dll",
+        "interactive_ui_tests.exe",
+        "setup.exe",
+        "MEIPreload",
+        "PrivacySandboxAttestationsPreloaded",
+        "IwaKeyDistribution"
+      ],
+      "treeSha256": "c47ea38facb274f49f03df2364699c1bbd25a38a944eb9ca88106f5dea2be4bc",
+      "executableSha256": "8f9161b0883c5a9edcb72eef652f2cd62e84847ba6e19f325ae4e4bf123bd578"
+    }
+  },
   "targets": {
     "linux-x64": {
       "target": "linux64",

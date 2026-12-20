@@ -178,7 +178,7 @@ function checkControlPackage(path) {
 /** Release gate only: an installed dual-capability Host can still use control if its browser is damaged. */
 export function requireControlOnlyPayload(runtime) {
   const { root, manifest } = runtime;
-  if (manifest.browserExecutable !== null || ['browserRevision', 'browserSha256', 'browserTreeSha256'].some(key => Object.hasOwn(manifest, key))
+  if (manifest.browserExecutable !== null || ['browserRevision', 'browserSource', 'browserSha256', 'browserTreeSha256'].some(key => Object.hasOwn(manifest, key))
     || ['chromium', ...browserPackages].some(name => Object.hasOwn(manifest.versions, name))) {
     throw new Error('Control-only Host must not declare a browser');
   }
@@ -371,8 +371,8 @@ export function requireBrowserPackages(runtime, target) {
   runtimeModule({ ...runtime, require: createRequire(entries.get(provider)) }, '@deepseek-ai/dsh-experimental-browser-use-runtime/mcp');
   const descriptor = runtimeFile(runtime, 'node_modules/playwright-core/browsers.json', 'Playwright browser metadata');
   const chromium = JSON.parse(readFileSync(descriptor, 'utf8')).browsers.find(row => row.name === 'chromium');
-  if (chromium?.revision !== target.browserRevision || chromium.browserVersion !== target.chromiumVersion) {
-    throw new Error(`Pinned Playwright requires Chromium ${target.chromiumVersion} revision ${target.browserRevision}`);
+  if (chromium?.revision !== target.browserRevision || chromium.browserVersion !== target.playwrightChromiumVersion) {
+    throw new Error(`Pinned Playwright requires Chromium descriptor ${target.playwrightChromiumVersion} revision ${target.browserRevision}`);
   }
 }
 
@@ -384,9 +384,10 @@ export function managedBrowserConfig(runtime) {
   try {
     // The optional verifier itself must not be a dependency of ordinary startup.
     const { browserTarget, inspectBrowserCache } = createRequire(import.meta.url)('./browser-runtime.mjs');
-    const target = browserTarget();
+    const target = browserTarget(manifest.platform, manifest.arch, { chromium: Object.hasOwn(manifest, 'browserSource') });
     relativeFile(manifest.browserExecutable, 'managed Chromium executable');
-    if (manifest.platform !== target.platform || manifest.arch !== target.arch || manifest.versions.chromium !== target.chromiumVersion
+    if (manifest.platform !== process.platform || manifest.arch !== process.arch || manifest.versions.chromium !== target.chromiumVersion
+      || manifest.browserSource !== target.browserSource
       || manifest.browserRevision !== target.browserRevision || manifest.browserExecutable !== `browsers/${target.browserDirectory}/${target.executable}`
       || manifest.browserSha256 !== target.executableSha256 || manifest.browserTreeSha256 !== target.treeSha256) {
       throw new Error(`Expected Chromium ${target.chromiumVersion} revision ${target.browserRevision} for ${target.platform}/${target.arch} at its pinned path with matching SHA-256`);

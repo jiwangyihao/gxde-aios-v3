@@ -104,9 +104,22 @@ def _browser_tree(directory):
 
 def _browser(root, metadata):
     pins = read_json(PINS)
-    target = pins['targets']['darwin-arm64']
+    if 'browserSource' in metadata:
+        target = pins.get('chromiumTargets', {}).get('darwin-arm64')
+        if not target or metadata['browserSource'] != target['url']:
+            raise ValueError('unrecognized Darwin Chromium source')
+        folder = target['folder']
+        binary = target['executable']
+        identifier = 'org.chromium.Chromium'
+        version = target['chromiumVersion']
+    else:
+        target = pins['targets']['darwin-arm64']
+        folder = 'chrome-' + target['target']
+        binary = f'{folder}/{CHROME}.app/Contents/MacOS/{CHROME}'
+        identifier = 'com.google.chrome.for.testing'
+        version = pins['chromiumVersion']
     versions = metadata['versions']
-    revision, version = pins['browserRevision'], pins['chromiumVersion']
+    revision = pins['browserRevision']
     if (read_json(_regular(root, 'scripts/browser-pins.json')) != pins
             or any(versions.get(name) != value for name, value in pins['browserVersions'].items())
             or versions.get('chromium') != version or metadata.get('browserRevision') != revision):
@@ -121,16 +134,16 @@ def _browser(root, metadata):
     if not isinstance(rows, list):
         raise ValueError('missing Playwright browser descriptors')
     chromium = [row for row in rows if isinstance(row, dict) and row.get('name') == 'chromium']
-    if len(chromium) != 1 or chromium[0].get('revision') != revision or chromium[0].get('browserVersion') != version:
+    if (len(chromium) != 1 or chromium[0].get('revision') != revision
+            or chromium[0].get('browserVersion') != pins['chromiumVersion']):
         raise ValueError('installed Playwright does not select the pinned Chromium revision')
     cache = Path('browsers') / ('chromium-' + revision)
-    folder = 'chrome-' + target['target']
-    executable = cache / folder / (CHROME + '.app') / 'Contents/MacOS' / CHROME
+    executable = cache / binary
     if (metadata['browserExecutable'] != executable.as_posix()
             or set((root / 'browsers').iterdir()) != {root / cache}
             or set((root / cache).iterdir()) != {root / cache / folder}):
         raise ValueError('expected only the pinned Darwin arm64 Chromium cache and executable')
-    app, info = _application(root, executable, 'com.google.chrome.for.testing')
+    app, info = _application(root, executable, identifier)
     if (info.get('CFBundleShortVersionString') != version
             or metadata.get('browserSha256') != target['executableSha256']
             or metadata.get('browserTreeSha256') != target['treeSha256']
@@ -203,7 +216,7 @@ def inspect_apps(root, metadata, profile):
             raise ValueError(f'unexpected capability package in the Darwin Host: {name}')
     if browser:
         apps['chromium'] = _browser(root, metadata)
-    elif (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256'))
+    elif (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256', 'browserSource'))
           or 'chromium' in versions or os.path.lexists(root / 'browsers')):
         raise ValueError('Host contains undeclared browser components')
     elif computer:

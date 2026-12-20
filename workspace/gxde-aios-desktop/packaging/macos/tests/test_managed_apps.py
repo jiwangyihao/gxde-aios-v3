@@ -90,20 +90,28 @@ class HostProfiles(TemporaryInputs):
         for name in ('browser-cache.mjs', 'browser-runtime.mjs', 'browser-pins.json'):
             shutil.copyfile(PLUGINS / 'scripts' / name, self.host / 'scripts' / name)
 
-    def browser(self):
+    def browser(self, *, snapshot=False):
         self.browser_scripts()
         pins = json.loads(managed.PINS.read_text())
         self.versions.update(pins['browserVersions'], chromium='1.0')
         for name in pins['browserVersions']:
             entry = 'lib/index.js' if name.startswith('@deepseek-ai/') else 'cli.js' if name == '@playwright/mcp' else 'index.js'
             write_input(self.host, f'node_modules/{name}/{entry}', name)
-        descriptor = {'name': 'chromium', 'revision': '1', 'browserVersion': '1.0'}
+        descriptor = {'name': 'chromium', 'revision': '1', 'browserVersion': '1.1' if snapshot else '1.0'}
         write_input(self.host, 'node_modules/playwright-core/browsers.json', json.dumps({'browsers': [descriptor]}))
         cache = Path('browsers/chromium-1')
-        main = self.app(cache / 'chrome-mac-arm64' / (managed.CHROME + '.app'), managed.CHROME, 'com.google.chrome.for.testing')
+        if snapshot:
+            main = self.app(cache / 'chrome-mac/Chromium.app', 'Chromium', 'org.chromium.Chromium')
+            self.metadata['browserSource'] = 'https://example.org/chrome-mac.zip'
+            target = {'url': self.metadata['browserSource'], 'folder': 'chrome-mac', 'chromiumVersion': '1.0',
+                      'executable': main.relative_to(self.host / cache).as_posix()}
+            pins['chromiumTargets'] = {'darwin-arm64': target}
+        else:
+            main = self.app(cache / 'chrome-mac-arm64' / (managed.CHROME + '.app'), managed.CHROME, 'com.google.chrome.for.testing')
+            target = pins['targets']['darwin-arm64']
         tree = managed._browser_tree(self.host / cache)
-        pins.update(browserRevision='1', chromiumVersion='1.0')
-        pins['targets']['darwin-arm64'].update(executableSha256=sha(main), treeSha256=tree)
+        pins.update(browserRevision='1', chromiumVersion=descriptor['browserVersion'])
+        target.update(executableSha256=sha(main), treeSha256=tree)
         config = json.dumps(pins)
         self.pin('PINS', write_input(self.root, 'pins.json', config))
         write_input(self.host, 'scripts/browser-pins.json', config)
@@ -159,6 +167,20 @@ class HostProfiles(TemporaryInputs):
             deploy.verify_chromium_images(self.root, apps['chromium'], ['unrelated'], calls.append)
         main.unlink()
         with self.assertRaisesRegex(ValueError, 'missing or broken'):
+            audit_host(self.root)
+
+    def test_complete_snapshot_binds_source_and_actual_version_separately_from_driver(self):
+        self.browser(snapshot=True)
+        self.control()
+        self.check_profile('complete')
+        self.versions['chromium'] = '1.1'
+        self.install()
+        with self.assertRaisesRegex(ValueError, 'release pins'):
+            audit_host(self.root)
+        self.versions['chromium'] = '1.0'
+        self.metadata['browserSource'] += '.other'
+        self.install()
+        with self.assertRaisesRegex(ValueError, 'Chromium source'):
             audit_host(self.root)
 
     def test_complete_checks_both_upstreams(self):

@@ -157,7 +157,7 @@ async function browserInput(cache, destination) {
     const root = await realpath(resolve(cache));
     if (inside(root, await canonicalOutput(destination))) throw new Error('--output must be outside the browser cache');
     const { browserTarget, inspectBrowserCache } = await import('./browser-runtime.mjs');
-    const target = browserTarget();
+    const target = browserTarget(process.platform, process.arch, { cache: root });
     const binding = inspectBrowserCache(root, target);
     return { source: join(root, target.browserDirectory, target.folder), target, binding };
   } catch (cause) {

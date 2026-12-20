@@ -12,7 +12,7 @@ import { requireNativeEnvironment, requireNodeIdentity } from './native-runtime.
 import { installedRuntime, managedBrowserConfig, requireBrowserPackages, runtimeFile, runtimeModule } from './runtime-manifest.mjs';
 
 const usage = `Usage:
-  node scripts/browser-cache.mjs prepare --browser-cache <new-or-empty-directory> [--archive <official-zip>]
+  node scripts/browser-cache.mjs prepare --browser-cache <new-or-empty-directory> [--chromium] [--archive <official-zip>]
   node scripts/browser-cache.mjs verify --browser-cache <cache-root> [--launch]
   node scripts/browser-cache.mjs verify --host <host-root> [--launch]
 Prepare uses the native frozen Playwright installation. Only prepare without --archive downloads anything.
@@ -20,17 +20,20 @@ Verify is static unless --launch is requested. For --host --launch use the bundl
 Pass the prepared cache root unchanged to package-host.mjs --browser-cache. Never pass a system browser.\n`;
 
 async function prepare(cache, archive, runtime, target) {
+  if (!target.archiveSha256) throw new Error('Source-built Chromium requires a prebuilt pinned cache; use verify');
   requireBrowserPackages(runtime, target);
   await mkdir(cache, { recursive: true });
   if (!(await lstat(cache)).isDirectory() || (await readdir(cache)).length) {
     throw new Error('--browser-cache must be a new or empty directory, not a link; use verify for existing caches');
   }
+  // macOS /var is an alias of /private/var; compare Framework links in the same namespace.
+  cache = await realpath(cache);
   const staging = await mkdtemp(join(cache, '.prepare-'));
   try {
     // Extract the same immutable file we hashed, never the caller's mutable input.
     const zip = join(staging, 'chromium.zip');
     if (archive) {
-      if (!(await lstat(archive)).isFile()) throw new Error('--archive must be a regular Chrome for Testing ZIP');
+      if (!(await lstat(archive)).isFile()) throw new Error('--archive must be a regular Chromium ZIP');
       await copyFile(archive, zip);
     } else {
       const response = await fetch(target.url, { redirect: 'error', signal: AbortSignal.timeout(180000) });
@@ -43,6 +46,7 @@ async function prepare(cache, archive, runtime, target) {
     const { utils } = runtime.require(runtimeModule(runtime, 'playwright-core/lib/coreBundle'));
     const revision = join(staging, target.browserDirectory);
     await utils.extractZip(zip, { dir: revision });
+    for (const name of target.exclude ?? []) await rm(join(revision, target.folder, name), { recursive: true, force: true });
     const binding = inspectBrowserCache(staging, target);
     await rename(revision, join(cache, target.browserDirectory));
     return binding;
@@ -59,7 +63,7 @@ async function launch(runtime, cache, executablePath, target) {
   // default headless shell, system channels, existing profiles or a debugging port.
   process.env.PLAYWRIGHT_BROWSERS_PATH = cache;
   const { chromium } = runtime.require('playwright');
-  if (await realpath(chromium.executablePath()) !== executablePath) throw new Error('Playwright selected a different Chromium executable');
+  if (!target.browserSource && await realpath(chromium.executablePath()) !== executablePath) throw new Error('Playwright selected a different Chromium executable');
   const home = await mkdtemp(join(tmpdir(), 'gxde-chromium-'));
   try {
     const env = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home };
@@ -77,6 +81,7 @@ async function launch(runtime, cache, executablePath, target) {
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     'browser-cache': { type: 'string' }, archive: { type: 'string' }, host: { type: 'string' },
+    chromium: { type: 'boolean', default: false },
     launch: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return process.stdout.write(usage);
@@ -84,14 +89,15 @@ async function main() {
   if (positionals.length !== 1 || !['prepare', 'verify'].includes(action)
     || (input === undefined) === (values.host === undefined) || !(input ?? values.host)?.trim()
     || (action === 'prepare' && (values.host !== undefined || values.launch))
+    || (values.chromium && action !== 'prepare')
     || (values.archive !== undefined && (action !== 'prepare' || !values.archive.trim()))) throw new Error(usage);
   requireNativeEnvironment();
-  const target = browserTarget();
-  let runtime, cache, binding, executablePath;
+  let runtime, cache, binding, executablePath, target;
   if (values.host) {
     runtime = installedRuntime(resolve(values.host));
     ({ executablePath } = managedBrowserConfig(runtime));
     cache = join(runtime.root, 'browsers');
+    target = browserTarget(process.platform, process.arch, { chromium: Object.hasOwn(runtime.manifest, 'browserSource') });
     // When a packager runs its trusted source verifier, never import the target scripts.
     for (const file of ['browser-runtime.mjs', 'browser-pins.json', 'browser-cache.mjs']) {
       const installed = runtimeFile(runtime, `scripts/${file}`, file);
@@ -102,10 +108,12 @@ async function main() {
     }
     const { browserRevision, browserExecutable, browserSha256, browserTreeSha256 } = runtime.manifest;
     binding = { browserRevision, browserExecutable, browserSha256, browserTreeSha256 };
+    if (target.browserSource) binding.browserSource = target.browserSource;
   } else {
     const root = await realpath(fileURLToPath(new URL('..', import.meta.url)));
     runtime = { root, require: createRequire(join(root, 'package.json')) };
     cache = resolve(input);
+    target = browserTarget(process.platform, process.arch, action === 'prepare' ? { chromium: values.chromium } : { cache });
     if (action === 'prepare') binding = await prepare(cache, values.archive, runtime, target);
     else {
       if (values.launch) requireBrowserPackages(runtime, target);
