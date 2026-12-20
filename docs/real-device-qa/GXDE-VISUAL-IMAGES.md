@@ -6,7 +6,7 @@
 
 首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [待办主题](#待办主题服务端隔离) · [历史截图](#历史截图)
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [传送门行高](#linux-传送门行高服务端隔离) · [待办主题](#待办主题服务端隔离) · [历史截图](#历史截图)
 
 ### 已连接本机引擎
 
@@ -76,6 +76,31 @@ macOS 的 24 px 原图中，账号操作按钮分成两行；向下滚动可见�
 | Windows · 整体缩放 120% 滚动后 · 1764×1344 | [![Windows · 整体缩放 120% 滚动后 · 浅色](images/R160-windows-account-zoom120-scroll-light.png)](images/R160-windows-account-zoom120-scroll-light.png) | [![Windows · 整体缩放 120% 滚动后 · 深色](images/R160-windows-account-zoom120-scroll-dark.png)](images/R160-windows-account-zoom120-scroll-dark.png) |
 
 ### 传送门（Portal）· 图片已选中，内容工厂已展开
+
+#### Linux 传送门行高（服务端隔离）
+
+**R165 · [受测源码 `a9a7ff16ad`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a9a7ff16ad22e4412303b9a504710b60882f70c4)**。以下 24 张原窗来自 Linux 服务端隔离环境，不是 GXDE OS 实机验收。下方各平台实拍保留各自的受测版本。
+
+横向比较同一界面语言下的两种字体回退：`en` 和 `zh-cn` 不改变界面语言。两列的暂存信息和操作行对齐，选中 `sample.png` 和从预览返回时窗口等高。紧凑态只显示暂存区和操作行，均为 560×266。
+
+切换界面语言后，展开窗口从中文的 734×660 增至英文的 734×712。英文操作标题需要更多行，例如「用默认应用打开」占两行，`Open in default app` 占三行。这 52 像素的高度差来自译文换行，不是字体回退造成的。
+
+| 界面语言 · 主题 · 状态 | 字体回退 `en` | 字体回退 `zh-cn` |
+| --- | --- | --- |
+| 中文 · 浅色 · 已选中 | [![Linux 隔离 · 中文 · 浅色 · 已选中 · en 回退](images/R165-linux-portal-zh_CN-en-light-selected.png)](images/R165-linux-portal-zh_CN-en-light-selected.png) | [![Linux 隔离 · 中文 · 浅色 · 已选中 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-light-selected.png)](images/R165-linux-portal-zh_CN-zh-cn-light-selected.png) |
+| 中文 · 浅色 · 预览返回 | [![Linux 隔离 · 中文 · 浅色 · 预览返回 · en 回退](images/R165-linux-portal-zh_CN-en-light-return.png)](images/R165-linux-portal-zh_CN-en-light-return.png) | [![Linux 隔离 · 中文 · 浅色 · 预览返回 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-light-return.png)](images/R165-linux-portal-zh_CN-zh-cn-light-return.png) |
+| 中文 · 浅色 · 紧凑态 | [![Linux 隔离 · 中文 · 浅色 · 紧凑态 · en 回退](images/R165-linux-portal-zh_CN-en-light-compact.png)](images/R165-linux-portal-zh_CN-en-light-compact.png) | [![Linux 隔离 · 中文 · 浅色 · 紧凑态 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-light-compact.png)](images/R165-linux-portal-zh_CN-zh-cn-light-compact.png) |
+| 中文 · 深色 · 已选中 | [![Linux 隔离 · 中文 · 深色 · 已选中 · en 回退](images/R165-linux-portal-zh_CN-en-dark-selected.png)](images/R165-linux-portal-zh_CN-en-dark-selected.png) | [![Linux 隔离 · 中文 · 深色 · 已选中 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-dark-selected.png)](images/R165-linux-portal-zh_CN-zh-cn-dark-selected.png) |
+| 中文 · 深色 · 预览返回 | [![Linux 隔离 · 中文 · 深色 · 预览返回 · en 回退](images/R165-linux-portal-zh_CN-en-dark-return.png)](images/R165-linux-portal-zh_CN-en-dark-return.png) | [![Linux 隔离 · 中文 · 深色 · 预览返回 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-dark-return.png)](images/R165-linux-portal-zh_CN-zh-cn-dark-return.png) |
+| 中文 · 深色 · 紧凑态 | [![Linux 隔离 · 中文 · 深色 · 紧凑态 · en 回退](images/R165-linux-portal-zh_CN-en-dark-compact.png)](images/R165-linux-portal-zh_CN-en-dark-compact.png) | [![Linux 隔离 · 中文 · 深色 · 紧凑态 · zh-cn 回退](images/R165-linux-portal-zh_CN-zh-cn-dark-compact.png)](images/R165-linux-portal-zh_CN-zh-cn-dark-compact.png) |
+| 英文 · 浅色 · 已选中 | [![Linux 隔离 · 英文 · 浅色 · 已选中 · en 回退](images/R165-linux-portal-en_US-en-light-selected.png)](images/R165-linux-portal-en_US-en-light-selected.png) | [![Linux 隔离 · 英文 · 浅色 · 已选中 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-light-selected.png)](images/R165-linux-portal-en_US-zh-cn-light-selected.png) |
+| 英文 · 浅色 · 预览返回 | [![Linux 隔离 · 英文 · 浅色 · 预览返回 · en 回退](images/R165-linux-portal-en_US-en-light-return.png)](images/R165-linux-portal-en_US-en-light-return.png) | [![Linux 隔离 · 英文 · 浅色 · 预览返回 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-light-return.png)](images/R165-linux-portal-en_US-zh-cn-light-return.png) |
+| 英文 · 浅色 · 紧凑态 | [![Linux 隔离 · 英文 · 浅色 · 紧凑态 · en 回退](images/R165-linux-portal-en_US-en-light-compact.png)](images/R165-linux-portal-en_US-en-light-compact.png) | [![Linux 隔离 · 英文 · 浅色 · 紧凑态 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-light-compact.png)](images/R165-linux-portal-en_US-zh-cn-light-compact.png) |
+| 英文 · 深色 · 已选中 | [![Linux 隔离 · 英文 · 深色 · 已选中 · en 回退](images/R165-linux-portal-en_US-en-dark-selected.png)](images/R165-linux-portal-en_US-en-dark-selected.png) | [![Linux 隔离 · 英文 · 深色 · 已选中 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-dark-selected.png)](images/R165-linux-portal-en_US-zh-cn-dark-selected.png) |
+| 英文 · 深色 · 预览返回 | [![Linux 隔离 · 英文 · 深色 · 预览返回 · en 回退](images/R165-linux-portal-en_US-en-dark-return.png)](images/R165-linux-portal-en_US-en-dark-return.png) | [![Linux 隔离 · 英文 · 深色 · 预览返回 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-dark-return.png)](images/R165-linux-portal-en_US-zh-cn-dark-return.png) |
+| 英文 · 深色 · 紧凑态 | [![Linux 隔离 · 英文 · 深色 · 紧凑态 · en 回退](images/R165-linux-portal-en_US-en-dark-compact.png)](images/R165-linux-portal-en_US-en-dark-compact.png) | [![Linux 隔离 · 英文 · 深色 · 紧凑态 · zh-cn 回退](images/R165-linux-portal-en_US-zh-cn-dark-compact.png)](images/R165-linux-portal-en_US-zh-cn-dark-compact.png) |
+
+#### Linux 与 Windows · 选中与预览回焦
 
 **R164 · [受测源码 `8d5d2072`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8d5d207200d9fe08e02eaa5971152e1f18ee866c)**。Linux 取自 GXDE OS rina 的私有 Xvfb/KWin 桌面，Windows 取自非输入私有桌面。以下只对照窗口内的可见状态，不代表前台交互或三端验收通过。
 
