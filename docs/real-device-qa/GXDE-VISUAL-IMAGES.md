@@ -47,19 +47,34 @@
 | 连接代理 | [![连接代理 · 浅色](images/R156-settings-proxy-light.png)](images/R156-settings-proxy-light.png) | [![连接代理 · 深色](images/R156-settings-proxy-dark.png)](images/R156-settings-proxy-dark.png) |
 | MCP stdio | [![MCP stdio · 浅色](images/R156-settings-mcp-light.png)](images/R156-settings-mcp-light.png) | [![MCP stdio · 深色](images/R156-settings-mcp-dark.png)](images/R156-settings-mcp-dark.png) |
 
-## Windows 模型账号与传送门
+<a id="windows-模型账号与传送门"></a>
 
-**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134) · Windows 非活动桌面 · 168 DPI**。本节五张原图仅展示该环境下的窗口状态，不代表前台交互或三端验收通过。
+## 三端模型账号与传送门
 
-「引擎连接」显示「已登录 DSH」。此时「模型请求」已读取桌面宿主的账号列表，尚无已管理账号，新会话沿用宿主原有默认配置。
+**R160 · [受测源码 `490ef5dd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/490ef5ddb14ccf48401107d7a2e31615939b2134)**。以下按相同界面状态对照浅色与深色原图。Windows 取自非活动桌面（168 DPI）。截图仅展示窗口状态，不证明前台交互或三端验收通过。
 
-传送门（Portal）暂存区中唯一的图片 `sample.png` 已勾选，显示「已选 1 项」。下方内容工厂已展开，提供预览图片、复制原件和图片另存为等操作。
+### 模型请求 · 尚无已管理账号
 
-| 窗口与状态 | 浅色 | 深色 |
+三端均已读取桌面宿主的账号列表，尚无已管理账号，新会话沿用宿主原有默认配置。账号列表为空不等于引擎断开：另见 [Windows 引擎连接深色原图（1470×1120）](images/R160-windows-engine-dark.png)，其中本机引擎已连接，显示「已登录 DSH」。
+
+| 平台 · 原图尺寸 | 浅色 | 深色 |
 | --- | --- | --- |
-| 模型账号 · 已读取宿主 · 1470×1120 | [![Windows 模型账号 · 尚无已管理账号 · 浅色](images/R160-windows-account-light.png)](images/R160-windows-account-light.png) | [![Windows 模型账号 · 尚无已管理账号 · 深色](images/R160-windows-account-dark.png)](images/R160-windows-account-dark.png) |
-| 传送门 · 已选 1 项 · 735×585 | [![Windows 传送门 · 已选中 sample.png · 浅色](images/R160-windows-portal-clean-light.png)](images/R160-windows-portal-clean-light.png) | [![Windows 传送门 · 已选中 sample.png · 深色](images/R160-windows-portal-clean-dark.png)](images/R160-windows-portal-clean-dark.png) |
-| 引擎连接 · 本机引擎已连接 · 1470×1120 | — | [![Windows 引擎连接 · 已登录 DSH · 深色](images/R160-windows-engine-dark.png)](images/R160-windows-engine-dark.png) |
+| Linux · 1470×1120 | [![Linux 模型账号 · 尚无已管理账号 · 浅色](images/R160-linux-account-light.png)](images/R160-linux-account-light.png) | [![Linux 模型账号 · 尚无已管理账号 · 深色](images/R160-linux-account-dark.png)](images/R160-linux-account-dark.png) |
+| macOS · 1760×1360 | [![macOS 模型账号 · 尚无已管理账号 · 浅色](images/R160-macos-account-light.png)](images/R160-macos-account-light.png) | [![macOS 模型账号 · 尚无已管理账号 · 深色](images/R160-macos-account-dark.png)](images/R160-macos-account-dark.png) |
+| Windows · 1470×1120 | [![Windows 模型账号 · 尚无已管理账号 · 浅色](images/R160-windows-account-light.png)](images/R160-windows-account-light.png) | [![Windows 模型账号 · 尚无已管理账号 · 深色](images/R160-windows-account-dark.png)](images/R160-windows-account-dark.png) |
+
+### 传送门（Portal）· 图片已选中，内容工厂已展开
+
+三端暂存区都只勾选了 `sample.png`，显示「已选 1 项」。展开的内容工厂提供预览图片、复制原件和图片另存为等操作。
+
+| 平台 · 原图尺寸 | 浅色 | 深色 |
+| --- | --- | --- |
+| Linux · 735×702 | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-linux-portal-selected-image-light.png)](images/R160-linux-portal-selected-image-light.png) | [![Linux 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-linux-portal-selected-image-dark.png)](images/R160-linux-portal-selected-image-dark.png) |
+| macOS · 840×772 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
+| Windows · 735×585 | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-windows-portal-clean-light.png)](images/R160-windows-portal-clean-light.png) | [![Windows 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-windows-portal-clean-dark.png)](images/R160-windows-portal-clean-dark.png) |
+
+- **窗口管理**：Linux 和 macOS 均提示「暂时无法切换窗口」。Linux 底部另提示「当前环境无法保证置顶，面板可能被其他窗口遮挡。」macOS 底部显示「已保存到暂存区：1 项。」Windows 图中未显示切窗或置顶提示，不能据此推断这些能力可用。
+- **焦点与选中**：Windows 图片卡片有蓝色焦点框，Linux 和 macOS 没有同样的蓝框。选中状态看勾选标记和「已选 1 项」，焦点框不代表窗口处于前台。
 
 ## 历史截图
 
