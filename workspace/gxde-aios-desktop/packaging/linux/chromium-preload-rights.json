@@ -1,0 +1,53 @@
+{
+  "chromium": "153.0.8010.12",
+  "tag": "https://chromium.googlesource.com/chromium/src/+/refs/tags/153.0.8010.12?format=JSON",
+  "sourceRoot": "https://chromium.googlesource.com/chromium/src/+/971a7443b0c9b0a9b2860529b33331b76077ec62/",
+  "scope": "Linux Chromium bundled files only; not subsequent component downloads or standalone dataset distribution. Evidence inventory, not release approval.",
+  "license": {
+    "source": "LICENSE:1-27",
+    "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+    "grant": "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:",
+    "conditions": "Retain copyright, conditions and disclaimer in source; reproduce them in documentation or other materials accompanying binaries. No endorsement or promotion using Google LLC or contributor names without specific prior written permission.",
+    "boundary": "docs/adding_to_third_party.md:5-15 describes code placement, not a grant for all data outside third_party. Neither preload directory nor its intervening parents contains a separate LICENSE. BUILD.gn headers refer to source code. The root grant and explicit Linux bundling support inclusion but do not expressly identify the datasets or resolve third-party rights."
+  },
+  "build": "chrome/BUILD.gn:387-392",
+  "archive": "infra/archive_config/linux-archive-rel.json:16-19",
+  "components": {
+    "MEIPreload": {
+      "version": "1.0.7.1652906823",
+      "sourceDirectory": "chrome/browser/resources/media/mei_preload",
+      "copyRule": "BUILD.gn:5-16",
+      "update": "https://chromium.googlesource.com/chromium/src/+/b2bccc50361438bc35b56592cb17994c080f5a8e",
+      "review": "https://chromium-review.googlesource.com/c/chromium/src/+/3681987",
+      "finding": "The update identifies the Component Updater as the source, not the rights to redistribute the compiled media engagement list. No explicit grant covering this list and its manifest was found.",
+      "files": {
+        "manifest.json": {
+          "bytes": 238,
+          "sha256": "44844cf3dde6e80087ae0e6bf0d9326d7ef7d23326d24ac83af0850be26923d2"
+        },
+        "preloaded_data.pb": {
+          "bytes": 8254,
+          "sha256": "c6070a157b4e28d16fbccbd233e93846ddb070c85e1a1bc64469b7a5f1424fad"
+        }
+      }
+    },
+    "PrivacySandboxAttestationsPreloaded": {
+      "version": "2025.7.18.0",
+      "sourceDirectory": "components/privacy_sandbox/privacy_sandbox_attestations/preload",
+      "copyRule": "BUILD.gn:5-16",
+      "update": "https://chromium.googlesource.com/chromium/src/+/87eacadcd3f978bdeb527f397c7b652435b0476a",
+      "review": "https://chromium-review.googlesource.com/c/chromium/src/+/6771785",
+      "finding": "The update identifies the enrollment bot and version. The parent README describes enrollment, not downstream rights to the compiled attestation list. No explicit grant covering this list and its manifest was found.",
+      "files": {
+        "manifest.json": {
+          "bytes": 122,
+          "sha256": "51c311a4ba03140bcd1c827f8d93dba50cadda736925903b26e95609275dbffd"
+        },
+        "privacy-sandbox-attestations.dat": {
+          "bytes": 7624,
+          "sha256": "59e345dc13aedee9ea46b92e58300ecaca944aaea9384c7af885400ac2ae8806"
+        }
+      }
+    }
+  }
+}

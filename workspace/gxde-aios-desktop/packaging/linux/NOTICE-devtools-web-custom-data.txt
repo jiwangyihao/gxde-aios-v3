@@ -1,0 +1,82 @@
+Chromium DevTools — CSS custom data (partial attribution; redistribution on hold)
+
+Scope: @vscode/web-custom-data 0.5.2, browsers.css-data.json only.
+This is not clearance for the dataset, a browser build or a remote service.
+The Linux Chromium 153.0.8010.12 candidate contains a conditional remote
+loader. This notice does not assert that the JSON ships locally or that
+Chrome for Testing has the same contents.
+
+Visual Studio Code Team — VS Code Web Custom Data
+Copyright (c) Microsoft Corporation. All rights reserved.
+https://github.com/microsoft/vscode-custom-data/tree/79f0e53d9ade00eb00eda53016edb637a809ec1f/web-data
+https://chromium.googlesource.com/devtools/devtools-frontend/+/933872b3f8520add8c43e30adf00c32622f6bdf4/front_end/third_party/vscode.web-custom-data/
+DevTools minifies the CSS JSON (parse and serialize without indentation).
+The Microsoft MIT notice below does not replace the data-specific terms.
+
+Chrome Platform Status — CSS property popularity
+https://www.chromestatus.com/metrics/css/popularity
+https://chromestatus.com/data/csspopularity
+Microsoft identifies its derived relevance table as CC Attribution 2.5:
+https://creativecommons.org/licenses/by/2.5/legalcode
+The updater takes floor(day_percentage × 100). The generator matches by
+property name, halves the integer by right shift (zero if absent), then
+adds 50 except for obsolete or nonstandard properties. The upstream metric
+snapshot, its original credit designation and grant for that snapshot have
+not been independently established. The service name is not an author claim.
+
+MDN Web Docs — CSS, by Mozilla Contributors
+https://developer.mozilla.org/en-US/docs/Web/CSS
+https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Attrib_copyright_license
+Microsoft's css/mdn/mdn-documentation.mjs compilation declares Creative
+Commons Attribution-ShareAlike 2.5 Generic:
+https://creativecommons.org/licenses/by-sa/2.5/legalcode
+The compilation supplies selected descriptions for CSS records. Its import
+helper strips markup and expands selected macros. The compilation also
+identifies additions from MSDN, W3C and CSS Working Group drafts:
+https://msdn.microsoft.com/en-us/library/dn433242(v=vs.85).aspx
+https://www.w3.org/
+https://drafts.csswg.org/
+Retain the applicable credits, license URI and changes with the material.
+Keep adaptations of the BY-SA material under BY-SA 2.5 or another license
+permitted by section 4(b), without additional restrictions. This does not
+license the entire browser or establish rights to other source material.
+MDN reference links alone do not establish authorship. Specific source
+pages, titles, contributor credits and terms for mixed excerpts remain
+unresolved. Do not redistribute the data on the strength of this notice.
+
+Package README.md (original filenames retained):
+
+## VS Code Web Custom Data
+
+This repository pulls data from multiple channels and massage them into the Custom Data Format. The data is then published to [@vscode/web-custom-data](https://www.npmjs.com/package/@vscode/web-custom-data) package and consumed in VS Code's [HTML](https://github.com/Microsoft/vscode-html-languageservice) and [CSS](https://github.com/Microsoft/vscode-css-languageservice) Language Services.
+
+
+## License
+
+- `css/chromestatus/attributeRelevance.js` is built upon content from [Chrome Status](https://www.chromestatus.com/metrics/css/popularity) and distributed under CC Attribution 2.5.
+- `css/mdn/mdn-documentation.js` is built upon content from [Mozilla Developer Network](https://developer.mozilla.org/en-US/docs/Web)
+and distributed under CC BY-SA 2.5.
+
+Package LICENSE.md:
+
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
