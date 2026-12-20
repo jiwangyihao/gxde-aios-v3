@@ -27,7 +27,7 @@ def audit_ledger():
     version = load(ROOT / 'contract.json')['version']
     ledger = load(ROOT / 'COVERAGE_MATRIX.json')
     require(ledger['contract_version'] == version == 1, 'contract major mismatch')
-    from progress_readme import END, README, START, render, summarize
+    from progress_readme import END, README, START, render, summarize, summarize_review
 
     features = ledger['features']
     ids = [f['id'] for f in features]
@@ -47,8 +47,10 @@ def audit_ledger():
             require(progress['evidence'] and key not in cancelled, f'{key} missing evidence or cancelled')
     require([n['id'] for n in ledger['new_capabilities']] == [f'N{i:02d}' for i in range(1, 9)], 'new capability IDs')
     table = README.read_text(encoding='utf-8').partition(START)[2].partition(END)
-    require(table[1] and table[0].strip() == render(coverage, groups, total, cancelled), 'stale README progress')
-    print(f"实机 {coverage['fraction']}，仅隔离 {total['isolated_only']}，未过 {total['remaining']}")
+    review = summarize_review(ledger)
+    require(table[1] and table[0].strip() == render(coverage, groups, total, cancelled, review), 'stale README progress')
+    print(f"本轮实机 {review['device']}/{review['denominator']}，仅隔离 {review['isolated_count']}，未过 {review['remaining']}")
+    print(f"历史实机 {coverage['fraction']}，仅隔离 {total['isolated_only']}，未过 {total['remaining']}")
 
 
 def deps(build, source, headers):

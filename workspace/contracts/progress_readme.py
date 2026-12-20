@@ -10,10 +10,6 @@ README = CONTRACTS.parents[1] / "README.md"
 START = "<!-- progress:start -->"
 END = "<!-- progress:end -->"
 
-REVIEW_DATE = "2026-12-20"
-REVIEW_PASSED = 136
-REVIEW_SCOPE = 144
-
 LABELS = {
     "official_dsh": "官方 DSH 直接承载",
     "dsh_with_desktop": "DSH + 桌面接入",
@@ -50,11 +46,35 @@ def summarize(features):
     return coverage, groups, total, cancelled
 
 
-def render(coverage, groups, total, cancelled):
+def summarize_review(matrix):
+    review = matrix["current_review"]
+    scope = matrix["architecture"]["active_scope_items"]
+    active = {f["id"] for f in matrix["features"] if f["architecture"]["disposition"] != "cancelled"}
+    if len(active) != scope:
+        raise ValueError("有效功能 ID 数量与架构清单不一致")
+    seen = set()
+    for group in ("added", "isolated_only", "not_passed"):
+        for item in review[group]:
+            key = item["id"]
+            if key not in active or key in seen:
+                raise ValueError(f"本轮复核 ID 无效或重复：{key}")
+            seen.add(key)
+    isolated = len(review["isolated_only"])
+    remaining = len(review["not_passed"])
+    return dict(review, denominator=scope, device=scope - isolated - remaining,
+                isolated_count=isolated, remaining=remaining)
+
+
+def render(coverage, groups, total, cancelled, review):
     lines = [
-        f"**{REVIEW_DATE} 本轮实机复核通过 {REVIEW_PASSED}/{REVIEW_SCOPE} 项，尚未通过本轮验收 {REVIEW_SCOPE - REVIEW_PASSED} 项。**",
+        f"**{review['date']} 本轮实机复核通过 {review['device']}/{review['denominator']} 项，"
+        f"仅隔离通过 {review['isolated_count']} 项，尚未通过本轮验收 {review['remaining']} 项。**",
         "",
-        "本轮新增通过四项：",
+        "本轮新增通过：",
+        "",
+        *(f"- {item['id']}：{item['scope']}" for item in review["added"]),
+        "",
+        "上次更新通过：",
         "",
         "- F021：点击过期通知不会结算新的审批。",
         "- F030：在嵌套单屏 GXDE Wayland 会话中，总线策略拒绝时不绕过策略投递，允许时收件端只收到一次。",
@@ -70,8 +90,10 @@ def render(coverage, groups, total, cancelled):
         "- F136：在 Qt 中验证了键盘和 AT-SPI 焦点，以及账号和待办的冷启动打开。未验收真实读屏器。",
         "- F138：仅在 `r128-chat-c6029449` 正式 Host 上验证了排队和在途任务的暂停、删除和到期。",
         "",
-        "尚未通过本轮验收的项目包括已测未过和待验两类。F108 实测时旧钩子未触发，属于已测未过。",
-        "F132 的物理双屏验收未计入本轮通过数。",
+        "尚未通过本轮验收：",
+        "",
+        *(f"- {item['id']}：仅隔离通过。{item['scope']}" for item in review["isolated_only"]),
+        *(f"- {item['id']}：{item['scope']}" for item in review["not_passed"]),
         "",
         "### 历史验收（不计入本轮）",
         "",
@@ -100,7 +122,7 @@ def main():
     coverage, groups, total, cancelled = summarize(matrix["features"])
     if total["total"] != matrix["architecture"]["active_scope_items"] or cancelled != matrix["architecture"]["cancelled_ids"]:
         raise ValueError("功能范围与架构清单不一致")
-    table = render(coverage, groups, total, cancelled)
+    table = render(coverage, groups, total, cancelled, summarize_review(matrix))
     progress = matrix["progress"]
     if matrix["coverage"] != coverage or progress["by_disposition"] != groups or progress["totals"] != total:
         matrix["coverage"] = coverage
