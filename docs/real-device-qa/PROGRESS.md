@@ -277,6 +277,21 @@ ditto -x -k gx7-window-macos-arm64.zip ./gx7-demo
 
 ## 窗口网格降级与切换
 
+### 手动传送门拖入时展开网格
+
+**F031 · Labwc / Wayland，仅服务端隔离验证。** 手动打开传送门，按住鼠标把 FeatherPad 选中的文本拖入跃迁区。修复前，面板仍保持原高度，窗口卡片被裁切。[`83880400`](https://github.com/jiwangyihao/gxde-aios-v3/commit/838804009eaadd54aa8ff208605a24a683a42cb5) 在拖动期间就按展开网格增高面板，不必先松手。[展开、悬停和松手原图](GXDE-VISUAL-IMAGES.md#手动传送门拖入时展开网格)。
+
+悬停在 `Target.txt` 卡片上，移入目标编辑器再松手。两组都收到合成文本；能看到目标窗口不等于它拿到了键盘焦点。
+
+| Labwc 焦点策略 | 松手后的键盘焦点 | 直接按 `Ctrl+S` |
+| --- | --- | --- |
+| 默认 | 焦点仍在 `Source.txt`，传送门提示未确认目标获焦 | 目标仍标为已修改，磁盘上的 `Target.txt` 为 0 字节 |
+| `followMouse` | 目标收到投递后，收到 `wl_keyboard.enter` | 目标保存了 22 字节，与源文件的 SHA-256 相同 |
+
+这次修复只调整手动面板高度，不改变合成器的焦点策略。以下 KWin 历史结果不变，不新增实机通过项。
+
+### KWin X11 历史验证
+
 **F031 在 GXDE OS 的两个独立 KWin 会话中通过。** [`f17c6042`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f17c60422aefcf31df21b247e5d7cedf3e22b7ce) 在无托盘的私有 X11 桌面上，用同一份文件连续取消一次、选中一次。两次运行都只操作测试窗口。
 
 | 操作 | 实际结果 |

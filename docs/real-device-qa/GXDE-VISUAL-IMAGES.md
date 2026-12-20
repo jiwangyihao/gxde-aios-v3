@@ -657,11 +657,48 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中�
 | --- | --- |
 | [![原生窗口跃迁](images/current-portal-native-selection.png)](images/current-portal-native-selection.png) | [![本地转写草稿](images/current-voice-transcribed-draft.png)](images/current-voice-transcribed-draft.png) |
 
+**KWin X11 历史图 · `f17c6042`**（非下方 Labwc 修复版）。
+
 | 拖入跃迁区，列出两个窗口 | 按 Esc 取消，网格收起 | 切换目标后重开，暂存仍为空 |
 | --- | --- | --- |
 | [![KWin 下的两个窗口](images/current-portal-kwin-grid.png)](images/current-portal-kwin-grid.png) | [![取消后回到拖源](images/current-portal-kwin-cancel.png)](images/current-portal-kwin-cancel.png) | [![重开后等待关闭的传送门](images/current-portal-kwin-reopened.png)](images/current-portal-kwin-reopened.png) |
 
 [查看焦点、空白区松手和 Ctrl+W 退出结果](PROGRESS.md#窗口网格降级与切换)。
+
+### 手动传送门拖入时展开网格
+
+**Labwc / Wayland 隔离会话，非实机。** 两个 FeatherPad 窗口使用合成文本。除左上角的修复前对照外，均为 [`83880400`](https://github.com/jiwangyihao/gxde-aios-v3/commit/838804009eaadd54aa8ff208605a24a683a42cb5)。点击查看 1280×720 原图。
+
+| 修复前：按住拖入 | 修复后：拖入前 |
+| --- | --- |
+| [![修复前：卡片被裁切](images/portal-labwc-baseline-grid.png)](images/portal-labwc-baseline-grid.png) | [![修复后：拖入前](images/portal-labwc-default-before.png)](images/portal-labwc-default-before.png) |
+
+| 修复后：按住拖入，面板增高 | 修复后：悬停在目标卡片上 |
+| --- | --- |
+| [![按住拖入，网格完整展开](images/portal-labwc-default-grid.png)](images/portal-labwc-default-grid.png) | [![悬停在 Target.txt 卡片上](images/portal-labwc-default-hover.png)](images/portal-labwc-default-hover.png) |
+
+| 默认焦点策略 | 启用 `followMouse` |
+| --- | --- |
+| [![默认：松手后提示未确认焦点](images/portal-labwc-default-dropped.png)](images/portal-labwc-default-dropped.png) | [![followMouse：松手后目标获焦](images/portal-labwc-follow-mouse-dropped.png)](images/portal-labwc-follow-mouse-dropped.png) |
+| [![默认：保存后仍有星号](images/portal-labwc-default-saved.png)](images/portal-labwc-default-saved.png) | [![followMouse：保存后星号消失](images/portal-labwc-follow-mouse-saved.png)](images/portal-labwc-follow-mouse-saved.png) |
+
+上排为在目标编辑器内松手后，下排为按 `Ctrl+S` 后。两组都收到文本，但只有右侧目标文件名旁的星号消失。[焦点事件与保存结果](PROGRESS.md#手动传送门拖入时展开网格)。
+
+<details>
+<summary>Labwc 原图与 SHA-256</summary>
+
+| 原图 | SHA-256 |
+| --- | --- |
+| [修复前：卡片被裁切](images/portal-labwc-baseline-grid.png) | aea3e468f6bfa498fd84d5c9ff56fec3bdcbe2b3bf3dcef96d0bc9cadde83769 |
+| [修复后：拖入前](images/portal-labwc-default-before.png) | ab2940776caaefa95ddc4562fe0ae800bcae05225c587fe6f933e6d51c9e6b04 |
+| [按住拖入，网格完整展开](images/portal-labwc-default-grid.png) | a1cbfec28c4d18927baa7c44571b2fa7b403e729c31892170a7fd033e81e12bb |
+| [悬停在 Target.txt 卡片上](images/portal-labwc-default-hover.png) | 068701758955ac0d049aa2f92af01cb5493c2ef4e2fe554d1c41094c40e9277b |
+| [默认：松手后提示未确认焦点](images/portal-labwc-default-dropped.png) | 42078269b111d14e47f62c5878b02ba925e8c899ac8d548b23acb6cba7f7c68f |
+| [followMouse：松手后目标获焦](images/portal-labwc-follow-mouse-dropped.png) | 00c4a6e8b34cdebc4bdbcf59b27914ff609767634a14afdd725158ea1d2af7fb |
+| [默认：保存后仍有星号](images/portal-labwc-default-saved.png) | 42078269b111d14e47f62c5878b02ba925e8c899ac8d548b23acb6cba7f7c68f |
+| [followMouse：保存后星号消失](images/portal-labwc-follow-mouse-saved.png) | c75e9c18cdbbe6a6a077c7e756c7c237d9e39fd85f2529b732c33bbbc0aa122c |
+
+</details>
 
 ### 离线媒体新同包候选
 
