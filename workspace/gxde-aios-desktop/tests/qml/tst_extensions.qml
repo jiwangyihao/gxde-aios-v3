@@ -539,6 +539,14 @@ TestCase {
         verify(details.visible && details.enabled)
         mouseClick(details)
         const dialog = findChild(mascot, "mascotLicenseDialog")
+        for (const key of [Qt.Key_Return, Qt.Key_Enter]) {
+            tryCompare(dialog, "visible", true)
+            dialog.close()
+            tryCompare(details, "activeFocus", true)
+            keyClick(key, Qt.ControlModifier)
+            compare(dialog.visible, false)
+            keyClick(key, key === Qt.Key_Enter ? Qt.KeypadModifier : Qt.NoModifier)
+        }
         tryCompare(dialog, "visible", true)
         verify(findChild(dialog.contentItem, "mascotLicenseDetails").text.includes(host.mascotArtwork.licenseUrl))
         dialog.close()

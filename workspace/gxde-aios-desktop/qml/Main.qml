@@ -449,7 +449,11 @@ Native.GXMainWindow {
             Layout.fillHeight: true
             Layout.preferredWidth: Math.min(304, Math.max(Math.floor(root.frameRect.width / 4),
                                                           mascotHost.implicitWidth + leftPadding + rightPadding))
-            contentItem: MascotHost { id: mascotHost; host: root.appExtensions }
+            contentItem: MascotHost {
+                id: mascotHost
+                host: root.appExtensions
+                onFocusReturnRequested: root.restoreFocus(null)
+            }
         }
     }
     AboutDialog {

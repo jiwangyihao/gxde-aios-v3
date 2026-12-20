@@ -73,6 +73,7 @@ WorkbenchDialog {
                 selectByMouse: true
                 selectedTextColor: GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
                 textFormat: TextEdit.PlainText
+                font.pixelSize: Math.max(Metrics.bodySize, scroll.font.pixelSize)
                 wrapMode: TextEdit.Wrap
                 Accessible.name: dialog.title
                 Accessible.readOnly: true
