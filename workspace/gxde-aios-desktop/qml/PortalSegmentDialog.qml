@@ -129,9 +129,9 @@ PortalDialog {
                             radius: Math.min(11, height / 2)
                             color: chip.checked ? GX.GxdePalette.highlight
                                 : chip.hovered ? GX.GxdePalette.settingsTileHover : GX.GxdePalette.settingsTile
-                            border.width: chip.visualFocus ? Metrics.focusWidth : 1
-                            border.color: chip.visualFocus && chip.checked ? chip.palette.highlightedText
-                                : chip.visualFocus ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
+                            border.width: chip.activeFocus ? Metrics.focusWidth : 1
+                            border.color: chip.activeFocus && chip.checked ? chip.palette.highlightedText
+                                : chip.activeFocus ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
                         }
                         contentItem: GX.Label {
                             id: label

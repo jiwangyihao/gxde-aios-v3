@@ -16,8 +16,8 @@ GX.Button {
             : control.hovered ? Qt.alpha(GX.GxdePalette.highlight, 0.20)
             : control.highlighted ? (GX.GxdePalette.dark ? "#384e6d" : "#d8e7fa")
             : (GX.GxdePalette.dark ? "#404249" : "#e2e6ec")
-        border.width: control.visualFocus ? Metrics.focusWidth : 1
-        border.color: control.visualFocus ? GX.GxdePalette.highlight : Qt.alpha(GX.GxdePalette.text, 0.15)
+        border.width: control.activeFocus ? Metrics.focusWidth : 1
+        border.color: control.activeFocus ? GX.GxdePalette.highlight : Qt.alpha(GX.GxdePalette.text, 0.15)
     }
     contentItem: GX.Label {
         text: control.text; textFormat: Text.PlainText

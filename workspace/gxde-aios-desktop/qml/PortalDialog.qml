@@ -21,6 +21,8 @@ GX.GXAbstractDialog {
     shadowOffset: Qt.point(0, 3)
     closeOnEscape: active
     modality: Qt.WindowModal
+    // XCB shows this button implicitly; request it without replacing the SDK's platform flags.
+    Component.onCompleted: flags |= Qt.WindowMinimizeButtonHint
     frameWidth: Math.max(1, Math.min(preferredWidth, Screen.desktopAvailableWidth - 2 * shadowRadius,
                                     transientParent ? Math.max(300, transientParent.width - 2 * Metrics.spaceM) : preferredWidth))
     frameHeight: Math.max(1, Math.min(preferredHeight, Screen.desktopAvailableHeight - 2 * shadowRadius,
@@ -94,6 +96,20 @@ GX.GXAbstractDialog {
                     menuVisible: false
                     aboutVisible: false
                     quitVisible: false
+                    // The stock caption reserves icon space even for an iconless dialog.
+                    fixCenterPos: true
+                    customAlignment: 0
+                    customItem: Text {
+                        text: bar.title
+                        textFormat: Text.PlainText
+                        font.family: bar.font.family
+                        font.pixelSize: Metrics.smallSize
+                        color: GX.GxdePalette.text
+                        rightPadding: Metrics.spaceS // Balance GXTitleBar's leading inset.
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.alpha(GX.GxdePalette.text, 0.13) }
             }
