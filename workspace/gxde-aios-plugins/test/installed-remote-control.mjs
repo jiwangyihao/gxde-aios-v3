@@ -78,8 +78,8 @@ const receipt = { scope: 'Installed CLI and real official minimal Server on owne
   serverOrigin: origin, qrPairingCompleted: false,
   qrPairingBoundary: 'Official minimal Server has no device-pairing implementation', generations: [] };
 let running;
-async function until(read, predicate, label) {
-  const deadline = Date.now() + 15000;
+async function until(read, predicate, label, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const value = await read();
     if (predicate(value)) return value;
@@ -171,7 +171,9 @@ try {
   await until(() => invoke('status'), value => value.result?.value?.host?.online === false, 'real Server outage observed');
   server = makeServer();
   await listenServer();
-  await until(() => invoke('status'), value => value.result?.value?.host?.online === true, 'same Server state recovered after outage');
+  // Remote 0.6.9 waits up to 30 seconds before reconnecting, even on loopback.
+  await until(() => invoke('status'), value => value.result?.value?.host?.online === true,
+    'same Server state recovered after outage', 30000 + 15000);
   const recovered = await until(observed, value => value?.companion.online === true, 'companion recovered after Server outage');
   assert.deepEqual(recovered.counters, { modelRequests: 0, toolExecutions: 0, approvalRequests: 0 });
   receipt.serverOutageRecovered = true;
