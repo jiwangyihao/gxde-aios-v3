@@ -189,6 +189,14 @@ index f0836c2..5d3a41f 100644
  		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
  		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}
  	};
+@@ -1470,6 +1547,7 @@ function classifyPiAiError(message) {
+ 	if (/\b400\b|invalid.?request/i.test(message)) return "INVALID_REQUEST";
+ 	if (/\b5\d\d\b/.test(message)) return "SERVER";
+ 	if (/\btime(?:d)?\s*out\b|timeout/i.test(message)) return "TIMEOUT";
++	if (/\bmalformed server-sent event JSON\b/i.test(message)) return "MALFORMED_RESPONSE";
+ 	if (/stream ended (?:before|without)\b/i.test(message)) return "TRANSPORT";
+ 	if (/\b(?:network|connection|socket|fetch)\b|\bECONN[A-Z]+\b/i.test(message) || /\b(?:other side closed|HTTP2 request did not get a response|WebSocket closed unexpectedly)\b/i.test(message) || /\bterminated\b|premature close/i.test(message)) return "TRANSPORT";
+ 	return "PI_AI_ERROR";
 @@ -1649,7 +1726,7 @@ async function* toStreamChunks(events, contextWindow, callerSignal, requestedMod
  			};
  			break;
