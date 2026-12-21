@@ -2,11 +2,20 @@
 
 #include <gxde_platform/portal.h>
 #include <QDrag>
+#include <functional>
 
 namespace gxde::platform {
 // Run a local Portal drag with Escape cancellation across a grid focus handoff.
 // Only the nested exec() lifetime owns the gesture, not a pending drop receipt.
 Qt::DropAction execWindowGridDrag(QDrag &drag, Qt::DropActions actions, Qt::DropAction preferred);
+
+// Text offers can be read before the drop. A read alone never proves delivery.
+QMimeData *createGridTextMimeData();
+
+// On stock Wayland a grid request may raise the receiver without giving it
+// keyboard focus. If armed, finish the selection only after the local drag exits.
+bool deferWindowGridFocus(ITaskWindows &tasks, QWindow *host, const QString &id,
+                          std::function<void(bool)> finished);
 
 // Optional Linux desktop consumer of ITaskWindows, not a new platform vtable.
 // GUI thread only. The task backend must outlive the session. Construction and rows() are passive.

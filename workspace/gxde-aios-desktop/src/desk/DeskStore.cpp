@@ -7,6 +7,9 @@
 #include "preferences/PreferenceTargetFile.h"
 #include <gxde_platform/audio_metadata.h>
 #include <gxde_portal/local_file_opener.h>
+#ifdef GXDE_DESKTOP_WINDOW_GRID
+#include <gxde_portal/window_grid_session.h>
+#endif
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -1301,7 +1304,11 @@ QMimeData *DeskStore::makeMimeData(const Entry &entry)
     }
     QMimeData *mime;
     if (entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link")) {
+#ifdef GXDE_DESKTOP_WINDOW_GRID
+        mime = gxde::platform::createGridTextMimeData();
+#else
         mime = new QMimeData;
+#endif
         mime->setText(entry.text);
         if (entry.kind == QStringLiteral("link") && entry.decodedTarget.isEmpty())
             mime->setUrls({QUrl(entry.text.trimmed())});

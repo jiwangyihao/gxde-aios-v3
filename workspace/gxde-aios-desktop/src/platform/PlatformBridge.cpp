@@ -529,6 +529,23 @@ bool PlatformBridge::selectGridWindow(const QString &sessionKey, const QString &
         return false;
     }
 #ifdef GXDE_DESKTOP_WINDOW_GRID
+    if (m_navigation->session && std::any_of(m_navigation->session->rows().cbegin(),
+            m_navigation->session->rows().cend(), [&](const auto &row) { return row.id == id; })
+        && deferWindowGridFocus(*m_navigation->tasks, m_gridWindow, id,
+            [self = QPointer<PlatformBridge>(this), sessionKey, id](bool copied) {
+                if (!self) return;
+                self->m_gridBusy = false;
+                if (!copied || self->m_cancelGridRequested || self->m_gridKey != sessionKey) {
+                    self->transitionGrid(GridOperation::Cancel);
+                    return;
+                }
+                if (self->transitionGrid(GridOperation::Select, id) && self)
+                    emit self->portalDismissed();
+            })) {
+        m_gridBusy = true;
+        emit gridChanged();
+        return true;
+    }
     return transitionGrid(GridOperation::Select, id);
 #else
     const auto state = m_navigation->tasks->activate(id);

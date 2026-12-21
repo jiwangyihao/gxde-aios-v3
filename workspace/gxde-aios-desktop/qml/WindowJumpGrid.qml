@@ -55,10 +55,10 @@ GX.Pane {
         selecting = true
         const selected = platform.selectGridWindow(sessionKey, windowId)
         selecting = false
-        if (selected)
-            activated(windowId)
-        else
+        if (!selected)
             activationFailed()
+        else if (!platform.gridBusy)
+            activated(windowId)
     }
 
     function cancelNavigation() {
@@ -361,7 +361,7 @@ GX.Pane {
             // Retain the last global position: relayout under a stationary drag is
             // not a fresh entry, even if the scene sends another enter event.
             // Moving from the selected tile to the receiver is part of the drag.
-            if (!grid.selecting)
+            if (!grid.selecting && !grid.platform.gridBusy)
                 grid.cancelNavigation()
         }
         onDropped: drop => {
