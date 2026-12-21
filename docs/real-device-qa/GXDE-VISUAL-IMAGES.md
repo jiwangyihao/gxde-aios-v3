@@ -195,23 +195,27 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 
 ## Windows x64 完整版原窗
 
-`3bd9581e` · 168 DPI · 非输入私有桌面。下图是应用窗口，不是前台毛玻璃实拍。模型请求页尚未连接宿主，不能据此判断账号数量。传送门仍显示「暂存服务处理中」，不是读取完成后的空列表。
+`6396896f` · Windows x64 完整包。使用隔离的合成资料，在非输入私有桌面连接随包启动的本机宿主。以下是应用原窗，不是前台毛玻璃实拍。引擎和远程设备页滚动到不显示连接地址或设备标识的位置。
+
+系统为 168 DPI（175%）。标注 120% 的账号页在此基础上将应用整体放大到 1.2 倍（合计 210%），不是单独放大字体。两种主题均已读回宿主，尚无已管理账号。
 
 | 场景 | 浅色 | 深色 |
 | --- | --- | --- |
-| 首页 · 未连接 | [![首页 · 未连接 · 浅色](images/R177-windows-chat-light.png)](images/R177-windows-chat-light.png) | [![首页 · 未连接 · 深色](images/R177-windows-chat-dark.png)](images/R177-windows-chat-dark.png) |
-| 标题菜单 | [![标题菜单 · 浅色](images/R177-windows-menu-light.png)](images/R177-windows-menu-light.png) | [![标题菜单 · 深色](images/R177-windows-menu-dark.png)](images/R177-windows-menu-dark.png) |
-| 外观子菜单 | [![外观子菜单 · 浅色](images/R177-windows-appearance-light.png)](images/R177-windows-appearance-light.png) | [![外观子菜单 · 深色](images/R177-windows-appearance-dark.png)](images/R177-windows-appearance-dark.png) |
-| 引擎连接 | [![引擎连接 · 浅色](images/R177-windows-settings-engine-light.png)](images/R177-windows-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-windows-settings-engine-dark.png)](images/R177-windows-settings-engine-dark.png) |
-| 桌面集成 | [![桌面集成 · 浅色](images/R177-windows-settings-desktop-light.png)](images/R177-windows-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-windows-settings-desktop-dark.png)](images/R177-windows-settings-desktop-dark.png) |
-| 远程设备 | [![远程设备 · 浅色](images/R177-windows-settings-remote-light.png)](images/R177-windows-settings-remote-light.png) | [![远程设备 · 深色](images/R177-windows-settings-remote-dark.png)](images/R177-windows-settings-remote-dark.png) |
-| 社区扩展 | [![社区扩展 · 浅色](images/R177-windows-settings-extensions-light.png)](images/R177-windows-settings-extensions-light.png) | [![社区扩展 · 深色](images/R177-windows-settings-extensions-dark.png)](images/R177-windows-settings-extensions-dark.png) |
-| 模型请求 | [![模型请求 · 浅色](images/R177-windows-settings-model-light.png)](images/R177-windows-settings-model-light.png) | [![模型请求 · 深色](images/R177-windows-settings-model-dark.png)](images/R177-windows-settings-model-dark.png) |
-| 数据目录 | [![数据目录 · 浅色](images/R177-windows-settings-data-light.png)](images/R177-windows-settings-data-light.png) | [![数据目录 · 深色](images/R177-windows-settings-data-dark.png)](images/R177-windows-settings-data-dark.png) |
-| 连接代理 | [![连接代理 · 浅色](images/R177-windows-settings-proxy-light.png)](images/R177-windows-settings-proxy-light.png) | [![连接代理 · 深色](images/R177-windows-settings-proxy-dark.png)](images/R177-windows-settings-proxy-dark.png) |
-| MCP stdio | [![MCP stdio · 浅色](images/R177-windows-settings-mcp-light.png)](images/R177-windows-settings-mcp-light.png) | [![MCP stdio · 深色](images/R177-windows-settings-mcp-dark.png)](images/R177-windows-settings-mcp-dark.png) |
-| 待办 · 未连接 | [![待办 · 未连接 · 浅色](images/R177-windows-todo-light.png)](images/R177-windows-todo-light.png) | [![待办 · 未连接 · 深色](images/R177-windows-todo-dark.png)](images/R177-windows-todo-dark.png) |
-| 传送门 · 暂存服务处理中 | [![传送门 · 暂存服务处理中 · 浅色](images/R177-windows-portal-light.png)](images/R177-windows-portal-light.png) | [![传送门 · 暂存服务处理中 · 深色](images/R177-windows-portal-dark.png)](images/R177-windows-portal-dark.png) |
+| 首页 | [![首页 · 浅色](images/R178-windows-chat-light.png)](images/R178-windows-chat-light.png) | [![首页 · 深色](images/R178-windows-chat-dark.png)](images/R178-windows-chat-dark.png) |
+| 标题菜单 | [![标题菜单 · 浅色](images/R178-windows-menu-light.png)](images/R178-windows-menu-light.png) | [![标题菜单 · 深色](images/R178-windows-menu-dark.png)](images/R178-windows-menu-dark.png) |
+| 外观子菜单 | [![外观子菜单 · 浅色](images/R178-windows-appearance-light.png)](images/R178-windows-appearance-light.png) | [![外观子菜单 · 深色](images/R178-windows-appearance-dark.png)](images/R178-windows-appearance-dark.png) |
+| 应用外观 | [![应用外观 · 浅色](images/R178-windows-appearance-dialog-light.png)](images/R178-windows-appearance-dialog-light.png) | [![应用外观 · 深色](images/R178-windows-appearance-dialog-dark.png)](images/R178-windows-appearance-dialog-dark.png) |
+| 本机引擎已连接 · 桌面集成 | [![本机引擎已连接 · 桌面集成 · 浅色](images/R178-windows-settings-engine-desktop-light.png)](images/R178-windows-settings-engine-desktop-light.png) | [![本机引擎已连接 · 桌面集成 · 深色](images/R178-windows-settings-engine-desktop-dark.png)](images/R178-windows-settings-engine-desktop-dark.png) |
+| 远程设备 · 在线设备列表 | [![远程设备 · 在线设备列表 · 浅色](images/R178-windows-settings-remote-light.png)](images/R178-windows-settings-remote-light.png) | [![远程设备 · 在线设备列表 · 深色](images/R178-windows-settings-remote-dark.png)](images/R178-windows-settings-remote-dark.png) |
+| 社区扩展 | [![社区扩展 · 浅色](images/R178-windows-settings-extensions-light.png)](images/R178-windows-settings-extensions-light.png) | [![社区扩展 · 深色](images/R178-windows-settings-extensions-dark.png)](images/R178-windows-settings-extensions-dark.png) |
+| 模型请求 · 尚无已管理账号 · 1470×1120 | [![模型请求 · 尚无已管理账号 · 1470×1120 · 浅色](images/R178-windows-account-light.png)](images/R178-windows-account-light.png) | [![模型请求 · 尚无已管理账号 · 1470×1120 · 深色](images/R178-windows-account-dark.png)](images/R178-windows-account-dark.png) |
+| 模型账号 · 120% · 1764×1344 | [![模型账号 · 120% · 1764×1344 · 浅色](images/R178-windows-account-zoom120-light.png)](images/R178-windows-account-zoom120-light.png) | [![模型账号 · 120% · 1764×1344 · 深色](images/R178-windows-account-zoom120-dark.png)](images/R178-windows-account-zoom120-dark.png) |
+| 模型账号 · 120% · 滚动后 | [![模型账号 · 120% · 滚动后 · 浅色](images/R178-windows-account-zoom120-scroll-light.png)](images/R178-windows-account-zoom120-scroll-light.png) | [![模型账号 · 120% · 滚动后 · 深色](images/R178-windows-account-zoom120-scroll-dark.png)](images/R178-windows-account-zoom120-scroll-dark.png) |
+| 数据目录 | [![数据目录 · 浅色](images/R178-windows-settings-data-light.png)](images/R178-windows-settings-data-light.png) | [![数据目录 · 深色](images/R178-windows-settings-data-dark.png)](images/R178-windows-settings-data-dark.png) |
+| 连接代理 | [![连接代理 · 浅色](images/R178-windows-settings-proxy-light.png)](images/R178-windows-settings-proxy-light.png) | [![连接代理 · 深色](images/R178-windows-settings-proxy-dark.png)](images/R178-windows-settings-proxy-dark.png) |
+| MCP stdio | [![MCP stdio · 浅色](images/R178-windows-settings-mcp-light.png)](images/R178-windows-settings-mcp-light.png) | [![MCP stdio · 深色](images/R178-windows-settings-mcp-dark.png)](images/R178-windows-settings-mcp-dark.png) |
+| 待办 · 0 项 | [![待办 · 0 项 · 浅色](images/R178-windows-todo-light.png)](images/R178-windows-todo-light.png) | [![待办 · 0 项 · 深色](images/R178-windows-todo-dark.png)](images/R178-windows-todo-dark.png) |
+| 传送门 · 暂存区 0 项 | [![传送门 · 暂存区 0 项 · 浅色](images/R178-windows-portal-light.png)](images/R178-windows-portal-light.png) | [![传送门 · 暂存区 0 项 · 深色](images/R178-windows-portal-dark.png)](images/R178-windows-portal-dark.png) |
 
 ## Linux r7 候选传送门
 
