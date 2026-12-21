@@ -47,6 +47,24 @@
 | 连接代理 | [![连接代理 · 浅色](images/R156-settings-proxy-light.png)](images/R156-settings-proxy-light.png) | [![连接代理 · 深色](images/R156-settings-proxy-dark.png)](images/R156-settings-proxy-dark.png) |
 | MCP stdio | [![MCP stdio · 浅色](images/R156-settings-mcp-light.png)](images/R156-settings-mcp-light.png) | [![MCP stdio · 深色](images/R156-settings-mcp-dark.png)](images/R156-settings-mcp-dark.png) |
 
+## Linux 与 macOS M5 双主题对照
+
+每张图左侧为 Linux，右侧为 macOS M5（[R160 `70d9271ac0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/70d9271ac06071d7b030a01419fbf4fec8982c8c)）。前八组左侧取自 [R156 的 GXDE OS 隔离显示](#新版原窗)，仅模型账号取自 [R160 的 Linux 隔离桌面](#三端模型账号与传送门)。点击对照图放大，或打开对应的 M5 原图。画面使用合成资料，不代表同版逐像素验收。
+
+Linux 首页和菜单带壁纸，M5 为纯色背景。R156 为 1×，M5 为 2×，拼图按栏宽缩放，不能直接比较字号和窗口大小。M5 设置和账号页保留了变暗的父窗口，深色弹窗外沿有明显白边；深色待办圆角外也可见白角。Linux 传送门底部有无法保证置顶的提示，M5 图中没有。
+
+| 状态 · M5 原图尺寸 | 浅色 | 深色 |
+| --- | --- | --- |
+| 首页 · 暂无会话 · 2360×1560 | [![首页 · 暂无会话 · 浅色对照](images/R173-m5-pair-home-light.png)](images/R173-m5-pair-home-light.png) [M5 原图](images/R173-m5-home-light.png) | [![首页 · 暂无会话 · 深色对照](images/R173-m5-pair-home-dark.png)](images/R173-m5-pair-home-dark.png) [M5 原图](images/R173-m5-home-dark.png) |
+| 首页 · 未连接 · 2360×1560 | [![首页 · 未连接 · 浅色对照](images/R173-m5-pair-chat-light.png)](images/R173-m5-pair-chat-light.png) [M5 原图](images/R173-m5-chat-light.png) | [![首页 · 未连接 · 深色对照](images/R173-m5-pair-chat-dark.png)](images/R173-m5-pair-chat-dark.png) [M5 原图](images/R173-m5-chat-dark.png) |
+| 标题菜单 · 2360×1560 | [![标题菜单 · 浅色对照](images/R173-m5-pair-menu-light.png)](images/R173-m5-pair-menu-light.png) [M5 原图](images/R173-m5-menu-light.png) | [![标题菜单 · 深色对照](images/R173-m5-pair-menu-dark.png)](images/R173-m5-pair-menu-dark.png) [M5 原图](images/R173-m5-menu-dark.png) |
+| 外观子菜单 · 2360×1560 | [![外观子菜单 · 浅色对照](images/R173-m5-pair-appearance-light.png)](images/R173-m5-pair-appearance-light.png) [M5 原图](images/R173-m5-appearance-light.png) | [![外观子菜单 · 深色对照](images/R173-m5-pair-appearance-dark.png)](images/R173-m5-pair-appearance-dark.png) [M5 原图](images/R173-m5-appearance-dark.png) |
+| 引擎连接 · 已登录 DSH · 2360×1560 | [![引擎连接 · 已登录 DSH · 浅色对照](images/R173-m5-pair-running-light.png)](images/R173-m5-pair-running-light.png) [M5 原图](images/R173-m5-running-light.png) | [![引擎连接 · 已登录 DSH · 深色对照](images/R173-m5-pair-running-dark.png)](images/R173-m5-pair-running-dark.png) [M5 原图](images/R173-m5-running-dark.png) |
+| 引擎连接 · 未连接 · 2360×1560 | [![引擎连接 · 未连接 · 浅色对照](images/R173-m5-pair-settings-engine-light.png)](images/R173-m5-pair-settings-engine-light.png) [M5 原图](images/R173-m5-settings-engine-light.png) | [![引擎连接 · 未连接 · 深色对照](images/R173-m5-pair-settings-engine-dark.png)](images/R173-m5-pair-settings-engine-dark.png) [M5 原图](images/R173-m5-settings-engine-dark.png) |
+| 传送门 · 0 项 · 840×368 | [![传送门 · 0 项 · 浅色对照](images/R173-m5-pair-online-portal-light.png)](images/R173-m5-pair-online-portal-light.png) [M5 原图](images/R173-m5-online-portal-light.png) | [![传送门 · 0 项 · 深色对照](images/R173-m5-pair-online-portal-dark.png)](images/R173-m5-pair-online-portal-dark.png) [M5 原图](images/R173-m5-online-portal-dark.png) |
+| 待办 · 0 项 · 640×272 | [![待办 · 0 项 · 浅色对照](images/R173-m5-pair-online-todo-light.png)](images/R173-m5-pair-online-todo-light.png) [M5 原图](images/R173-m5-online-todo-light.png) | [![待办 · 0 项 · 深色对照](images/R173-m5-pair-online-todo-dark.png)](images/R173-m5-pair-online-todo-dark.png) [M5 原图](images/R173-m5-online-todo-dark.png) |
+| 模型账号 · 尚无已管理账号 · 2360×1560 | [![模型账号 · 尚无已管理账号 · 浅色对照](images/R173-m5-pair-account-light.png)](images/R173-m5-pair-account-light.png) [M5 原图](images/R173-m5-account-light.png) | [![模型账号 · 尚无已管理账号 · 深色对照](images/R173-m5-pair-account-dark.png)](images/R173-m5-pair-account-dark.png) [M5 原图](images/R173-m5-account-dark.png) |
+
 <a id="windows-模型账号与传送门"></a>
 
 ## 三端模型账号与传送门
