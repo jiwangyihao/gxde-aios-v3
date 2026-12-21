@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QVariant>
 #import <AppKit/AppKit.h>
 
 #if MAC_OS_X_VERSION_MAX_ALLOWED < 101400
@@ -229,6 +230,21 @@ public:
             state->background = state->native.backgroundColor;
             state->opaque = state->native.opaque;
             state->material = [[GXDEPassiveMaterialView alloc] initWithFrame:state->view.frame];
+            // Qt's transparent corners do not clip the sibling material. Stretch
+            // only the mask centre so the radius stays fixed as the list grows.
+            const CGFloat radius = window.property("gxdeBackdropRadius").toReal();
+            if (radius > 0) {
+                const CGFloat side = 2 * radius + 1;
+                NSImage *mask = [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO
+                    drawingHandler:^BOOL(NSRect rect) {
+                        [NSColor.whiteColor setFill];
+                        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:radius yRadius:radius] fill];
+                        return YES;
+                    }];
+                mask.capInsets = NSEdgeInsetsMake(radius, radius, radius, radius);
+                mask.resizingMode = NSImageResizingModeStretch;
+                state->material.maskImage = mask;
+            }
             state->material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             state->material.blendingMode = NSVisualEffectBlendingModeBehindWindow;
             state->material.state = NSVisualEffectStateFollowsWindowActiveState;

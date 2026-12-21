@@ -225,6 +225,14 @@ Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windo
 | --- | --- |
 | [![浅色 · 图片操作与本机服务状态](images/R164-linux-factory-light-image-settled.png)](images/R164-linux-factory-light-image-settled.png) | [![深色 · 语音文件的转写预览](images/R164-linux-factory-night-result.png)](images/R164-linux-factory-night-result.png) |
 
+## 待办圆角（macOS 实机）
+
+R173 · MacBook Air M5，未连接待办主机。浅色和深色窗口的圆角外侧均透明。以下为 2× 窗口原图（640×302），不含桌面背景。
+
+| 浅色 | 深色 |
+| --- | --- |
+| [![macOS 浅色待办 · 未连接](images/R173-macos-todo-light.png)](images/R173-macos-todo-light.png) | [![macOS 深色待办 · 未连接](images/R173-macos-todo-dark.png)](images/R173-macos-todo-dark.png) |
+
 ## 待办主题（服务端隔离）
 
 R165 · [桌面完整版 `401891ba`](https://github.com/jiwangyihao/gxde-aios-v3/commit/401891baaca3d5736c5c193075401c8fd473b1c6) 的待办窗和独立新建表单统一使用 GXTK7 控件与主题。以下为**服务端隔离环境原帧，非实机拍摄**。两组使用不同的合成事项，仅对照外观，不作保存或重启验收。

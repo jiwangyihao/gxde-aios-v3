@@ -60,10 +60,11 @@ GX.ApplicationWindow {
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
+    readonly property real gxdeBackdropRadius: 16
     background: Rectangle {
         color: GX.GxdePalette.dialogBackground
         opacity: placement.backdropActive ? 0.86 : 1.0
-        radius: 16
+        radius: todoWindow.gxdeBackdropRadius
     }
 
     component HeaderButton: ActionIconButton {
