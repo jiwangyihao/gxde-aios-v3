@@ -120,9 +120,10 @@ Native.GXMainWindow {
     }
     // GXMainWindow paints this base, then its full-frame picture, inside the native outer mask.
     windowColor: Colors.frame(Native.GxdeTheme.isDark)
-    // Qt negotiates the alpha visual before the native surface exists. Once created,
-    // clear an undecorated client's complete pixel extent, including fractional-DPR edges.
-    color: !appPlatform.chatSurfaceReady || decorated || (Qt.platform.os === "windows" && blurActive)
+    // On XCB, switching to an opaque clear after creating the ARGB visual makes
+    // Qt request an incompatible RGB GL context. GXMainWindow paints the base.
+    color: Qt.platform.pluginName === "xcb" || !appPlatform.chatSurfaceReady || decorated
+           || (Qt.platform.os === "windows" && blurActive)
            ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: false
