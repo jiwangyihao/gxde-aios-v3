@@ -2,10 +2,13 @@
 """Statically audit a GXDE macOS bundle, including after moving it away from its SDK.
 
 Usage: python3 -B verify.py [--complete | --slim | --computer-use-only | --browser-use-only] BUNDLE.app
+For a local build, use the separate baseline and its SHA-256 from the trusted packager:
+  python3 -B verify.py --complete --local-chromium-baseline FILE --baseline-sha256 HEX BUNDLE.app
 Without a profile flag, identify the installed applications and check each one.
 Prints one JSON receipt. No Qt, Apple tools, GUI, certificate or network required.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +21,7 @@ from macho import MACOS_TARGET, audit_links, check_upstream_member, inspect, ver
 from qt_layout import audit_qt, local
 from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
 from managed_apps import BROWSER_LAUNCHER, PROFILES, add_profile_arguments, excluded_packages, inspect_apps
+from managed_apps import local_chromium_pins
 
 
 APP = 'gxde-aios-desktop'
@@ -103,7 +107,7 @@ def _reject_json_constant(value):
     raise ValueError(f'invalid JSON constant: {value}')
 
 
-def inspect_runtime(root, architecture, *, profile=None):
+def inspect_runtime(root, architecture, *, profile=None, local_pins=None):
     """Inspect the existing managed-host schema and native images without starting them."""
     if architecture != 'arm64':
         raise ValueError('this managed-host verifier supports only the arm64 desktop target')
@@ -150,15 +154,16 @@ def inspect_runtime(root, architecture, *, profile=None):
         installed = json.loads(package.read_text(encoding='utf-8'), parse_constant=_reject_json_constant)
         if not isinstance(installed, dict) or installed.get('name') != name or installed.get('version') != version:
             raise ValueError(f'managed host package {name}: installed manifest does not match declared name and version {version!r}')
-    apps = inspect_apps(root, metadata, profile)
+    apps = inspect_apps(root, metadata, profile, local_pins=local_pins)
     _runtime_links(root, apps, excluded_packages(metadata))
     return {'root': root, 'manifest': manifest, 'metadata': metadata, 'node': node, 'entry': entry,
             'browser': browser, 'apps': apps}
 
 
-def audit_host(contents, *, profile=None):
+def audit_host(contents, *, profile=None, local_pins=None):
     contents = Path(contents).resolve(strict=True)
-    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64', profile=profile)
+    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64',
+                              profile=profile, local_pins=local_pins)
     short = lambda path: path.relative_to(contents).as_posix()
     metadata = runtime['metadata']
     return ({'root': short(runtime['root']), 'manifest': short(runtime['manifest']),
@@ -173,7 +178,7 @@ def audit_host(contents, *, profile=None):
              'engineStarted': False}, runtime)
 
 
-def verify(bundle, *, profile=None):
+def verify(bundle, *, profile=None, local_pins=None):
     bundle = Path(bundle).resolve(strict=True)
     contents = bundle / 'Contents'
     if not bundle.is_dir() or bundle.suffix != '.app' or contents.is_symlink() or not contents.is_dir():
@@ -213,7 +218,7 @@ def verify(bundle, *, profile=None):
         raise ValueError('QML input inventory is missing or invalid')
     toolkit, toolkit_paths = audit_toolkit(contents)
     layout, roots = audit_qt(contents)
-    host, runtime = audit_host(contents, profile=profile)
+    host, runtime = audit_host(contents, profile=profile, local_pins=local_pins)
     if toolkit_paths['plugin'] not in roots:
         raise ValueError('QML import resolver did not select the declared genuine GXTK7 plugin')
     roots = list(dict.fromkeys([*roots, *(toolkit_paths[role] for role in sorted(NATIVE))]))
@@ -226,13 +231,35 @@ def verify(bundle, *, profile=None):
             'codeSignatureChecked': False, 'notarizationChecked': False}
 
 
+def load_baseline(path, expected, bundle):
+    if path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(bundle.resolve()):
+        raise ValueError('local Chromium baseline must be a regular file outside the bundle')
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError('local Chromium baseline SHA-256 mismatch')
+    target = json.loads(data)
+    if not isinstance(target, dict):
+        raise ValueError('invalid local Chromium baseline')
+    pins = local_chromium_pins(target.get('executableSha256'), target.get('treeSha256'))
+    if target != pins['chromiumTargets']['darwin-arm64']:
+        raise ValueError('local Chromium baseline does not match the release target')
+    return pins
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     add_profile_arguments(parser)
+    parser.add_argument('--local-chromium-baseline', type=Path, help='trusted external local build target (complete only)')
+    parser.add_argument('--baseline-sha256', help='independently retained SHA-256 from deploy_complete.py')
     args = parser.parse_args()
     try:
-        result = verify(args.bundle, profile=args.profile)
+        pins = None
+        if args.local_chromium_baseline is not None or args.baseline_sha256 is not None:
+            if args.profile != 'complete' or not args.local_chromium_baseline or not args.baseline_sha256:
+                parser.error('local builds require --complete, --local-chromium-baseline and --baseline-sha256')
+            pins = load_baseline(args.local_chromium_baseline, args.baseline_sha256, args.bundle)
+        result = verify(args.bundle, profile=args.profile, local_pins=pins)
     except (OSError, ValueError, RuntimeError, plistlib.InvalidFileException) as error:
         print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False))
         return 1

@@ -102,8 +102,25 @@ def _browser_tree(directory):
     return digest.hexdigest()
 
 
-def _browser(root, metadata):
+def local_chromium_pins(executable_sha, tree_sha):
+    if not all(isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value)
+               for value in (executable_sha, tree_sha)):
+        raise ValueError('expected local Chromium executable and tree SHA-256')
     pins = read_json(PINS)
+    target = pins['chromiumTargets']['darwin-arm64']
+    version = target['chromiumVersion']
+    pins['chromiumTargets']['darwin-arm64'] = {
+        'chromiumVersion': version, 'folder': target['folder'], 'executable': target['executable'],
+        'url': f'urn:gxde:chromium:darwin-arm64:local:{version}:sha256:{tree_sha}',
+        'treeSha256': tree_sha, 'executableSha256': executable_sha,
+    }
+    return pins
+
+
+def _browser(root, metadata, local_pins=None):
+    pins = read_json(PINS) if local_pins is None else local_pins
+    if local_pins is not None and 'browserSource' not in metadata:
+        raise ValueError('expected a local Chromium build, not Chrome for Testing')
     if 'browserSource' in metadata:
         target = pins.get('chromiumTargets', {}).get('darwin-arm64')
         if not target or metadata['browserSource'] != target['url']:
@@ -201,7 +218,7 @@ def _computer_use(root, metadata):
     return app
 
 
-def inspect_apps(root, metadata, profile):
+def inspect_apps(root, metadata, profile, *, local_pins=None):
     """Validate both the selected applications and the absence of every unselected backend."""
     versions = metadata['versions']
     browser = metadata['browserExecutable'] is not None
@@ -215,7 +232,7 @@ def inspect_apps(root, metadata, profile):
         if os.path.lexists(root / 'node_modules' / name):
             raise ValueError(f'unexpected capability package in the Darwin Host: {name}')
     if browser:
-        apps['chromium'] = _browser(root, metadata)
+        apps['chromium'] = _browser(root, metadata, local_pins)
     elif (any(field in metadata for field in ('browserRevision', 'browserSha256', 'browserTreeSha256', 'browserSource'))
           or 'chromium' in versions or os.path.lexists(root / 'browsers')):
         raise ValueError('Host contains undeclared browser components')
