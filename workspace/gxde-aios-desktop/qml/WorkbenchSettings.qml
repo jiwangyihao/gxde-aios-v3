@@ -547,7 +547,7 @@ GX.GXSettingsDialog {
                     text: qsTr("本次启用隔离浏览器工具")
                     checked: engineSection.owned.browserUseEnabled
                     enabled: engineSection.choosingTools && engineSection.owned.browserUseSupported
-                    onToggled: engineSection.owned.browserUseEnabled = checked
+                    onCheckedChanged: if (enabled) engineSection.owned.browserUseEnabled = checked
                     Accessible.name: text
                     Accessible.description: browserUseHint.text
                 }
@@ -568,7 +568,7 @@ GX.GXSettingsDialog {
                     checked: engineSection.owned.computerUseEnabled
                     enabled: engineSection.choosingTools && engineSection.owned.computerUseSupported
                         && !engineSection.owned.checkingComputerUse
-                    onToggled: engineSection.owned.computerUseEnabled = checked
+                    onCheckedChanged: if (enabled) engineSection.owned.computerUseEnabled = checked
                     Accessible.name: text
                     Accessible.description: computerUseHint.text
                 }
