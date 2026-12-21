@@ -8,7 +8,7 @@
 #include <QSGRenderNode>
 #include <QtGui/qpa/qplatformbackingstore.h>
 #include <QtGui/qpa/qplatformwindow.h>
-#include <QtQuick/private/qquickwindow_p.h>
+#include <QtQuick/private/qsgrenderloop_p.h>
 #include <QtQuick/private/qsgsoftwarerenderloop_p.h>
 #include <xcb/xcb.h>
 
@@ -108,10 +108,13 @@ QSGNode *PortalBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *da
 {
 #ifdef GXDE_PORTAL_XCB_FRAME
     auto *w = window();
-    auto *loop = QQuickWindowPrivate::get(w)->windowManager;
     const auto dpr = w->devicePixelRatio();
-    const bool native = dpr != qRound(dpr) && QGuiApplication::platformName() == QLatin1String("xcb")
-            && loop && loop->inherits("QSGSoftwareRenderLoop");
+    // QQuickWindowPrivate::windowManager moves between Qt minor releases.
+    QSGRenderLoop *loop = nullptr;
+    if (dpr != qRound(dpr) && QGuiApplication::platformName() == QLatin1String("xcb")
+            && w->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
+        loop = QSGRenderLoop::instance();
+    const bool native = loop && loop->inherits("QSGSoftwareRenderLoop");
     if (old && (old->type() == QSGNode::RenderNodeType) != native) {
         delete old;
         old = nullptr;
