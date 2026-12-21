@@ -5,6 +5,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QScopedValueRollback>
 #include <QHash>
+#include <QMimeData>
 #include <QPointer>
 #include <QSet>
 #include <QSocketNotifier>
@@ -24,12 +25,25 @@ namespace {
 template<class T> using XReply = std::unique_ptr<T, decltype(&std::free)>;
 template<class T> XReply<T> reply(T *pointer) { return XReply<T>(pointer, &std::free); }
 
+class GridTextMimeData final : public QMimeData {
+public:
+    mutable bool requested = false;
+protected:
+    QVariant retrieveData(const QString &format, QMetaType type) const override
+    {
+        auto data = QMimeData::retrieveData(format, type);
+        if (format == QLatin1String("text/plain") && data.isValid() && !data.isNull())
+            requested = true;
+        return data;
+    }
+};
+
 // QDrag's key filter only sees keys delivered to this application. After the
 // grid activates another client, keep just Escape on that selected client,
 // using Qt's own XCB queue so a later button release cannot overtake it.
 class GridDrag final : public QAbstractNativeEventFilter {
 public:
-    explicit GridDrag(QDrag &drag) : source(drag.source()) {}
+    explicit GridDrag(QDrag &drag) : source(drag.source()), text(dynamic_cast<GridTextMimeData *>(drag.mimeData())) {}
     ~GridDrag() override
     {
         if (!target_) return;
@@ -83,6 +97,8 @@ public:
     }
 
     const QPointer<QObject> source;
+    const QPointer<GridTextMimeData> text;
+    std::function<void(bool)> finished;
 
 private:
     xcb_connection_t *connection_ = nullptr;
@@ -807,11 +823,58 @@ QMetaObject::Connection gxde::platform::observeManualPortalAbove(ITaskWindows &t
                             std::move(changed), Qt::QueuedConnection);
 }
 
+QMimeData *gxde::platform::createGridTextMimeData()
+{
+    return linuxportal::isWayland() ? new linuxportal::GridTextMimeData : new QMimeData;
+}
+
+bool gxde::platform::deferWindowGridFocus(ITaskWindows &tasks, QWindow *host, const QString &id,
+                                          std::function<void(bool)> finished)
+{
+#ifdef GXDE_PORTAL_WAYLAND
+    auto *gesture = linuxportal::localDrag;
+    if (!host || !gesture || !gesture->text || gesture->source != host || gesture->finished || !host->isActive()
+        || !linuxportal::needsLocalDropFocus(tasks)) return false;
+
+    // wl_data_source does not identify the receiving surface. Never redirect
+    // keys to a chosen tile if another expanded window could have taken the drop.
+    const auto uniquePair = [backend = QPointer<ITaskWindows>(&tasks), id]() -> QString {
+        QList<TaskWindow> live;
+        if (!backend || !backend->list(live)) return {};
+        QString source;
+        bool target = false;
+        for (const auto &w : std::as_const(live)) {
+            if (w.minimized) continue;
+            if (w.id == id && !w.active) target = true;
+            else if (w.active && source.isEmpty()) source = w.id;
+            else return {};
+        }
+        return target ? source : QString{};
+    };
+    const auto source = uniquePair();
+    if (source.isEmpty() || !tasks.activate(id)) return false;
+    gesture->text->requested = false;
+    gesture->finished = [window = QPointer<QWindow>(host), source, uniquePair,
+                         finished = std::move(finished)](bool copied) {
+        finished(copied && window && window->isActive() && uniquePair() == source);
+    };
+    return true;
+#else
+    Q_UNUSED(tasks); Q_UNUSED(host); Q_UNUSED(id); Q_UNUSED(finished);
+    return false;
+#endif
+}
+
 Qt::DropAction gxde::platform::execWindowGridDrag(QDrag &drag, Qt::DropActions actions, Qt::DropAction preferred)
 {
     linuxportal::GridDrag current(drag);
     QScopedValueRollback guard(linuxportal::localDrag, &current);
-    return drag.exec(actions, preferred);
+    QPointer<QDrag> alive(&drag);
+    const auto result = drag.exec(actions, preferred);
+    if (current.finished)
+        current.finished(result == Qt::CopyAction && alive && !alive->target()
+                         && current.text && current.text->requested);
+    return result;
 }
 
 #include "x11.moc"

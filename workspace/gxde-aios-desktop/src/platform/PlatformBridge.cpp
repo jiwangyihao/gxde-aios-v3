@@ -529,6 +529,26 @@ bool PlatformBridge::selectGridWindow(const QString &sessionKey, const QString &
         return false;
     }
 #ifdef GXDE_DESKTOP_WINDOW_GRID
+    if (m_navigation->session && std::any_of(m_navigation->session->rows().cbegin(),
+            m_navigation->session->rows().cend(), [&](const auto &row) { return row.id == id; })
+        && deferWindowGridFocus(*m_navigation->tasks, m_gridWindow, id,
+            [self = QPointer<PlatformBridge>(this), sessionKey, id](bool copied) {
+                // A retired gesture must not clear busy or cancel a newer chooser.
+                if (!self || self->m_gridKey != sessionKey || !self->m_navigation->session) return;
+                self->m_gridBusy = false;
+                if (!copied || self->m_cancelGridRequested) {
+                    self->transitionGrid(GridOperation::Cancel);
+                    return;
+                }
+                // windowsChanged/gridChanged can synchronously start another session.
+                if (self->transitionGrid(GridOperation::Select, id) && self && !self->m_navigation->session
+                    && !self->m_nativeGridActive)
+                    emit self->portalDismissed();
+            })) {
+        m_gridBusy = true;
+        emit gridChanged();
+        return true;
+    }
     return transitionGrid(GridOperation::Select, id);
 #else
     const auto state = m_navigation->tasks->activate(id);

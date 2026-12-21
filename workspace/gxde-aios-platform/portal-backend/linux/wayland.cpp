@@ -228,6 +228,7 @@ public:
         if (connection_.synchronize())
             connection_.synchronize();
     }
+    bool hasDropObserver() const { return observerName_ && connection_.globals.contains(observerName_); }
     bool dropPending(const QString &id) const { return pendingId_ == id; }
     void revokeDrop(const QString &id)
     {
@@ -288,7 +289,7 @@ public:
             return {Code::Unsupported, QStringLiteral("Activation requires one unambiguous compositor seat")};
         revokeDrop(requestedId_);
         zwlr_foreign_toplevel_handle_v1_activate(window->handle, seats_.begin()->second);
-        if (observerName_ && connection_.globals.contains(observerName_)) {
+        if (hasDropObserver()) {
             observer_ = static_cast<gxde_drop_focus_v1 *>(wl_registry_bind(connection_.registry(),
                 observerName_, &gxde_drop_focus_v1_interface, 1));
             static const gxde_drop_focus_v1_listener listener = {
@@ -802,6 +803,11 @@ private:
 
 std::unique_ptr<IDragWatcher> waylandDrag() { return std::make_unique<WaylandDrag>(); }
 std::unique_ptr<ITaskWindows> waylandTasks() { return std::make_unique<WaylandTasks>(); }
+bool needsLocalDropFocus(ITaskWindows &tasks)
+{
+    auto *native = dynamic_cast<WaylandTasks *>(&tasks);
+    return native && !native->hasDropObserver();
+}
 bool waylandDropPending(ITaskWindows &tasks, const QString &id)
 {
     auto *native = dynamic_cast<WaylandTasks *>(&tasks);
