@@ -172,7 +172,7 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 
 ## macOS M5 完整版原窗
 
-`b676b2f6` · Apple M5 · 2×。主窗口和设置面板保留完整父窗口（2360×1560）。前八行未连接 DSH。启动随包引擎后，模型请求页面显示宿主已读取，尚未添加账号；待办从「待办需核对」变为「0 项」。传送门在未连接和连接后均显示空暂存区，不能用它判断连接状态。
+`b676b2f6` · Apple M5 · 2×。主窗口和设置面板保留完整父窗口（2360×1560）。首页、菜单、设置与首次打开的待办均未连接 DSH。设置页使用隔离的测试目录。启动随包引擎后，模型请求页面显示宿主已读取，尚未添加账号；待办从「待办需核对」变为「0 项」。传送门在未连接和连接后均显示空暂存区，不能用它判断连接状态。
 
 | 场景 | 浅色 | 深色 |
 | --- | --- | --- |
@@ -182,7 +182,11 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 引擎连接 | [![引擎连接 · 浅色](images/R177-macos-settings-engine-light.png)](images/R177-macos-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-macos-settings-engine-dark.png)](images/R177-macos-settings-engine-dark.png) |
 | 桌面集成 | [![桌面集成 · 浅色](images/R177-macos-settings-desktop-light.png)](images/R177-macos-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-macos-settings-desktop-dark.png)](images/R177-macos-settings-desktop-dark.png) |
 | 远程设备 | [![远程设备 · 浅色](images/R177-macos-settings-remote-light.png)](images/R177-macos-settings-remote-light.png) | [![远程设备 · 深色](images/R177-macos-settings-remote-dark.png)](images/R177-macos-settings-remote-dark.png) |
+| 社区扩展 | [![社区扩展 · 浅色](images/R177-macos-settings-extensions-light.png)](images/R177-macos-settings-extensions-light.png) | [![社区扩展 · 深色](images/R177-macos-settings-extensions-dark.png)](images/R177-macos-settings-extensions-dark.png) |
 | 模型请求 | [![模型请求 · 浅色](images/R177-macos-settings-model-light.png)](images/R177-macos-settings-model-light.png) | [![模型请求 · 深色](images/R177-macos-settings-model-dark.png)](images/R177-macos-settings-model-dark.png) |
+| 数据目录 | [![数据目录 · 浅色](images/R177-macos-settings-data-light.png)](images/R177-macos-settings-data-light.png) | [![数据目录 · 深色](images/R177-macos-settings-data-dark.png)](images/R177-macos-settings-data-dark.png) |
+| 连接代理 | [![连接代理 · 浅色](images/R177-macos-settings-proxy-light.png)](images/R177-macos-settings-proxy-light.png) | [![连接代理 · 深色](images/R177-macos-settings-proxy-dark.png)](images/R177-macos-settings-proxy-dark.png) |
+| MCP stdio | [![MCP stdio · 浅色](images/R177-macos-settings-mcp-light.png)](images/R177-macos-settings-mcp-light.png) | [![MCP stdio · 深色](images/R177-macos-settings-mcp-dark.png)](images/R177-macos-settings-mcp-dark.png) |
 | 待办 · 未连接 | [![待办 · 未连接 · 浅色](images/R177-macos-todo-light.png)](images/R177-macos-todo-light.png) | [![待办 · 未连接 · 深色](images/R177-macos-todo-dark.png)](images/R177-macos-todo-dark.png) |
 | 已连接 · 暂无会话 | [![已连接 · 暂无会话 · 浅色](images/R177-macos-home-light.png)](images/R177-macos-home-light.png) | [![已连接 · 暂无会话 · 深色](images/R177-macos-home-dark.png)](images/R177-macos-home-dark.png) |
 | 已连接 · 尚无已管理账号 | [![已连接 · 尚无已管理账号 · 浅色](images/R177-macos-account-light.png)](images/R177-macos-account-light.png) | [![已连接 · 尚无已管理账号 · 深色](images/R177-macos-account-dark.png)](images/R177-macos-account-dark.png) |
@@ -201,7 +205,11 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 引擎连接 | [![引擎连接 · 浅色](images/R177-windows-settings-engine-light.png)](images/R177-windows-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-windows-settings-engine-dark.png)](images/R177-windows-settings-engine-dark.png) |
 | 桌面集成 | [![桌面集成 · 浅色](images/R177-windows-settings-desktop-light.png)](images/R177-windows-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-windows-settings-desktop-dark.png)](images/R177-windows-settings-desktop-dark.png) |
 | 远程设备 | [![远程设备 · 浅色](images/R177-windows-settings-remote-light.png)](images/R177-windows-settings-remote-light.png) | [![远程设备 · 深色](images/R177-windows-settings-remote-dark.png)](images/R177-windows-settings-remote-dark.png) |
+| 社区扩展 | [![社区扩展 · 浅色](images/R177-windows-settings-extensions-light.png)](images/R177-windows-settings-extensions-light.png) | [![社区扩展 · 深色](images/R177-windows-settings-extensions-dark.png)](images/R177-windows-settings-extensions-dark.png) |
 | 模型请求 | [![模型请求 · 浅色](images/R177-windows-settings-model-light.png)](images/R177-windows-settings-model-light.png) | [![模型请求 · 深色](images/R177-windows-settings-model-dark.png)](images/R177-windows-settings-model-dark.png) |
+| 数据目录 | [![数据目录 · 浅色](images/R177-windows-settings-data-light.png)](images/R177-windows-settings-data-light.png) | [![数据目录 · 深色](images/R177-windows-settings-data-dark.png)](images/R177-windows-settings-data-dark.png) |
+| 连接代理 | [![连接代理 · 浅色](images/R177-windows-settings-proxy-light.png)](images/R177-windows-settings-proxy-light.png) | [![连接代理 · 深色](images/R177-windows-settings-proxy-dark.png)](images/R177-windows-settings-proxy-dark.png) |
+| MCP stdio | [![MCP stdio · 浅色](images/R177-windows-settings-mcp-light.png)](images/R177-windows-settings-mcp-light.png) | [![MCP stdio · 深色](images/R177-windows-settings-mcp-dark.png)](images/R177-windows-settings-mcp-dark.png) |
 | 待办 · 未连接 | [![待办 · 未连接 · 浅色](images/R177-windows-todo-light.png)](images/R177-windows-todo-light.png) | [![待办 · 未连接 · 深色](images/R177-windows-todo-dark.png)](images/R177-windows-todo-dark.png) |
 | 传送门 · 暂存服务处理中 | [![传送门 · 暂存服务处理中 · 浅色](images/R177-windows-portal-light.png)](images/R177-windows-portal-light.png) | [![传送门 · 暂存服务处理中 · 深色](images/R177-windows-portal-dark.png)](images/R177-windows-portal-dark.png) |
 
