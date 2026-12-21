@@ -166,6 +166,35 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 链接名称与原网址 | [![链接名称与原网址 · 浅色](images/R177-linux-r6-portal-link-name-light.png)](images/R177-linux-r6-portal-link-name-light.png) | [![链接名称与原网址 · 深色](images/R177-linux-r6-portal-link-name-dark.png)](images/R177-linux-r6-portal-link-name-dark.png) |
 | 仅选中图片原件 | [![仅选中图片原件 · 浅色](images/R177-linux-r6-portal-image-original-light.png)](images/R177-linux-r6-portal-image-original-light.png) | [![仅选中图片原件 · 深色](images/R177-linux-r6-portal-image-original-dark.png)](images/R177-linux-r6-portal-image-original-dark.png) |
 
+## Linux r7 候选传送门
+
+`0.1.0+r177.full1` 完整包，Ubuntu 26.04、Qt 6.10.2、私有 Xvfb 和 Openbox。以下均为 1.75× 应用原窗，不是 r6 原图或 GXDE OS 实机验收。
+
+在 96 DPI 显示上分别使用 Qt Quick 软件绘制与 OpenGL（软件渲染）。两组都能打开 734×322 的传送门，并调整到 850×450；同环境下 r6 启动时崩溃。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 软件绘制 · 启动 | [![软件绘制 · 启动 · 浅色](images/R177-linux-r7-portal-software-first-light.png)](images/R177-linux-r7-portal-software-first-light.png) | [![软件绘制 · 启动 · 深色](images/R177-linux-r7-portal-software-first-dark.png)](images/R177-linux-r7-portal-software-first-dark.png) |
+| 软件绘制 · 调整窗口后 | [![软件绘制 · 调整窗口后 · 浅色](images/R177-linux-r7-portal-software-resized-light.png)](images/R177-linux-r7-portal-software-resized-light.png) | [![软件绘制 · 调整窗口后 · 深色](images/R177-linux-r7-portal-software-resized-dark.png)](images/R177-linux-r7-portal-software-resized-dark.png) |
+| OpenGL · 启动 | [![OpenGL · 启动 · 浅色](images/R177-linux-r7-portal-opengl-first-light.png)](images/R177-linux-r7-portal-opengl-first-light.png) | [![OpenGL · 启动 · 深色](images/R177-linux-r7-portal-opengl-first-dark.png)](images/R177-linux-r7-portal-opengl-first-dark.png) |
+| OpenGL · 调整窗口后 | [![OpenGL · 调整窗口后 · 浅色](images/R177-linux-r7-portal-opengl-resized-light.png)](images/R177-linux-r7-portal-opengl-resized-light.png) | [![OpenGL · 调整窗口后 · 深色](images/R177-linux-r7-portal-opengl-resized-dark.png)](images/R177-linux-r7-portal-opengl-resized-dark.png) |
+
+在 168 DPI 显示上使用软件绘制。空暂存区在连接前后都显示「0 项」。选中 `sample.png` 后，中文展开为 734×660，英文为 734×712；移出窗口后均收紧到 560×266，返回后恢复原高度。`en` 和 `zh-cn` 为字体回退设置。键盘预览返回时保留蓝色焦点框，鼠标返回与初次选中相同。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 本地暂存 · 0 项 | [![本地暂存 · 0 项 · 浅色](images/R177-linux-r7-portal-offline-light.png)](images/R177-linux-r7-portal-offline-light.png) | [![本地暂存 · 0 项 · 深色](images/R177-linux-r7-portal-offline-dark.png)](images/R177-linux-r7-portal-offline-dark.png) |
+| 键盘打开预览后返回 | [![键盘打开预览后返回 · 浅色](images/R177-linux-r7-portal-focus-keyboard-return-light.png)](images/R177-linux-r7-portal-focus-keyboard-return-light.png) | [![键盘打开预览后返回 · 深色](images/R177-linux-r7-portal-focus-keyboard-return-dark.png)](images/R177-linux-r7-portal-focus-keyboard-return-dark.png) |
+| 紧凑态 · 键盘焦点 | [![紧凑态 · 键盘焦点 · 浅色](images/R177-linux-r7-portal-focus-compact-keyboard-light.png)](images/R177-linux-r7-portal-focus-compact-keyboard-light.png) | [![紧凑态 · 键盘焦点 · 深色](images/R177-linux-r7-portal-focus-compact-keyboard-dark.png)](images/R177-linux-r7-portal-focus-compact-keyboard-dark.png) |
+| 中文 · en · 选中与返回 | [![中文 · en · 选中与返回 · 浅色](images/R177-linux-r7-portal-zh_CN-en-selected-light.png)](images/R177-linux-r7-portal-zh_CN-en-selected-light.png) | [![中文 · en · 选中与返回 · 深色](images/R177-linux-r7-portal-zh_CN-en-selected-dark.png)](images/R177-linux-r7-portal-zh_CN-en-selected-dark.png) |
+| 中文 · en · 紧凑 | [![中文 · en · 紧凑 · 浅色](images/R177-linux-r7-portal-zh_CN-en-compact-light.png)](images/R177-linux-r7-portal-zh_CN-en-compact-light.png) | [![中文 · en · 紧凑 · 深色](images/R177-linux-r7-portal-zh_CN-en-compact-dark.png)](images/R177-linux-r7-portal-zh_CN-en-compact-dark.png) |
+| 中文 · zh-cn · 选中与返回 | [![中文 · zh-cn · 选中与返回 · 浅色](images/R177-linux-r7-portal-zh_CN-zh-cn-selected-light.png)](images/R177-linux-r7-portal-zh_CN-zh-cn-selected-light.png) | [![中文 · zh-cn · 选中与返回 · 深色](images/R177-linux-r7-portal-zh_CN-zh-cn-selected-dark.png)](images/R177-linux-r7-portal-zh_CN-zh-cn-selected-dark.png) |
+| 中文 · zh-cn · 紧凑 | [![中文 · zh-cn · 紧凑 · 浅色](images/R177-linux-r7-portal-zh_CN-zh-cn-compact-light.png)](images/R177-linux-r7-portal-zh_CN-zh-cn-compact-light.png) | [![中文 · zh-cn · 紧凑 · 深色](images/R177-linux-r7-portal-zh_CN-zh-cn-compact-dark.png)](images/R177-linux-r7-portal-zh_CN-zh-cn-compact-dark.png) |
+| 英文 · en · 选中与返回 | [![英文 · en · 选中与返回 · 浅色](images/R177-linux-r7-portal-en_US-en-selected-light.png)](images/R177-linux-r7-portal-en_US-en-selected-light.png) | [![英文 · en · 选中与返回 · 深色](images/R177-linux-r7-portal-en_US-en-selected-dark.png)](images/R177-linux-r7-portal-en_US-en-selected-dark.png) |
+| 英文 · en · 紧凑 | [![英文 · en · 紧凑 · 浅色](images/R177-linux-r7-portal-en_US-en-compact-light.png)](images/R177-linux-r7-portal-en_US-en-compact-light.png) | [![英文 · en · 紧凑 · 深色](images/R177-linux-r7-portal-en_US-en-compact-dark.png)](images/R177-linux-r7-portal-en_US-en-compact-dark.png) |
+| 英文 · zh-cn · 选中与返回 | [![英文 · zh-cn · 选中与返回 · 浅色](images/R177-linux-r7-portal-en_US-zh-cn-selected-light.png)](images/R177-linux-r7-portal-en_US-zh-cn-selected-light.png) | [![英文 · zh-cn · 选中与返回 · 深色](images/R177-linux-r7-portal-en_US-zh-cn-selected-dark.png)](images/R177-linux-r7-portal-en_US-zh-cn-selected-dark.png) |
+| 英文 · zh-cn · 紧凑 | [![英文 · zh-cn · 紧凑 · 浅色](images/R177-linux-r7-portal-en_US-zh-cn-compact-light.png)](images/R177-linux-r7-portal-en_US-zh-cn-compact-light.png) | [![英文 · zh-cn · 紧凑 · 深色](images/R177-linux-r7-portal-en_US-zh-cn-compact-dark.png)](images/R177-linux-r7-portal-en_US-zh-cn-compact-dark.png) |
+
 ## 历次版本与平台对照
 
 以下各组保留采集时的版本和环境，包括旧版修复前后对照、候选包和独立外观窗口，不代表当前发行包。

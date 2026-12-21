@@ -80,6 +80,8 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 [会话草稿与任务删除](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#会话与自动化任务) · [暂存区排序、拖出与窗口恢复](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#暂存区与窗口恢复) · [图片预览与键盘回焦](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#传送门与图片预览) · [连续拖动与单跳投递对照](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#窗口跃迁与投递) · [网页语音草稿](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#网页语音输入)
 
+[Linux r7 候选：1.75× 传送门、调窗与预览回焦](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#linux-r7-候选传送门)
+
 [历史图库：各平台原窗、受测版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#历次版本与平台对照)
 
 <details>
