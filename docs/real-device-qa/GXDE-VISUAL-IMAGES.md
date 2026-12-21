@@ -193,6 +193,15 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 已连接 · 待办 0 项 | [![已连接 · 待办 0 项 · 浅色](images/R177-macos-online-todo-light.png)](images/R177-macos-online-todo-light.png) | [![已连接 · 待办 0 项 · 深色](images/R177-macos-online-todo-dark.png)](images/R177-macos-online-todo-dark.png) |
 | 传送门 · 暂存区 0 项 | [![传送门 · 暂存区 0 项 · 浅色](images/R177-macos-online-portal-light.png)](images/R177-macos-online-portal-light.png) | [![传送门 · 暂存区 0 项 · 深色](images/R177-macos-online-portal-dark.png)](images/R177-macos-online-portal-dark.png) |
 
+### 模型请求 · 默认字号滚动对照
+
+同一完整 ZIP 的「应用外观」和工作台设置均未提供独立字号选项。以下使用默认字号，未调整整体缩放，**未验证 24 px 大字号**。打开「添加账号」后未填写或保存任何内容。向下滚动后，左侧仍高亮「模型请求」，右侧可见「保存输出上限」、数据目录和连接代理。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 添加账号 · 空表单 | [![空表单 · 浅色](images/R178-macos-form-light.png)](images/R178-macos-form-light.png) | [![空表单 · 深色](images/R178-macos-form-dark.png)](images/R178-macos-form-dark.png) |
+| 向下滚动后 | [![模型请求滚动后 · 浅色](images/R178-macos-account-scroll-light.png)](images/R178-macos-account-scroll-light.png) | [![模型请求滚动后 · 深色](images/R178-macos-account-scroll-dark.png)](images/R178-macos-account-scroll-dark.png) |
+
 ## Windows x64 完整版原窗
 
 `3bd9581e` · 168 DPI · 非输入私有桌面。下图是应用窗口，不是前台毛玻璃实拍。模型请求页尚未连接宿主，不能据此判断账号数量。传送门仍显示「暂存服务处理中」，不是读取完成后的空列表。
