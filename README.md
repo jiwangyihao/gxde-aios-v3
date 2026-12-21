@@ -64,7 +64,26 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 ## 桌面界面
 
-[R148 历史图库：GXDE OS 原窗、受测版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#新版原窗)
+[Linux amd64 r6 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r6) · 服务器隔离 X11 原窗。山景由应用加载，待办使用合成事项。[查看设置、菜单、缩放和待办全过程](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#linux-r6-原窗)
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 山景 · 已连接 · 暂无会话 | [![山景 · 已连接 · 暂无会话 · 浅色](docs/real-device-qa/images/R177-linux-r6-landscape-home-light.png)](docs/real-device-qa/images/R177-linux-r6-landscape-home-light.png) | [![山景 · 已连接 · 暂无会话 · 深色](docs/real-device-qa/images/R177-linux-r6-landscape-home-dark.png)](docs/real-device-qa/images/R177-linux-r6-landscape-home-dark.png) |
+| 已连接 · 模型账号 | [![已连接 · 模型账号 · 浅色](docs/real-device-qa/images/R177-linux-r6-account-light.png)](docs/real-device-qa/images/R177-linux-r6-account-light.png) | [![已连接 · 模型账号 · 深色](docs/real-device-qa/images/R177-linux-r6-account-dark.png)](docs/real-device-qa/images/R177-linux-r6-account-dark.png) |
+| 重启桌面后读回 | [![重启桌面后读回 · 浅色](docs/real-device-qa/images/R177-linux-r6-todo-cold-light.png)](docs/real-device-qa/images/R177-linux-r6-todo-cold-light.png) | [![重启桌面后读回 · 深色](docs/real-device-qa/images/R177-linux-r6-todo-cold-dark.png)](docs/real-device-qa/images/R177-linux-r6-todo-cold-dark.png) |
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 提问卡 · 两项均未选 | [![提问卡 · 两项均未选 · 浅色](docs/real-device-qa/images/R177-linux-r6-question-unselected-light.png)](docs/real-device-qa/images/R177-linux-r6-question-unselected-light.png) | [![提问卡 · 两项均未选 · 深色](docs/real-device-qa/images/R177-linux-r6-question-unselected-dark.png)](docs/real-device-qa/images/R177-linux-r6-question-unselected-dark.png) |
+| 批量菜单 | [![批量菜单 · 浅色](docs/real-device-qa/images/R177-linux-r6-portal-batch-light.png)](docs/real-device-qa/images/R177-linux-r6-portal-batch-light.png) | [![批量菜单 · 深色](docs/real-device-qa/images/R177-linux-r6-portal-batch-dark.png)](docs/real-device-qa/images/R177-linux-r6-portal-batch-dark.png) |
+| 松手前 · 收件窗高亮 | [![松手前 · 收件窗高亮 · 浅色](docs/real-device-qa/images/R177-linux-r6-grid-continuous-selection-light.png)](docs/real-device-qa/images/R177-linux-r6-grid-continuous-selection-light.png) | [![松手前 · 收件窗高亮 · 深色](docs/real-device-qa/images/R177-linux-r6-grid-continuous-selection-dark.png)](docs/real-device-qa/images/R177-linux-r6-grid-continuous-selection-dark.png) |
+
+[会话草稿与任务删除](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#会话与自动化任务) · [暂存区排序、拖出与窗口恢复](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#暂存区与窗口恢复) · [图片预览与键盘回焦](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#传送门与图片预览) · [连续拖动与单跳投递对照](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#窗口跃迁与投递) · [网页语音草稿](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#网页语音输入)
+
+[历史图库：各平台原窗、受测版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#历次版本与平台对照)
+
+<details>
+<summary>历史对照：聊天输入框与 GXDE OS 实机记录</summary>
 
 ### 聊天输入框（历史隔离图）
 
@@ -82,6 +101,8 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 切换会话后，输入框分别显示[会话 A 的草稿](docs/real-device-qa/images/R135-composer-chat-draft-alpha.png)和[会话 B 的草稿](docs/real-device-qa/images/R135-composer-chat-draft-bravo.png)。
 
 ## GXDE OS 实机界面
+
+以下为历次 GXDE OS 实机记录，保留原受测版本。上方 Linux r6 的隔离原窗不替代这些实测。
 
 ![提问卡：两项均未选](docs/real-device-qa/images/current-chat-question-unselected.png)
 
@@ -139,6 +160,8 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 [回执丢失与跨会话重连](docs/real-device-qa/PROGRESS.md#回执丢失与跨会话重连)：连接恢复后不重复发送。切换会话时，[B 的草稿](docs/real-device-qa/images/current-chat-reconnect-bravo.png)和 [A 的草稿](docs/real-device-qa/images/current-chat-reconnect-alpha.png)分别保留。
 
+</details>
+
 <details>
 <summary>已通过完整实机验收的功能</summary>
 
@@ -147,6 +170,19 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 </details>
 
 ## 本地媒体与自动化任务
+
+Linux r6 在处理每个文件前单独确认。[转写、去背景、人声分离的结果与重开原图](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#离线媒体处理与重开) · [图片和音频操作](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#内容工厂与预览)
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 去背景 · 逐文件确认 | [![去背景 · 逐文件确认 · 浅色](docs/real-device-qa/images/R177-linux-r6-background-confirm-light.png)](docs/real-device-qa/images/R177-linux-r6-background-confirm-light.png) | [![去背景 · 逐文件确认 · 深色](docs/real-device-qa/images/R177-linux-r6-background-confirm-dark.png)](docs/real-device-qa/images/R177-linux-r6-background-confirm-dark.png) |
+| 提取人声 · 逐文件确认 | [![提取人声 · 逐文件确认 · 浅色](docs/real-device-qa/images/R177-linux-r6-vocals-confirm-light.png)](docs/real-device-qa/images/R177-linux-r6-vocals-confirm-light.png) | [![提取人声 · 逐文件确认 · 深色](docs/real-device-qa/images/R177-linux-r6-vocals-confirm-dark.png)](docs/real-device-qa/images/R177-linux-r6-vocals-confirm-dark.png) |
+| 删除在途任务前确认 | [![删除在途任务前确认 · 浅色](docs/real-device-qa/images/R177-linux-r6-schedule-delete-light.png)](docs/real-device-qa/images/R177-linux-r6-schedule-delete-light.png) | [![删除在途任务前确认 · 深色](docs/real-device-qa/images/R177-linux-r6-schedule-delete-dark.png)](docs/real-device-qa/images/R177-linux-r6-schedule-delete-dark.png) |
+
+[查看删除任务后保留的普通消息和相邻任务回复](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#会话与自动化任务)
+
+<details>
+<summary>历史对照：早期媒体候选与任务删除</summary>
 
 以下为 `a61c5e98` 同包候选 `0.1.0+r129.mediajoin1` 在 Debian 13 独立私有 X11 安装态的原窗，不是 GXDE OS 实机或公开 r2 的新能力。
 
@@ -157,6 +193,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 候选通过离线模型识别主体去背景，并用 Demucs 分离单/双声道 WAV 人声；[音视频转写预览](docs/real-device-qa/images/mediajoin-transcript-preview.png)与[菜单、结果、缺模型和超限范围](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#离线媒体新同包候选)另列。公开 r2 仍是纯色背景移除与立体声居中提取，不因这组候选图扩大能力。
 
 [确认删除任务](docs/real-device-qa/images/linux-schedule-delete.png)会停止该任务的排队和在途执行，已完成的操作不会撤销。[普通消息和相邻任务的回复仍在](docs/real-device-qa/images/current-schedule-retained.png)。
+
+</details>
 
 
 <details>
@@ -200,6 +238,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 
 多根工作区先选择文件夹，再查看 VS Code 的只读差异。“仅允许一次”只批准当前修改。等状态栏的“GXDE AIOS 正在处理提问”消失后，再次提问可重新选择文件夹。[工作区切换实测](docs/real-device-qa/PROGRESS.md#vs-code-工作区编辑)。
 
+历史实机对照：
+
 ![GXDE OS 实机：VS Code 中确认 Cedar-B 工作区 note.txt 的差异](docs/real-device-qa/images/linux-vscode-accepted-preview.png)
 
 ## 跨平台完整桌面（0.1.0）
@@ -210,6 +250,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F010、F011、F01
 - **Windows x64 完整桌面 0.1.0：** **[下载便携 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip)** · [SHA-256](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64.zip.sha256) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-windows-x64-v0.1.0/gxde-aios-desktop-0.1.0-windows-x64-source.tar.gz)（未签名，含聊天/传送门/待办与随包 Node/DSH 宿主，[实测与校验](docs/real-device-qa/PROGRESS.md#windows-x64-完整桌面-010) · [20 张实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-完整桌面010)）
 - **macOS arm64 0.1.0 r3 精简版：** [下载 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r3/GXDE-AIOS-0.1.0-r3-macos-arm64-slim.zip) · [校验清单](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r3/SHA256SUMS) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r3/GXDE-AIOS-0.1.0-r3-macos-arm64-slim-sources.tar.gz) · [更正后的第三方许可](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r3/THIRD-PARTY-LICENSES-ADDENDUM-CORRECTED.txt)（[单独校验](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r3/THIRD-PARTY-LICENSES-ADDENDUM-CORRECTED.txt.sha256)）。不含受管浏览器和电脑控制驱动。应用仅本地签名，未经 Apple 公证。[安装与实测范围](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r3)。
 - **macOS arm64 0.1.0 r2：** [下载完整 ZIP](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64.zip) · [校验](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/SHA256SUMS) · [对应源码](https://github.com/jiwangyihao/gxde-aios-v3/releases/download/gxde-aios-desktop-macos-arm64-v0.1.0-r2/GXDE-AIOS-0.1.0-r2-macos-arm64-sources.tar.gz) · [M5 实测范围](docs/real-device-qa/PROGRESS.md#macos-arm64-完整桌面-010)。部署目标 14.0，实测 macOS 27.2.1。本地签名，未经 Apple 公证。
+
+以下 Windows 和 macOS 原图对应上述早期完整包，非 Linux r6 的跨平台对照。
 
 | Windows 完整桌面：12 DIP 前台毛玻璃 | 同包离线回环：本地 DSH 助手回复 |
 | --- | --- |
