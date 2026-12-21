@@ -1,0 +1,41 @@
+Subject: [PATCH] data-device: cancel an active drag on Escape
+
+The drag grab consumes keyboard events, so neither client can cancel the
+operation on Escape. Destroy the source as for a rejected pointer drop:
+this sends cancelled and the source destroy listener ends the grabs.
+A local drag can have no source. Never revoke a drop already performed
+while another pointer button is still down.
+
+--- a/types/data_device/wlr_drag.c
++++ b/types/data_device/wlr_drag.c
+@@ -6,6 +6,7 @@
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_data_device.h>
++#include <wlr/types/wlr_keyboard.h>
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/util/log.h>
+ #include "types/wlr_data_device.h"
+@@ -335,7 +336,21 @@
+ 
+ static void drag_handle_keyboard_key(struct wlr_seat_keyboard_grab *grab,
+ 		uint32_t time, uint32_t key, uint32_t state) {
+-	// no keyboard input during drags
++	struct wlr_drag *drag = grab->data;
++	if (state != WL_KEYBOARD_KEY_STATE_PRESSED || drag->dropped) {
++		return;
++	}
++	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(grab->seat);
++	if (!keyboard || !keyboard->xkb_state ||
++			xkb_state_key_get_one_sym(keyboard->xkb_state, key + 8) != XKB_KEY_Escape) {
++		return;
++	}
++
++	if (drag->source) {
++		wlr_data_source_destroy(drag->source);
++	} else {
++		drag_destroy(drag);
++	}
+ }
+ 
+ static void drag_handle_keyboard_modifiers(struct wlr_seat_keyboard_grab *grab,

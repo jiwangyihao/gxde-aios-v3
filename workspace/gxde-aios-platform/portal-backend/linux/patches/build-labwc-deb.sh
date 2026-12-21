@@ -37,14 +37,18 @@ cd "$src"
 patch=labwc-0.8.3-dnd-focus.patch
 wlr_patch=wlroots-0.18.2-offer-finish.patch
 cp "$here/$patch" "$here/$wlr_patch" debian/patches/
+escape_patch=wlroots-0.18.2-dnd-escape.patch
+# The standalone patch targets the wlroots tree, vendored here under wlroots/.
+sed 's|^--- a/|--- a/wlroots/|; s|^+++ b/|+++ b/wlroots/|' "$here/$escape_patch" > "debian/patches/$escape_patch"
 # Include the same protocol definition used by the desktop in the source package.
 xml=gxde-drop-focus-v1.xml
 diff -u --label /dev/null --label "b/protocols/$xml" /dev/null "$here/../protocols/$xml" >> "debian/patches/$patch" || test "$?" = 1
-printf '%s\n' "$patch" "$wlr_patch" > debian/patches/series
+printf '%s\n' "$patch" "$wlr_patch" "$escape_patch" > debian/patches/series
 cat > debian/changelog <<'EOF'
-gxde-labwc (0.8.3-1+gxde4) trixie; urgency=medium
+gxde-labwc (0.8.3-1+gxde5) trixie; urgency=medium
 
   * Link private wlroots 0.18.2 and focus only on validated offer finish.
+  * Cancel pending drags on Escape in the wlroots keyboard grab.
 
  -- GXDE AIOS <local-build@invalid>  Mon, 21 Dec 2026 00:00:00 +0800
 EOF
