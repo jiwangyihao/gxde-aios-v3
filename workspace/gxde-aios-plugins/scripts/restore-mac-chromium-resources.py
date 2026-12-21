@@ -2,8 +2,8 @@
 """Restore local Mac_Arm 1681088 chrome inputs after MacSource/RESTORE.txt.
 
 Use Python 3.11+ and the verified, xz-decoded official base.tar. Without
---only, select all listed tar resources. --metal-zip additionally opts into
-precompiled Metal data from the separate DEPS package. Never ship this tree.
+--only, select all listed tar resources. Optional CIPD zips supply Metal
+data and the DevTools mac-arm64 esbuild host tool. Never ship this tree.
 """
 
 import argparse
@@ -20,6 +20,11 @@ DEPS_SHA = '8e2163378d9fd7e1c2bb9956246e2d523faa70583c5a8ba978077b48fdbe2748'
 METAL = 'ui/gl/resources/angle-metal/gpu_shader_cache.bin'
 METAL_ZIP_SHA = '4b414f3952ab81a8aacae476d1248788fa2b2e061ecf6f5b7f011d281a1b50c3'
 METAL_SHA = 'd3fc3a27c1d9a651f5d470e0f6ef2e06094ec5ad58c68b497b22b312442fdb8d'
+DEVTOOLS = 'third_party/devtools-frontend/src'
+DEVTOOLS_DEPS_SHA = '2b1cddb9dc216b67f59dfbd596bcd1a7ac02385134a5885b841ce2b4a0f571ff'
+ESBUILD = f'{DEVTOOLS}/third_party/esbuild/esbuild'
+ESBUILD_ZIP_SHA = 'f9801c81788b15756909420d7d03d97e55c15c56eb0829f2ecc938a5e8eb4233'
+ESBUILD_SHA = 'ebd1cf6592e93cca856c064897a8b043104ed500db268b61311581f4640288ea'
 
 
 def verify(stream, expected):
@@ -65,6 +70,8 @@ def main():
     parser.add_argument('index', type=Path, help='MacSource/omitted.jsonl')
     parser.add_argument('--only', action='append', help='exact listed tar path; repeatable')
     parser.add_argument('--metal-zip', type=Path, help='local angle-metal-shader-libraries CIPD zip')
+    parser.add_argument('--esbuild-zip', type=Path,
+                        help='infra/3pp/tools/esbuild/mac-arm64 CIPD zip, version:3@0.25.1.chromium.2')
     args = parser.parse_args()
     root = args.root.resolve(strict=True)
     with (root / 'DEPS').open('rb') as deps:
@@ -76,7 +83,7 @@ def main():
     if selected - allowed:
         parser.error(f'Not a listed chrome resource: {sorted(selected - allowed)}')
 
-    total = len(selected) + bool(args.metal_zip)
+    total = len(selected) + bool(args.metal_zip) + bool(args.esbuild_zip)
     written = 0
     with args.baseline.open('rb') as source:
         for path, offset, length, digest in records(args.index, selected):
@@ -88,11 +95,21 @@ def main():
                         or archive.offset != offset + length):
                     raise SystemExit(f'Wrong tar record: {path}')
                 written += install(root, path, archive.extractfile(member).read(), digest)
-    if args.metal_zip:
-        with args.metal_zip.open('rb') as package:
-            verify(package, METAL_ZIP_SHA)
+    if args.esbuild_zip:
+        with (root / DEVTOOLS / 'DEPS').open('rb') as deps:
+            verify(deps, DEVTOOLS_DEPS_SHA)
+    for package_path, package_sha, path, digest in (
+        (args.metal_zip, METAL_ZIP_SHA, METAL, METAL_SHA),
+        (args.esbuild_zip, ESBUILD_ZIP_SHA, ESBUILD, ESBUILD_SHA),
+    ):
+        if not package_path:
+            continue
+        with package_path.open('rb') as package:
+            verify(package, package_sha)
             with zipfile.ZipFile(package) as archive:
-                written += install(root, METAL, archive.read(Path(METAL).name), METAL_SHA)
+                written += install(root, path, archive.read(Path(path).name), digest)
+        if path == ESBUILD and not (root / path).stat().st_mode & 0o100:
+            (root / path).chmod(0o755)
     print(f'{written} restored, {total - written} already verified')
 
 
