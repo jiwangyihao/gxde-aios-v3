@@ -64,6 +64,14 @@ Linux 首页和菜单带壁纸，M5 为纯色背景。R156 为 1×，M5 为 2×�
 | 传送门 · 0 项 · 840×368 | [![传送门 · 0 项 · 浅色对照](images/R173-m5-pair-online-portal-light.png)](images/R173-m5-pair-online-portal-light.png) [M5 原图](images/R173-m5-online-portal-light.png) | [![传送门 · 0 项 · 深色对照](images/R173-m5-pair-online-portal-dark.png)](images/R173-m5-pair-online-portal-dark.png) [M5 原图](images/R173-m5-online-portal-dark.png) |
 | 待办 · 0 项 · 640×272 | [![待办 · 0 项 · 浅色对照](images/R173-m5-pair-online-todo-light.png)](images/R173-m5-pair-online-todo-light.png) [M5 原图](images/R173-m5-online-todo-light.png) | [![待办 · 0 项 · 深色对照](images/R173-m5-pair-online-todo-dark.png)](images/R173-m5-pair-online-todo-dark.png) [M5 原图](images/R173-m5-online-todo-dark.png) |
 | 模型账号 · 尚无已管理账号 · 2360×1560 | [![模型账号 · 尚无已管理账号 · 浅色对照](images/R173-m5-pair-account-light.png)](images/R173-m5-pair-account-light.png) [M5 原图](images/R173-m5-account-light.png) | [![模型账号 · 尚无已管理账号 · 深色对照](images/R173-m5-pair-account-dark.png)](images/R173-m5-pair-account-dark.png) [M5 原图](images/R173-m5-account-dark.png) |
+### macOS · 工作台设置与模型账号
+
+**R173 · Apple M5 前台实拍**。桌面应用未连接 DSH。引擎连接和模型账号位于同一张设置面板，切换页面时外框不变。原图保留背后的聊天窗口（2360×1560 像素）。
+
+| 设置页 | 浅色 | 深色 |
+| --- | --- | --- |
+| 引擎连接 | [![M5 引擎连接 · 浅色](images/R173-macos-settings-engine-light.png)](images/R173-macos-settings-engine-light.png) | [![M5 引擎连接 · 深色](images/R173-macos-settings-engine-dark.png)](images/R173-macos-settings-engine-dark.png) |
+| 模型请求 · 模型账号 | [![M5 模型账号 · 浅色](images/R173-macos-account-light.png)](images/R173-macos-account-light.png) | [![M5 模型账号 · 深色](images/R173-macos-account-dark.png)](images/R173-macos-account-dark.png) |
 
 <a id="windows-模型账号与传送门"></a>
 

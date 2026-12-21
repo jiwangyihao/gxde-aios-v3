@@ -22,6 +22,13 @@ GX.GXSettingsDialog {
     title: qsTr("工作台设置")
     translationContext: "WorkbenchSettings"
     enableBlurWindow: false
+    // Cocoa supplies the sheet's shadow and clips its corners. Transparent
+    // margins inside the sheet expose the native background instead.
+    Binding {
+        when: Qt.platform.os === "osx"
+        settingsDialog.shadowRadius: 0
+        settingsDialog.windowRadius: 0
+    }
     frameWidth: Math.max(1, Math.min(840, shell.width - 2 * shadowRadius))
     frameHeight: Math.max(1, Math.min(640, shell.height - 2 * shadowRadius))
 
