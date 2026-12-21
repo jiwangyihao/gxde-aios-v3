@@ -6,7 +6,7 @@
 
 首页和菜单的窗口背景由应用加载：[Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未在截图上叠加壁纸或拼接窗口。
 
-[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [传送门行高](#linux-传送门行高服务端隔离) · [待办主题](#待办主题服务端隔离) · [历史截图](#历史截图)
+[已连接本机引擎](#已连接本机引擎) · [未连接与标题菜单](#未连接与标题菜单) · [Linux 聊天黑屏修复](#linux-聊天首页xcb-黑屏修复服务端隔离) · [工作台设置](#工作台设置) · [三端模型账号与传送门](#三端模型账号与传送门) · [传送门行高](#linux-传送门行高服务端隔离) · [待办主题](#待办主题服务端隔离) · [历史截图](#历史截图)
 
 ### 已连接本机引擎
 
@@ -128,6 +128,17 @@ Linux 展开时左侧有「拖到这里 / 打开窗口选择」切窗区；Windo
 | 平台 · 原图尺寸 | 浅色 | 深色 |
 | --- | --- | --- |
 | macOS · 840×730 | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 浅色](images/R160-macos-portal-selected-image-light.png)](images/R160-macos-portal-selected-image-light.png) | [![macOS 传送门 · 已选中 sample.png，内容工厂已展开 · 深色](images/R160-macos-portal-selected-image-dark.png)](images/R160-macos-portal-selected-image-dark.png) |
+
+## Linux 聊天首页：XCB 黑屏修复（服务端隔离）
+
+**R173 · 在 `0.1.0+r173.full1` 安装环境中运行修复后重编的桌面可执行文件**，不是 full1 原包截图，也不是新安装包或 GXDE OS 实机验收。两组均从桌面入口启动，使用私有 X11、Openbox 和 Qt Quick 默认 OpenGL（Mesa llvmpipe 软件渲染）。可执行文件 SHA-256：`989af571a4ec4b39de744e750a6d18e4a2a6eb88910f0446970f527174c27ec6`。
+
+| 显示缩放 | 打开聊天首页 | 调整窗口大小后 |
+| --- | --- | --- |
+| 100% | [![未连接 DSH，1180×780](images/R173-chat-gl-fixed-first.png)](images/R173-chat-gl-fixed-first.png) | [![100% 缩放，1083×711](images/R173-chat-gl-fixed-resized.png)](images/R173-chat-gl-fixed-resized.png) |
+| 125% | [![未连接 DSH，1440×960](images/R173-chat-gl-scale-first.png)](images/R173-chat-gl-scale-first.png) | [![125% 缩放，1083×711](images/R173-chat-gl-scale-resized.png)](images/R173-chat-gl-scale-resized.png) |
+
+修复前同尺寸的 1180×780 窗口全黑。修复后，两档缩放下的侧栏、连接提示和输入框在调窗前后均可见。这里是英文、浅色、无壁纸的未连接首页；[R156 中文壁纸首页与标题菜单](#未连接与标题菜单)保留原图。截图不涉及消息收发。
 
 ## Linux 完整桌面验收（R166 · 服务端隔离）
 
