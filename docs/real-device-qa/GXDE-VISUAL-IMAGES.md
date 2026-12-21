@@ -1,5 +1,175 @@
 # GXDE AIOS 界面图库
 
+## Linux r6 原窗
+
+[Linux amd64 r6 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-linux-amd64-v0.1.0-r6)（`0.1.0+r173.full3`）解包运行，使用随包本机引擎。以下是 Ubuntu 26.04 私有 X11 显示上的应用窗口（Xvfb、Openbox、Qt 6.10.2），不是 GXDE OS 实机验收。点击任一原图查看实际尺寸。
+
+### 首页与外观
+
+中文首页为 1180×780。上半组使用纯色背景，下半组由应用加载同一张合成山景。菜单均在未连接时打开。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 已连接 · 暂无会话 | [![已连接 · 暂无会话 · 浅色](images/R177-linux-r6-home-light.png)](images/R177-linux-r6-home-light.png) | [![已连接 · 暂无会话 · 深色](images/R177-linux-r6-home-dark.png)](images/R177-linux-r6-home-dark.png) |
+| 未连接 · 首页 | [![未连接 · 首页 · 浅色](images/R177-linux-r6-chat-light.png)](images/R177-linux-r6-chat-light.png) | [![未连接 · 首页 · 深色](images/R177-linux-r6-chat-dark.png)](images/R177-linux-r6-chat-dark.png) |
+| 标题菜单 | [![标题菜单 · 浅色](images/R177-linux-r6-menu-light.png)](images/R177-linux-r6-menu-light.png) | [![标题菜单 · 深色](images/R177-linux-r6-menu-dark.png)](images/R177-linux-r6-menu-dark.png) |
+| 外观子菜单 | [![外观子菜单 · 浅色](images/R177-linux-r6-appearance-light.png)](images/R177-linux-r6-appearance-light.png) | [![外观子菜单 · 深色](images/R177-linux-r6-appearance-dark.png)](images/R177-linux-r6-appearance-dark.png) |
+| 山景 · 已连接 · 暂无会话 | [![山景 · 已连接 · 暂无会话 · 浅色](images/R177-linux-r6-landscape-home-light.png)](images/R177-linux-r6-landscape-home-light.png) | [![山景 · 已连接 · 暂无会话 · 深色](images/R177-linux-r6-landscape-home-dark.png)](images/R177-linux-r6-landscape-home-dark.png) |
+| 山景 · 未连接 · 首页 | [![山景 · 未连接 · 首页 · 浅色](images/R177-linux-r6-landscape-chat-light.png)](images/R177-linux-r6-landscape-chat-light.png) | [![山景 · 未连接 · 首页 · 深色](images/R177-linux-r6-landscape-chat-dark.png)](images/R177-linux-r6-landscape-chat-dark.png) |
+| 山景 · 标题菜单 | [![山景 · 标题菜单 · 浅色](images/R177-linux-r6-landscape-menu-light.png)](images/R177-linux-r6-landscape-menu-light.png) | [![山景 · 标题菜单 · 深色](images/R177-linux-r6-landscape-menu-dark.png)](images/R177-linux-r6-landscape-menu-dark.png) |
+| 山景 · 外观子菜单 | [![山景 · 外观子菜单 · 浅色](images/R177-linux-r6-landscape-appearance-light.png)](images/R177-linux-r6-landscape-appearance-light.png) | [![山景 · 外观子菜单 · 深色](images/R177-linux-r6-landscape-appearance-dark.png)](images/R177-linux-r6-landscape-appearance-dark.png) |
+
+### 设置与账号
+
+前八行未连接。数据目录、连接代理和 MCP stdio 共用滚动区域，左侧高亮标出当前项。连接后可重启或停止本机引擎，模型账号列表已读取但为空。2× 放大整个窗口，不是单独调大字号。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 引擎连接 | [![引擎连接 · 浅色](images/R177-linux-r6-settings-engine-light.png)](images/R177-linux-r6-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-linux-r6-settings-engine-dark.png)](images/R177-linux-r6-settings-engine-dark.png) |
+| 桌面集成 | [![桌面集成 · 浅色](images/R177-linux-r6-settings-desktop-light.png)](images/R177-linux-r6-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-linux-r6-settings-desktop-dark.png)](images/R177-linux-r6-settings-desktop-dark.png) |
+| 远程设备 | [![远程设备 · 浅色](images/R177-linux-r6-settings-remote-light.png)](images/R177-linux-r6-settings-remote-light.png) | [![远程设备 · 深色](images/R177-linux-r6-settings-remote-dark.png)](images/R177-linux-r6-settings-remote-dark.png) |
+| 社区扩展 | [![社区扩展 · 浅色](images/R177-linux-r6-settings-extensions-light.png)](images/R177-linux-r6-settings-extensions-light.png) | [![社区扩展 · 深色](images/R177-linux-r6-settings-extensions-dark.png)](images/R177-linux-r6-settings-extensions-dark.png) |
+| 模型请求 | [![模型请求 · 浅色](images/R177-linux-r6-settings-model-light.png)](images/R177-linux-r6-settings-model-light.png) | [![模型请求 · 深色](images/R177-linux-r6-settings-model-dark.png)](images/R177-linux-r6-settings-model-dark.png) |
+| 数据目录 | [![数据目录 · 浅色](images/R177-linux-r6-settings-data-light.png)](images/R177-linux-r6-settings-data-light.png) | [![数据目录 · 深色](images/R177-linux-r6-settings-data-dark.png)](images/R177-linux-r6-settings-data-dark.png) |
+| 连接代理 | [![连接代理 · 浅色](images/R177-linux-r6-settings-proxy-light.png)](images/R177-linux-r6-settings-proxy-light.png) | [![连接代理 · 深色](images/R177-linux-r6-settings-proxy-dark.png)](images/R177-linux-r6-settings-proxy-dark.png) |
+| MCP stdio | [![MCP stdio · 浅色](images/R177-linux-r6-settings-mcp-light.png)](images/R177-linux-r6-settings-mcp-light.png) | [![MCP stdio · 深色](images/R177-linux-r6-settings-mcp-dark.png)](images/R177-linux-r6-settings-mcp-dark.png) |
+| 本机引擎已连接 | [![本机引擎已连接 · 浅色](images/R177-linux-r6-running-controls-light.png)](images/R177-linux-r6-running-controls-light.png) | [![本机引擎已连接 · 深色](images/R177-linux-r6-running-controls-dark.png)](images/R177-linux-r6-running-controls-dark.png) |
+| 模型账号 · 1× | [![模型账号 · 1× · 浅色](images/R177-linux-r6-account-light.png)](images/R177-linux-r6-account-light.png) | [![模型账号 · 1× · 深色](images/R177-linux-r6-account-dark.png)](images/R177-linux-r6-account-dark.png) |
+| 模型账号 · 2× | [![模型账号 · 2× · 浅色](images/R177-linux-r6-account-2x-light.png)](images/R177-linux-r6-account-2x-light.png) | [![模型账号 · 2× · 深色](images/R177-linux-r6-account-2x-dark.png)](images/R177-linux-r6-account-2x-dark.png) |
+
+### 英文首页与缩放
+
+未连接，无壁纸。100% 和 125% 首次打开分别为 1180×780 和 1475×975，随后均调整为 1083×711。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 100% · 打开首页 | [![100% · 打开首页 · 浅色](images/R177-linux-r6-en-100-first-light.png)](images/R177-linux-r6-en-100-first-light.png) | [![100% · 打开首页 · 深色](images/R177-linux-r6-en-100-first-dark.png)](images/R177-linux-r6-en-100-first-dark.png) |
+| 100% · 调窗后 | [![100% · 调窗后 · 浅色](images/R177-linux-r6-en-100-resized-light.png)](images/R177-linux-r6-en-100-resized-light.png) | [![100% · 调窗后 · 深色](images/R177-linux-r6-en-100-resized-dark.png)](images/R177-linux-r6-en-100-resized-dark.png) |
+| 125% · 打开首页 | [![125% · 打开首页 · 浅色](images/R177-linux-r6-en-125-first-light.png)](images/R177-linux-r6-en-125-first-light.png) | [![125% · 打开首页 · 深色](images/R177-linux-r6-en-125-first-dark.png)](images/R177-linux-r6-en-125-first-dark.png) |
+| 125% · 调窗后 | [![125% · 调窗后 · 浅色](images/R177-linux-r6-en-125-resized-light.png)](images/R177-linux-r6-en-125-resized-light.png) | [![125% · 调窗后 · 深色](images/R177-linux-r6-en-125-resized-dark.png)](images/R177-linux-r6-en-125-resized-dark.png) |
+
+### 待办与重开
+
+第二项从 `Review meeting notes` 改为 `Share meeting notes`。将虚拟桌面从 2880×900 缩至 1440×900 后，重开的待办回到可见范围；这不是拔除外接显示器的实测。停止引擎后只显示连接提示，重新连接后[浅色](images/R177-linux-r6-todo-cold-light.png)和[深色](images/R177-linux-r6-todo-cold-dark.png)均与重启读回画面相同。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 未连接 | [![未连接 · 浅色](images/R177-linux-r6-todo-disconnected-light.png)](images/R177-linux-r6-todo-disconnected-light.png) | [![未连接 · 深色](images/R177-linux-r6-todo-disconnected-dark.png)](images/R177-linux-r6-todo-disconnected-dark.png) |
+| 已连接，列表为空 | [![已连接，列表为空 · 浅色](images/R177-linux-r6-todo-empty-light.png)](images/R177-linux-r6-todo-empty-light.png) | [![已连接，列表为空 · 深色](images/R177-linux-r6-todo-empty-dark.png)](images/R177-linux-r6-todo-empty-dark.png) |
+| 新建事项 | [![新建事项 · 浅色](images/R177-linux-r6-todo-add-light.png)](images/R177-linux-r6-todo-add-light.png) | [![新建事项 · 深色](images/R177-linux-r6-todo-add-dark.png)](images/R177-linux-r6-todo-add-dark.png) |
+| 第一项已添加 | [![第一项已添加 · 浅色](images/R177-linux-r6-todo-row-light.png)](images/R177-linux-r6-todo-row-light.png) | [![第一项已添加 · 深色](images/R177-linux-r6-todo-row-dark.png)](images/R177-linux-r6-todo-row-dark.png) |
+| 标记完成 | [![标记完成 · 浅色](images/R177-linux-r6-todo-checked-light.png)](images/R177-linux-r6-todo-checked-light.png) | [![标记完成 · 深色](images/R177-linux-r6-todo-checked-dark.png)](images/R177-linux-r6-todo-checked-dark.png) |
+| 重开列表 | [![重开列表 · 浅色](images/R177-linux-r6-todo-reopen-light.png)](images/R177-linux-r6-todo-reopen-light.png) | [![重开列表 · 深色](images/R177-linux-r6-todo-reopen-dark.png)](images/R177-linux-r6-todo-reopen-dark.png) |
+| 添加第二项 | [![添加第二项 · 浅色](images/R177-linux-r6-todo-list-light.png)](images/R177-linux-r6-todo-list-light.png) | [![添加第二项 · 深色](images/R177-linux-r6-todo-list-dark.png)](images/R177-linux-r6-todo-list-dark.png) |
+| 只勾选第一项 | [![只勾选第一项 · 浅色](images/R177-linux-r6-todo-first-complete-light.png)](images/R177-linux-r6-todo-first-complete-light.png) | [![只勾选第一项 · 深色](images/R177-linux-r6-todo-first-complete-dark.png)](images/R177-linux-r6-todo-first-complete-dark.png) |
+| 缩窄桌面后重开 | [![缩窄桌面后重开 · 浅色](images/R177-linux-r6-todo-recovered-light.png)](images/R177-linux-r6-todo-recovered-light.png) | [![缩窄桌面后重开 · 深色](images/R177-linux-r6-todo-recovered-dark.png)](images/R177-linux-r6-todo-recovered-dark.png) |
+| 编辑中，尚未保存 | [![编辑中，尚未保存 · 浅色](images/R177-linux-r6-todo-edit-unsaved-light.png)](images/R177-linux-r6-todo-edit-unsaved-light.png) | [![编辑中，尚未保存 · 深色](images/R177-linux-r6-todo-edit-unsaved-dark.png)](images/R177-linux-r6-todo-edit-unsaved-dark.png) |
+| 保存修改 | [![保存修改 · 浅色](images/R177-linux-r6-todo-saved-light.png)](images/R177-linux-r6-todo-saved-light.png) | [![保存修改 · 深色](images/R177-linux-r6-todo-saved-dark.png)](images/R177-linux-r6-todo-saved-dark.png) |
+| 重启桌面后读回 | [![重启桌面后读回 · 浅色](images/R177-linux-r6-todo-cold-light.png)](images/R177-linux-r6-todo-cold-light.png) | [![重启桌面后读回 · 深色](images/R177-linux-r6-todo-cold-dark.png)](images/R177-linux-r6-todo-cold-dark.png) |
+| 停止引擎后重开 | [![停止引擎后重开 · 浅色](images/R177-linux-r6-todo-offline-light.png)](images/R177-linux-r6-todo-offline-light.png) | [![停止引擎后重开 · 深色](images/R177-linux-r6-todo-offline-dark.png)](images/R177-linux-r6-todo-offline-dark.png) |
+
+### 传送门与图片预览
+
+未连 DSH 时本地暂存仍可用，空列表与连接后均显示「0 项」，仅凭画面无法判断连接状态。选中 `sample.png` 后，用键盘打开预览再按 Esc，缩略图上保留蓝色焦点框；鼠标打开再返回与初次选中时相同。
+
+以下为 1× 原窗。`en` 和 `zh-cn` 指字体回退设置，不改变界面语言。指针移出后窗口收紧为 320×152，返回后恢复选中时的画面（中文 420×377、英文 420×407）。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 本地暂存 · 0 项 | [![本地暂存 · 0 项 · 浅色](images/R177-linux-r6-portal-offline-light.png)](images/R177-linux-r6-portal-offline-light.png) | [![本地暂存 · 0 项 · 深色](images/R177-linux-r6-portal-offline-dark.png)](images/R177-linux-r6-portal-offline-dark.png) |
+| 键盘打开预览后返回 | [![键盘打开预览后返回 · 浅色](images/R177-linux-r6-portal-focus-keyboard-return-light.png)](images/R177-linux-r6-portal-focus-keyboard-return-light.png) | [![键盘打开预览后返回 · 深色](images/R177-linux-r6-portal-focus-keyboard-return-dark.png)](images/R177-linux-r6-portal-focus-keyboard-return-dark.png) |
+| 紧凑态 · 键盘焦点 | [![紧凑态 · 键盘焦点 · 浅色](images/R177-linux-r6-portal-focus-compact-keyboard-light.png)](images/R177-linux-r6-portal-focus-compact-keyboard-light.png) | [![紧凑态 · 键盘焦点 · 深色](images/R177-linux-r6-portal-focus-compact-keyboard-dark.png)](images/R177-linux-r6-portal-focus-compact-keyboard-dark.png) |
+| 中文 · en · 选中与返回 | [![中文 · en · 选中与返回 · 浅色](images/R177-linux-r6-portal-zh_CN-en-selected-light.png)](images/R177-linux-r6-portal-zh_CN-en-selected-light.png) | [![中文 · en · 选中与返回 · 深色](images/R177-linux-r6-portal-zh_CN-en-selected-dark.png)](images/R177-linux-r6-portal-zh_CN-en-selected-dark.png) |
+| 中文 · en · 紧凑 | [![中文 · en · 紧凑 · 浅色](images/R177-linux-r6-portal-zh_CN-en-compact-light.png)](images/R177-linux-r6-portal-zh_CN-en-compact-light.png) | [![中文 · en · 紧凑 · 深色](images/R177-linux-r6-portal-zh_CN-en-compact-dark.png)](images/R177-linux-r6-portal-zh_CN-en-compact-dark.png) |
+| 中文 · zh-cn · 选中与返回 | [![中文 · zh-cn · 选中与返回 · 浅色](images/R177-linux-r6-portal-zh_CN-zh-cn-selected-light.png)](images/R177-linux-r6-portal-zh_CN-zh-cn-selected-light.png) | [![中文 · zh-cn · 选中与返回 · 深色](images/R177-linux-r6-portal-zh_CN-zh-cn-selected-dark.png)](images/R177-linux-r6-portal-zh_CN-zh-cn-selected-dark.png) |
+| 中文 · zh-cn · 紧凑 | [![中文 · zh-cn · 紧凑 · 浅色](images/R177-linux-r6-portal-zh_CN-zh-cn-compact-light.png)](images/R177-linux-r6-portal-zh_CN-zh-cn-compact-light.png) | [![中文 · zh-cn · 紧凑 · 深色](images/R177-linux-r6-portal-zh_CN-zh-cn-compact-dark.png)](images/R177-linux-r6-portal-zh_CN-zh-cn-compact-dark.png) |
+| 英文 · en · 选中与返回 | [![英文 · en · 选中与返回 · 浅色](images/R177-linux-r6-portal-en_US-en-selected-light.png)](images/R177-linux-r6-portal-en_US-en-selected-light.png) | [![英文 · en · 选中与返回 · 深色](images/R177-linux-r6-portal-en_US-en-selected-dark.png)](images/R177-linux-r6-portal-en_US-en-selected-dark.png) |
+| 英文 · en · 紧凑 | [![英文 · en · 紧凑 · 浅色](images/R177-linux-r6-portal-en_US-en-compact-light.png)](images/R177-linux-r6-portal-en_US-en-compact-light.png) | [![英文 · en · 紧凑 · 深色](images/R177-linux-r6-portal-en_US-en-compact-dark.png)](images/R177-linux-r6-portal-en_US-en-compact-dark.png) |
+| 英文 · zh-cn · 选中与返回 | [![英文 · zh-cn · 选中与返回 · 浅色](images/R177-linux-r6-portal-en_US-zh-cn-selected-light.png)](images/R177-linux-r6-portal-en_US-zh-cn-selected-light.png) | [![英文 · zh-cn · 选中与返回 · 深色](images/R177-linux-r6-portal-en_US-zh-cn-selected-dark.png)](images/R177-linux-r6-portal-en_US-zh-cn-selected-dark.png) |
+| 英文 · zh-cn · 紧凑 | [![英文 · zh-cn · 紧凑 · 浅色](images/R177-linux-r6-portal-en_US-zh-cn-compact-light.png)](images/R177-linux-r6-portal-en_US-zh-cn-compact-light.png) | [![英文 · zh-cn · 紧凑 · 深色](images/R177-linux-r6-portal-en_US-zh-cn-compact-dark.png)](images/R177-linux-r6-portal-en_US-zh-cn-compact-dark.png) |
+
+### 窗口跃迁与投递
+
+在隔离单屏中向自有收件窗拖动 `Blue37.txt`。连续拖动并松手后，收件文件与原件逐字节一致。直接跳到目标再松手，收件窗仍为空。高亮只表示选中目标。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 连续拖动 · 窗口网格 | [![连续拖动 · 窗口网格 · 浅色](images/R177-linux-r6-grid-continuous-grid-light.png)](images/R177-linux-r6-grid-continuous-grid-light.png) | [![连续拖动 · 窗口网格 · 深色](images/R177-linux-r6-grid-continuous-grid-dark.png)](images/R177-linux-r6-grid-continuous-grid-dark.png) |
+| 松手前 · 收件窗高亮 | [![松手前 · 收件窗高亮 · 浅色](images/R177-linux-r6-grid-continuous-selection-light.png)](images/R177-linux-r6-grid-continuous-selection-light.png) | [![松手前 · 收件窗高亮 · 深色](images/R177-linux-r6-grid-continuous-selection-dark.png)](images/R177-linux-r6-grid-continuous-selection-dark.png) |
+| 松手后 · 收到文件 | [![松手后 · 收到文件 · 浅色](images/R177-linux-r6-grid-continuous-final-light.png)](images/R177-linux-r6-grid-continuous-final-light.png) | [![松手后 · 收到文件 · 深色](images/R177-linux-r6-grid-continuous-final-dark.png)](images/R177-linux-r6-grid-continuous-final-dark.png) |
+| 单跳松手 · 收件窗为空 | [![单跳松手 · 收件窗为空 · 浅色](images/R177-linux-r6-grid-jump-final-light.png)](images/R177-linux-r6-grid-jump-final-light.png) | [![单跳松手 · 收件窗为空 · 深色](images/R177-linux-r6-grid-jump-final-dark.png)](images/R177-linux-r6-grid-jump-final-dark.png) |
+
+### 内容工厂与预览
+
+两种主题都预览 `scene.png`。音频操作和确认分别使用浅色 `tone.wav`、深色 `speech.wav`；纯音没有转写文本，最后一行均为 `speech.wav` 的识别结果。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 选中图片 | [![选中图片 · 浅色](images/R177-linux-r6-factory-selected-light.png)](images/R177-linux-r6-factory-selected-light.png) | [![选中图片 · 深色](images/R177-linux-r6-factory-selected-dark.png)](images/R177-linux-r6-factory-selected-dark.png) |
+| 展开图片操作 | [![展开图片操作 · 浅色](images/R177-linux-r6-factory-image-settled-light.png)](images/R177-linux-r6-factory-image-settled-light.png) | [![展开图片操作 · 深色](images/R177-linux-r6-factory-image-settled-dark.png)](images/R177-linux-r6-factory-image-settled-dark.png) |
+| 预览图片 | [![预览图片 · 浅色](images/R177-linux-r6-factory-preview-light.png)](images/R177-linux-r6-factory-preview-light.png) | [![预览图片 · 深色](images/R177-linux-r6-factory-preview-dark.png)](images/R177-linux-r6-factory-preview-dark.png) |
+| 取消勾选 | [![取消勾选 · 浅色](images/R177-linux-r6-factory-cleared-light.png)](images/R177-linux-r6-factory-cleared-light.png) | [![取消勾选 · 深色](images/R177-linux-r6-factory-cleared-dark.png)](images/R177-linux-r6-factory-cleared-dark.png) |
+| 展开音频操作 | [![展开音频操作 · 浅色](images/R177-linux-r6-factory-media-light.png)](images/R177-linux-r6-factory-media-light.png) | [![展开音频操作 · 深色](images/R177-linux-r6-factory-media-dark.png)](images/R177-linux-r6-factory-media-dark.png) |
+| 确认本地转写 | [![确认本地转写 · 浅色](images/R177-linux-r6-factory-confirm-light.png)](images/R177-linux-r6-factory-confirm-light.png) | [![确认本地转写 · 深色](images/R177-linux-r6-transcript-confirm-dark.png)](images/R177-linux-r6-transcript-confirm-dark.png) |
+| 语音转写结果 | [![语音转写结果 · 浅色](images/R177-linux-r6-factory-result-light.png)](images/R177-linux-r6-factory-result-light.png) | [![语音转写结果 · 深色](images/R177-linux-r6-factory-result-dark.png)](images/R177-linux-r6-factory-result-dark.png) |
+
+### 离线媒体处理与重开
+
+使用随包模型、合成音频和图片，在隔离环境中使用 Python 3.13.18 与 ONNX Runtime 1.21.0。转写内容保存后重开，去背景结果以透明 PNG 预览。人声结果起初提示原件未验证；重启后重新导入分离出的 WAV 查看音频详情，不表示原条目已自动恢复。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 语音转写 · 逐文件确认 | [![语音转写 · 逐文件确认 · 浅色](images/R177-linux-r6-transcript-confirm-light.png)](images/R177-linux-r6-transcript-confirm-light.png) | [![语音转写 · 逐文件确认 · 深色](images/R177-linux-r6-transcript-confirm-dark.png)](images/R177-linux-r6-transcript-confirm-dark.png) |
+| 语音转写 · 处理结果 | [![语音转写 · 处理结果 · 浅色](images/R177-linux-r6-transcript-transcript-light.png)](images/R177-linux-r6-transcript-transcript-light.png) | [![语音转写 · 处理结果 · 深色](images/R177-linux-r6-transcript-transcript-dark.png)](images/R177-linux-r6-transcript-transcript-dark.png) |
+| 语音转写 · 重开 | [![语音转写 · 重开 · 浅色](images/R177-linux-r6-transcript-reopened-light.png)](images/R177-linux-r6-transcript-reopened-light.png) | [![语音转写 · 重开 · 深色](images/R177-linux-r6-transcript-reopened-dark.png)](images/R177-linux-r6-transcript-reopened-dark.png) |
+| 去背景 · 逐文件确认 | [![去背景 · 逐文件确认 · 浅色](images/R177-linux-r6-background-confirm-light.png)](images/R177-linux-r6-background-confirm-light.png) | [![去背景 · 逐文件确认 · 深色](images/R177-linux-r6-background-confirm-dark.png)](images/R177-linux-r6-background-confirm-dark.png) |
+| 去背景 · 处理结果 | [![去背景 · 处理结果 · 浅色](images/R177-linux-r6-background-processed-light.png)](images/R177-linux-r6-background-processed-light.png) | [![去背景 · 处理结果 · 深色](images/R177-linux-r6-background-processed-dark.png)](images/R177-linux-r6-background-processed-dark.png) |
+| 去背景 · 重开 | [![去背景 · 重开 · 浅色](images/R177-linux-r6-background-reopened-light.png)](images/R177-linux-r6-background-reopened-light.png) | [![去背景 · 重开 · 深色](images/R177-linux-r6-background-reopened-dark.png)](images/R177-linux-r6-background-reopened-dark.png) |
+| 提取人声 · 逐文件确认 | [![提取人声 · 逐文件确认 · 浅色](images/R177-linux-r6-vocals-confirm-light.png)](images/R177-linux-r6-vocals-confirm-light.png) | [![提取人声 · 逐文件确认 · 深色](images/R177-linux-r6-vocals-confirm-dark.png)](images/R177-linux-r6-vocals-confirm-dark.png) |
+| 提取人声 · 处理结果 | [![提取人声 · 处理结果 · 浅色](images/R177-linux-r6-vocals-result-light.png)](images/R177-linux-r6-vocals-result-light.png) | [![提取人声 · 处理结果 · 深色](images/R177-linux-r6-vocals-result-dark.png)](images/R177-linux-r6-vocals-result-dark.png) |
+| 提取人声 · 重开 | [![提取人声 · 重开 · 浅色](images/R177-linux-r6-vocals-reopened-light.png)](images/R177-linux-r6-vocals-reopened-light.png) | [![提取人声 · 重开 · 深色](images/R177-linux-r6-vocals-reopened-dark.png)](images/R177-linux-r6-vocals-reopened-dark.png) |
+
+### 网页语音输入
+
+随包 DSH 网页使用合成音源和本地 SenseVoice。识别结果追加到 `Keep this draft:` 后，仍需手动发送。两图为同一份草稿的网页视口。隔离环境中随包 Chromium 在自动化录音时页面崩溃，本组以 `--js-flags=--no-use-ic` 启动后采集，不代表默认参数通过。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 停止录音后 · 尚未发送 | [![停止录音后 · 尚未发送 · 浅色](images/R177-linux-r6-voice-light.png)](images/R177-linux-r6-voice-light.png) | [![停止录音后 · 尚未发送 · 深色](images/R177-linux-r6-voice-dark.png)](images/R177-linux-r6-voice-dark.png) |
+
+### 会话与自动化任务
+
+Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自动重连后，切换会话可以看到两份不同的草稿。最后两行是随包 Chromium 中的 DSH 网页：删除在途任务后显示「已停止」，普通消息和相邻任务的回复仍在。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 提问卡 · 两项均未选 | [![提问卡 · 两项均未选 · 浅色](images/R177-linux-r6-question-unselected-light.png)](images/R177-linux-r6-question-unselected-light.png) | [![提问卡 · 两项均未选 · 深色](images/R177-linux-r6-question-unselected-dark.png)](images/R177-linux-r6-question-unselected-dark.png) |
+| 重连 · 会话 A 草稿 | [![重连 · 会话 A 草稿 · 浅色](images/R177-linux-r6-reconnect-alpha-light.png)](images/R177-linux-r6-reconnect-alpha-light.png) | [![重连 · 会话 A 草稿 · 深色](images/R177-linux-r6-reconnect-alpha-dark.png)](images/R177-linux-r6-reconnect-alpha-dark.png) |
+| 重连 · 会话 B 草稿 | [![重连 · 会话 B 草稿 · 浅色](images/R177-linux-r6-reconnect-bravo-light.png)](images/R177-linux-r6-reconnect-bravo-light.png) | [![重连 · 会话 B 草稿 · 深色](images/R177-linux-r6-reconnect-bravo-dark.png)](images/R177-linux-r6-reconnect-bravo-dark.png) |
+| 删除在途任务前确认 | [![删除在途任务前确认 · 浅色](images/R177-linux-r6-schedule-delete-light.png)](images/R177-linux-r6-schedule-delete-light.png) | [![删除在途任务前确认 · 深色](images/R177-linux-r6-schedule-delete-dark.png)](images/R177-linux-r6-schedule-delete-dark.png) |
+| 已停止任务与保留的回复 | [![已停止任务与保留的回复 · 浅色](images/R177-linux-r6-schedule-retained-light.png)](images/R177-linux-r6-schedule-retained-light.png) | [![已停止任务与保留的回复 · 深色](images/R177-linux-r6-schedule-retained-dark.png)](images/R177-linux-r6-schedule-retained-dark.png) |
+
+### 暂存区与窗口恢复
+
+置顶提示分别在无窗口管理器和 Openbox 下采集。固定面板在全屏时隐藏，退出全屏后回到原位。文本拖出时，两种主题的[两行预览](images/R177-linux-r6-portal-text-drag-preview-light.png)均为白底，原图相同。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 无窗口管理器 · 置顶警告 | [![无窗口管理器 · 置顶警告 · 浅色](images/R177-linux-r6-portal-above-warning-light.png)](images/R177-linux-r6-portal-above-warning-light.png) | [![无窗口管理器 · 置顶警告 · 深色](images/R177-linux-r6-portal-above-warning-dark.png)](images/R177-linux-r6-portal-above-warning-dark.png) |
+| Openbox · 无置顶警告 | [![Openbox · 无置顶警告 · 浅色](images/R177-linux-r6-portal-above-openbox-light.png)](images/R177-linux-r6-portal-above-openbox-light.png) | [![Openbox · 无置顶警告 · 深色](images/R177-linux-r6-portal-above-openbox-dark.png)](images/R177-linux-r6-portal-above-openbox-dark.png) |
+| 退出全屏 · 固定面板恢复 | [![退出全屏 · 固定面板恢复 · 浅色](images/R177-linux-r6-portal-fullscreen-restored-light.png)](images/R177-linux-r6-portal-fullscreen-restored-light.png) | [![退出全屏 · 固定面板恢复 · 深色](images/R177-linux-r6-portal-fullscreen-restored-dark.png)](images/R177-linux-r6-portal-fullscreen-restored-dark.png) |
+| 批量菜单 | [![批量菜单 · 浅色](images/R177-linux-r6-portal-batch-light.png)](images/R177-linux-r6-portal-batch-light.png) | [![批量菜单 · 深色](images/R177-linux-r6-portal-batch-dark.png)](images/R177-linux-r6-portal-batch-dark.png) |
+| 文本拖柄 | [![文本拖柄 · 浅色](images/R177-linux-r6-portal-text-drag-source-light.png)](images/R177-linux-r6-portal-text-drag-source-light.png) | [![文本拖柄 · 深色](images/R177-linux-r6-portal-text-drag-source-dark.png)](images/R177-linux-r6-portal-text-drag-source-dark.png) |
+| 固定 Bravo 到首行 | [![固定 Bravo 到首行 · 浅色](images/R177-linux-r6-portal-order-pinned-to-head-light.png)](images/R177-linux-r6-portal-order-pinned-to-head-light.png) | [![固定 Bravo 到首行 · 深色](images/R177-linux-r6-portal-order-pinned-to-head-dark.png)](images/R177-linux-r6-portal-order-pinned-to-head-dark.png) |
+| 重开后 Bravo 仍固定在末行 | [![重开后 Bravo 仍固定在末行 · 浅色](images/R177-linux-r6-portal-order-reopened-light.png)](images/R177-linux-r6-portal-order-reopened-light.png) | [![重开后 Bravo 仍固定在末行 · 深色](images/R177-linux-r6-portal-order-reopened-dark.png)](images/R177-linux-r6-portal-order-reopened-dark.png) |
+| 链接操作 | [![链接操作 · 浅色](images/R177-linux-r6-portal-link-actions-light.png)](images/R177-linux-r6-portal-link-actions-light.png) | [![链接操作 · 深色](images/R177-linux-r6-portal-link-actions-dark.png)](images/R177-linux-r6-portal-link-actions-dark.png) |
+| 链接名称与原网址 | [![链接名称与原网址 · 浅色](images/R177-linux-r6-portal-link-name-light.png)](images/R177-linux-r6-portal-link-name-light.png) | [![链接名称与原网址 · 深色](images/R177-linux-r6-portal-link-name-dark.png)](images/R177-linux-r6-portal-link-name-dark.png) |
+| 仅选中图片原件 | [![仅选中图片原件 · 浅色](images/R177-linux-r6-portal-image-original-light.png)](images/R177-linux-r6-portal-image-original-light.png) | [![仅选中图片原件 · 深色](images/R177-linux-r6-portal-image-original-dark.png)](images/R177-linux-r6-portal-image-original-dark.png) |
+
+## 历次版本与平台对照
+
+以下各组保留采集时的版本和环境，包括旧版修复前后对照、候选包和独立外观窗口，不代表当前发行包。
+
 ## 新版原窗
 
 **GXDE OS 25.5 · 桌面 0.1.0 · [受测源码 `0585f680`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0585f680e9d943fe6fc68be8bd729cc75745cb53)**。以下 32 张为 R156 在同一台 GXDE OS 设备上采集的正式应用原窗。使用独立配置和私有 X11 显示（Xvfb、Qt 6.8.2、GXTK7、软件绘制、1×），不是发行包验收。点击图片查看原尺寸 PNG。
