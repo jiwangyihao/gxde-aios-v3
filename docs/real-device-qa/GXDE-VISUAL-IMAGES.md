@@ -131,10 +131,14 @@
 
 ### 网页语音输入
 
-随包 DSH 网页使用合成音源和本地 SenseVoice。识别结果追加到 `Keep this draft:` 后，仍需手动发送。两图为同一份草稿的网页视口。隔离环境中随包 Chromium 在自动化录音时页面崩溃，本组以 `--js-flags=--no-use-ic` 启动后采集，不代表默认参数通过。
+随包 Chromium 使用默认 V8 参数，在 DSH 网页中用合成音源录音。取消录音后保留原草稿；选择「停止并转写」后，本地 SenseVoice 将识别文字追加到 `Keep this draft:` 后，仍需手动发送。
+
+普通点击可完成这两条路径。此前的页面崩溃发生在自动化检查额外通过 Chrome DevTools Protocol（CDP）枚举堆中的录音对象时，不是普通录音的结果。以下为不枚举堆对象的网页原图。
 
 | 场景 | 浅色 | 深色 |
 | --- | --- | --- |
+| 录音中 · 波形 | [![录音中 · 波形 · 浅色](images/R177-linux-r6-voice-recording-light.png)](images/R177-linux-r6-voice-recording-light.png) | [![录音中 · 波形 · 深色](images/R177-linux-r6-voice-recording-dark.png)](images/R177-linux-r6-voice-recording-dark.png) |
+| 取消后 · 原草稿保留 | [![取消后 · 原草稿保留 · 浅色](images/R177-linux-r6-voice-cancelled-light.png)](images/R177-linux-r6-voice-cancelled-light.png) | [![取消后 · 原草稿保留 · 深色](images/R177-linux-r6-voice-cancelled-dark.png)](images/R177-linux-r6-voice-cancelled-dark.png) |
 | 停止录音后 · 尚未发送 | [![停止录音后 · 尚未发送 · 浅色](images/R177-linux-r6-voice-light.png)](images/R177-linux-r6-voice-light.png) | [![停止录音后 · 尚未发送 · 深色](images/R177-linux-r6-voice-dark.png)](images/R177-linux-r6-voice-dark.png) |
 
 ### 会话与自动化任务
