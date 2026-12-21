@@ -1,8 +1,11 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { installedRuntime, requireInstalledHost, requireInstalledNode, requireInstalledComputerUse } from './runtime-manifest.mjs';
 import { guardNativeComputerUse, requireWindowsConsent } from './computer-use-runtime.mjs';
 
@@ -24,6 +27,7 @@ async function launchHost({ browserUse = false, computerUse = false, restrictedE
   if (startupSignal) {
     await setImmediate();
     startupSignal.throwIfAborted();
+    if (runtime) shareDesktopSchemas(runtime.root);
   }
   const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareModelScopeProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
@@ -93,6 +97,28 @@ async function launchHost({ browserUse = false, computerUse = false, restrictedE
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+// Windows materializes a private copy of the same locked Zod tree per DSH
+// package. Node caches by URL, so otherwise each copy compiles every locale.
+function shareDesktopSchemas(root) {
+  const scope = pathToFileURL(join(root, 'node_modules', '@deepseek-ai')).href + '/';
+  const entries = new Map();
+  registerHooks({ resolve(specifier, context, next) {
+    const resolved = next(specifier, context);
+    if ((specifier !== 'zod' && !specifier.startsWith('zod/')) || !resolved.url.startsWith(scope)) return resolved;
+    // Respect Node's exports/conditions, the separate root Zod and external plugins.
+    const match = /^([^/]+\/node_modules\/zod\/)(.+)$/.exec(resolved.url.slice(scope.length));
+    if (!match || !context.parentURL?.startsWith(scope)) return resolved;
+    const metadata = new URL(scope + match[1] + 'package.json');
+    const { name, version } = JSON.parse(readFileSync(metadata, 'utf8'));
+    if (name !== 'zod' || !version) return resolved;
+    const key = `${version}:${match[2]}`;
+    const shared = entries.get(key);
+    if (shared) return { ...resolved, url: shared };
+    entries.set(key, resolved.url);
+    return resolved;
+  } });
 }
 
 async function runWindowsDesktop(options) {
