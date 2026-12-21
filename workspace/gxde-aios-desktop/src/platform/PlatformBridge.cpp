@@ -533,13 +533,16 @@ bool PlatformBridge::selectGridWindow(const QString &sessionKey, const QString &
             m_navigation->session->rows().cend(), [&](const auto &row) { return row.id == id; })
         && deferWindowGridFocus(*m_navigation->tasks, m_gridWindow, id,
             [self = QPointer<PlatformBridge>(this), sessionKey, id](bool copied) {
-                if (!self) return;
+                // A retired gesture must not clear busy or cancel a newer chooser.
+                if (!self || self->m_gridKey != sessionKey || !self->m_navigation->session) return;
                 self->m_gridBusy = false;
-                if (!copied || self->m_cancelGridRequested || self->m_gridKey != sessionKey) {
+                if (!copied || self->m_cancelGridRequested) {
                     self->transitionGrid(GridOperation::Cancel);
                     return;
                 }
-                if (self->transitionGrid(GridOperation::Select, id) && self)
+                // windowsChanged/gridChanged can synchronously start another session.
+                if (self->transitionGrid(GridOperation::Select, id) && self && !self->m_navigation->session
+                    && !self->m_nativeGridActive)
                     emit self->portalDismissed();
             })) {
         m_gridBusy = true;
