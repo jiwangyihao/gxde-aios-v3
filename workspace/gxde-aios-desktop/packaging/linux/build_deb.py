@@ -21,8 +21,8 @@ import time
 sys.dont_write_bytecode = True
 from dependencies import analyze, external_computer_use, preflight_gxtk7
 from host_profile import BROWSER_PROFILES, COMPUTER_PROFILES, RELEASE_PROFILES, check_host
-from verify import APP, MIN_QT, digest, inspect_payload, verify_package
-from portal_media import inspect_media
+from verify import APP, MIN_QT, digest, inspect_payload, verify_package, require_chromium_notices
+from portal_media import HOST_PATH, inspect_media
 
 SOURCE = Path(__file__).resolve().parents[2]
 DEFAULT_MAINTAINER = 'Local Build <local-build@example.invalid>'
@@ -222,6 +222,14 @@ def build_package(args):
         raise ValueError(option + ' requires --portal-media-dir')
     if profile and profile not in COMPUTER_PROFILES and args.external_computer_use:
         raise ValueError(option + ' cannot be combined with --external-computer-use')
+    notices = args.chromium_notices_dir
+    if profile == 'full':
+        prepared = args.dsh_runtime_dir / 'notices/chromium'
+        if notices is not None and os.path.lexists(prepared):
+            raise ValueError('supply Chromium notices either in the Host or via --chromium-notices-dir, not both')
+        require_chromium_notices(notices or prepared)
+    elif notices is not None:
+        raise ValueError('--chromium-notices-dir requires --project-release')
     binding = check_host(args.dsh_runtime_dir, profile, build_node=args.build_node) if profile else None
     if args.portal_media_dir is not None:
         if args.dsh_runtime_dir is None:
@@ -300,9 +308,20 @@ def build_package(args):
             if configured_media:
                 command('install-portal-media', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
                         '--component', 'PortalMedia'], {'DESTDIR': str(stage)}, umask=0o022)
+            if notices is not None:
+                parent = stage / HOST_PATH / 'notices'
+                if parent.resolve() != parent:
+                    raise ValueError('linked Host notices directory')
+                parent.mkdir(exist_ok=True)
+                parent.chmod(0o755)
+                destination = parent / 'chromium'
+                shutil.copytree(notices, destination, symlinks=True)
+                destination.chmod(0o755)
+                for path in destination.rglob('*'):
+                    if path.is_symlink():
+                        raise ValueError('linked Chromium notice: ' + str(path))
+                    path.chmod(0o755 if path.is_dir() else 0o644)
             staged = inspect_payload(stage, external_helper=external, profile=profile)
-            if release and not staged['portalMedia']:
-                raise ValueError('project release requires the prepared PortalMedia component')
             if profile and not (staged['managedHost'] and staged['managedHost']['cliPresent']):
                 raise ValueError('managed package requires the Host and gxde-aios-cli')
             audit = output / 'dependency-audit'; audit.mkdir(mode=0o700)
@@ -357,6 +376,8 @@ def main():
     parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
     parser.add_argument('--dsh-runtime-dir', type=Path, help='optional prepared managed DSH runtime payload directory')
     parser.add_argument('--build-node', type=Path, help='trusted build Node 24 for CMake and offline Host checks')
+    parser.add_argument('--chromium-notices-dir', type=Path,
+                        help='full release Chromium notices root if not already in Host notices/chromium')
     parser.add_argument('--portal-media-dir', type=Path, help='prepared PortalMedia capsule; required for project releases')
     parser.add_argument('--external-computer-use', action='store_true',
                         help='depend on the installed gxde-computer-use package instead of shipping its files')

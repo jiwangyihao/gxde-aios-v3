@@ -73,7 +73,7 @@ class BuildCacheContract(unittest.TestCase):
             args = SimpleNamespace(build_dir=root / 'build', output=root / 'out',
                                    version='0.1.0+local1', maintainer=DEFAULT_MAINTAINER,
                                    expect_system=None, dsh_runtime_dir=None, external_computer_use=False,
-                                   profile=None, build_node=None, portal_media_dir=None)
+                                   profile=None, build_node=None, portal_media_dir=None, chromium_notices_dir=None)
             with patch.object(build_deb.os, 'cpu_count', return_value=12), \
                     patch.object(build_deb, 'validate_identity'), \
                     patch.object(build_deb, 'preflight_gxtk7', return_value={'qml_root': '/usr/lib/qml', 'bernese_prefix': '/usr'}), \
@@ -193,9 +193,23 @@ class PackageContract(unittest.TestCase):
                 self.assertEqual(subprocess.run([*command, flag, other], capture_output=True).returncode, 2)
         for profile in ('browser-use-only', 'slim'):
             args = SimpleNamespace(profile=profile, dsh_runtime_dir=self.root, portal_media_dir=self.root,
-                                   external_computer_use=True)
+                                   external_computer_use=True, chromium_notices_dir=None)
             with self.assertRaisesRegex(ValueError, 'cannot be combined with --external-computer-use'):
                 build_deb.build_package(args)
+
+    def test_full_rejects_incomplete_chromium_notices_before_creating_output(self):
+        notices = self.root / 'chromium'
+        notices.mkdir()
+        (notices / 'LICENSE').write_text('Chromium')
+        (notices / 'about_credits.html').write_text('<html>Credits</html>')
+        output = self.root / 'out'
+        result = subprocess.run([sys.executable, '-B', build_deb.__file__, '--project-release',
+                                 '--build-dir', self.root / 'build', '--output', output, '--version', '1',
+                                 '--dsh-runtime-dir', self.stage, '--portal-media-dir', self.root,
+                                 '--chromium-notices-dir', notices], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('incomplete or mismatched Chromium', result.stderr)
+        self.assertFalse(output.exists())
 
     def package(self, qt='6.10.0', depends=None, profile=None, extra=''):
         metadata = self.dependencies(qt)

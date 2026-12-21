@@ -103,6 +103,23 @@ def safety_entry(path):
             'tryExec': entry['TryExec'], 'sha256': digest(path)}
 
 
+def require_chromium_notices(directory, *, installed=False):
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError('full release requires Host notices/chromium or --chromium-notices-dir')
+    # Pin the complete reviewed tree, including supplemental Rust, Catapult and Android notices.
+    inventory = hashlib.sha256()
+    for path in sorted(directory.rglob('*'), key=lambda item: item.as_posix()):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError('invalid Chromium notice: ' + str(path))
+        if path.is_file():
+            if installed and not path.stat().st_mode & 0o004:
+                raise ValueError('unreadable Chromium notice: ' + str(path))
+            name = path.relative_to(directory).as_posix()
+            inventory.update(f'{digest(path)}  {name}\n'.encode())
+    if inventory.hexdigest() != '528591c653120e7dfc85da53868e4a8faaa9dc4d97f29a95e4f7e76daa4276f0':
+        raise ValueError('incomplete or mismatched Chromium 153.0.8010.12 notices')
+
+
 def inspect_payload(root, architecture=None, *, external_helper=False, profile=None):
     root = Path(root).resolve(strict=True)
     app = local_file(root, 'usr/bin/' + APP)
@@ -184,11 +201,22 @@ def inspect_payload(root, architecture=None, *, external_helper=False, profile=N
                         'manifestSha256': digest(host_manifest),
                         'cliPresent': (root / 'usr/bin/gxde-aios-cli').is_file() and
                                       bool((root / 'usr/bin/gxde-aios-cli').stat().st_mode & 0o001)}
+    media = inspect_stage(root)
+    if profile in RELEASE_PROFILES and not media:
+        raise ValueError('release package omitted the required PortalMedia component')
+    if profile == 'full':
+        if not managed_host or managed_host['manifest'].get('browserTreeSha256') != (
+                'dcdbe3e023d063c5e7540e5f888d519e662cd7c33d0023bfeb097f6d7bf772de'):
+            raise ValueError('full release Chromium tree does not match the reviewed notices')
+        notices = root / HOST_PATH / 'notices/chromium'
+        if notices.resolve() != notices:
+            raise ValueError('linked Chromium notices')
+        require_chromium_notices(notices, installed=True)
     return {'architecture': elf['architecture'], 'elf': {**elf, 'path': 'usr/bin/' + APP,
             'sha256': digest(app), 'bytes': app.stat().st_size},
             'nativeHelper': native_helper, 'externalComputerUse': external_helper,
             'desktopEntries': entries, 'safetyEntry': safety, 'managedHost': managed_host,
-            'portalMedia': inspect_stage(root),
+            'portalMedia': media,
             'files': files, 'installed': False, 'applicationStarted': False}
 
 
@@ -300,8 +328,6 @@ def verify_package(package, destination, *, build_node=None):
     destination.mkdir(parents=True, mode=0o700)
     subprocess.run(['dpkg-deb', '--extract', str(package), str(destination)], check=True)
     payload = inspect_payload(destination, control['Architecture'], external_helper=external, profile=profile)
-    if profile in RELEASE_PROFILES and not payload['portalMedia']:
-        raise ValueError('release package omitted the required PortalMedia component')
     if profile:
         if not payload['managedHost'] or not payload['managedHost']['cliPresent']:
             raise ValueError('managed package requires the Host and gxde-aios-cli')

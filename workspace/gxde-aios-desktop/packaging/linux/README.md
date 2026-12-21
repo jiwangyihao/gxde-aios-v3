@@ -84,8 +84,11 @@ node scripts/package-host.mjs --output "$work/host" --browser-cache "$work/brows
 
 已有官方缓存可用 `verify --browser-cache` 代替 `prepare`。验包使用同版源码中的浏览器锁和控制包静态检查器，不运行输入包内的代码。构建与独立验包都使用受信任的 Node 24.12.0；Debian 13 默认的 Node 20 不支持 Host 脚本所需的 `registerHooks`，请传 `--build-node /path/to/trusted/node`，不得指向待检 Host。返回 Desktop 目录，指定上述 Host 和下文媒体组件：
 
+完整模式还需提供同版 Linux x64 Chromium 153.0.8010.12 声明目录（根下含 `LICENSE`、`about_credits.html`、DevTools 补充声明、`third_party/` 和 `v8/`，包括 Rust、Catapult 与 Android 增补）。可从同一浏览器构建的已核验完整包解出 `usr/libexec/gxde-aios/host/notices/chromium/`。仅原始 Chromium 声明不足。若 Host 已含完整目录，省去 `--chromium-notices-dir`；其他模式不传。打包和独立验包均核对整套材料，不联网补件。
+
 ```sh
 python3 -B packaging/linux/build_deb.py --project-release \
+  --chromium-notices-dir /path/to/prepared/notices/chromium \
   --build-node /path/to/trusted/node \
   --dsh-runtime-dir /path/to/prepared/host --portal-media-dir /path/to/prepared/portal-media \
   --expect-system debian:13 \
