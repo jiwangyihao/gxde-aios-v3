@@ -73,6 +73,16 @@ Linux 首页和菜单带壁纸，M5 为纯色背景。R156 为 1×，M5 为 2×�
 | 引擎连接 | [![M5 引擎连接 · 浅色](images/R173-macos-settings-engine-light.png)](images/R173-macos-settings-engine-light.png) | [![M5 引擎连接 · 深色](images/R173-macos-settings-engine-dark.png)](images/R173-macos-settings-engine-dark.png) |
 | 模型请求 · 模型账号 | [![M5 模型账号 · 浅色](images/R173-macos-account-light.png)](images/R173-macos-account-light.png) | [![M5 模型账号 · 深色](images/R173-macos-account-dark.png)](images/R173-macos-account-dark.png) |
 
+## Windows x64 · 深色工作台设置与模型账号
+
+**R175 · `60872436` 完整包**。两张原图均在 Windows 私有桌面（168 DPI）采集，尺寸为 1470×1120。这不是前台实拍，受测包也不是公开发行版。
+
+「引擎连接」显示已登录 DSH，本机引擎已连接。切换到「模型请求」后，桌面宿主的账号列表已读取，尚无已管理账号。新会话沿用宿主原有默认配置。
+
+| 引擎连接 · 本机引擎已连接 | 模型请求 · 模型账号列表为空 |
+| --- | --- |
+| [![Windows 深色设置 · 本机引擎已连接](images/R175-windows-settings-engine-dark.png)](images/R175-windows-settings-engine-dark.png) | [![Windows 深色模型账号 · 尚无已管理账号](images/R175-windows-account-dark.png)](images/R175-windows-account-dark.png) |
+
 <a id="windows-模型账号与传送门"></a>
 
 ## 三端模型账号与传送门
