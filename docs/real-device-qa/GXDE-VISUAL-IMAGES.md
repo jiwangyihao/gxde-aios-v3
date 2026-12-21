@@ -170,6 +170,41 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 链接名称与原网址 | [![链接名称与原网址 · 浅色](images/R177-linux-r6-portal-link-name-light.png)](images/R177-linux-r6-portal-link-name-light.png) | [![链接名称与原网址 · 深色](images/R177-linux-r6-portal-link-name-dark.png)](images/R177-linux-r6-portal-link-name-dark.png) |
 | 仅选中图片原件 | [![仅选中图片原件 · 浅色](images/R177-linux-r6-portal-image-original-light.png)](images/R177-linux-r6-portal-image-original-light.png) | [![仅选中图片原件 · 深色](images/R177-linux-r6-portal-image-original-dark.png)](images/R177-linux-r6-portal-image-original-dark.png) |
 
+## macOS M5 完整版原窗
+
+`b676b2f6` · Apple M5 · 2×。主窗口和设置面板保留完整父窗口（2360×1560）。前八行未连接 DSH。启动随包引擎后，模型请求页面显示宿主已读取，尚未添加账号；待办从「待办需核对」变为「0 项」。传送门在未连接和连接后均显示空暂存区，不能用它判断连接状态。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 首页 · 未连接 | [![首页 · 未连接 · 浅色](images/R177-macos-chat-light.png)](images/R177-macos-chat-light.png) | [![首页 · 未连接 · 深色](images/R177-macos-chat-dark.png)](images/R177-macos-chat-dark.png) |
+| 标题菜单 | [![标题菜单 · 浅色](images/R177-macos-menu-light.png)](images/R177-macos-menu-light.png) | [![标题菜单 · 深色](images/R177-macos-menu-dark.png)](images/R177-macos-menu-dark.png) |
+| 外观子菜单 | [![外观子菜单 · 浅色](images/R177-macos-appearance-light.png)](images/R177-macos-appearance-light.png) | [![外观子菜单 · 深色](images/R177-macos-appearance-dark.png)](images/R177-macos-appearance-dark.png) |
+| 引擎连接 | [![引擎连接 · 浅色](images/R177-macos-settings-engine-light.png)](images/R177-macos-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-macos-settings-engine-dark.png)](images/R177-macos-settings-engine-dark.png) |
+| 桌面集成 | [![桌面集成 · 浅色](images/R177-macos-settings-desktop-light.png)](images/R177-macos-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-macos-settings-desktop-dark.png)](images/R177-macos-settings-desktop-dark.png) |
+| 远程设备 | [![远程设备 · 浅色](images/R177-macos-settings-remote-light.png)](images/R177-macos-settings-remote-light.png) | [![远程设备 · 深色](images/R177-macos-settings-remote-dark.png)](images/R177-macos-settings-remote-dark.png) |
+| 模型请求 | [![模型请求 · 浅色](images/R177-macos-settings-model-light.png)](images/R177-macos-settings-model-light.png) | [![模型请求 · 深色](images/R177-macos-settings-model-dark.png)](images/R177-macos-settings-model-dark.png) |
+| 待办 · 未连接 | [![待办 · 未连接 · 浅色](images/R177-macos-todo-light.png)](images/R177-macos-todo-light.png) | [![待办 · 未连接 · 深色](images/R177-macos-todo-dark.png)](images/R177-macos-todo-dark.png) |
+| 已连接 · 暂无会话 | [![已连接 · 暂无会话 · 浅色](images/R177-macos-home-light.png)](images/R177-macos-home-light.png) | [![已连接 · 暂无会话 · 深色](images/R177-macos-home-dark.png)](images/R177-macos-home-dark.png) |
+| 已连接 · 尚无已管理账号 | [![已连接 · 尚无已管理账号 · 浅色](images/R177-macos-account-light.png)](images/R177-macos-account-light.png) | [![已连接 · 尚无已管理账号 · 深色](images/R177-macos-account-dark.png)](images/R177-macos-account-dark.png) |
+| 已连接 · 待办 0 项 | [![已连接 · 待办 0 项 · 浅色](images/R177-macos-online-todo-light.png)](images/R177-macos-online-todo-light.png) | [![已连接 · 待办 0 项 · 深色](images/R177-macos-online-todo-dark.png)](images/R177-macos-online-todo-dark.png) |
+| 传送门 · 暂存区 0 项 | [![传送门 · 暂存区 0 项 · 浅色](images/R177-macos-online-portal-light.png)](images/R177-macos-online-portal-light.png) | [![传送门 · 暂存区 0 项 · 深色](images/R177-macos-online-portal-dark.png)](images/R177-macos-online-portal-dark.png) |
+
+## Windows x64 完整版原窗
+
+`3bd9581e` · 168 DPI · 非输入私有桌面。下图是应用窗口，不是前台毛玻璃实拍。模型请求页尚未连接宿主，不能据此判断账号数量。传送门仍显示「暂存服务处理中」，不是读取完成后的空列表。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| 首页 · 未连接 | [![首页 · 未连接 · 浅色](images/R177-windows-chat-light.png)](images/R177-windows-chat-light.png) | [![首页 · 未连接 · 深色](images/R177-windows-chat-dark.png)](images/R177-windows-chat-dark.png) |
+| 标题菜单 | [![标题菜单 · 浅色](images/R177-windows-menu-light.png)](images/R177-windows-menu-light.png) | [![标题菜单 · 深色](images/R177-windows-menu-dark.png)](images/R177-windows-menu-dark.png) |
+| 外观子菜单 | [![外观子菜单 · 浅色](images/R177-windows-appearance-light.png)](images/R177-windows-appearance-light.png) | [![外观子菜单 · 深色](images/R177-windows-appearance-dark.png)](images/R177-windows-appearance-dark.png) |
+| 引擎连接 | [![引擎连接 · 浅色](images/R177-windows-settings-engine-light.png)](images/R177-windows-settings-engine-light.png) | [![引擎连接 · 深色](images/R177-windows-settings-engine-dark.png)](images/R177-windows-settings-engine-dark.png) |
+| 桌面集成 | [![桌面集成 · 浅色](images/R177-windows-settings-desktop-light.png)](images/R177-windows-settings-desktop-light.png) | [![桌面集成 · 深色](images/R177-windows-settings-desktop-dark.png)](images/R177-windows-settings-desktop-dark.png) |
+| 远程设备 | [![远程设备 · 浅色](images/R177-windows-settings-remote-light.png)](images/R177-windows-settings-remote-light.png) | [![远程设备 · 深色](images/R177-windows-settings-remote-dark.png)](images/R177-windows-settings-remote-dark.png) |
+| 模型请求 | [![模型请求 · 浅色](images/R177-windows-settings-model-light.png)](images/R177-windows-settings-model-light.png) | [![模型请求 · 深色](images/R177-windows-settings-model-dark.png)](images/R177-windows-settings-model-dark.png) |
+| 待办 · 未连接 | [![待办 · 未连接 · 浅色](images/R177-windows-todo-light.png)](images/R177-windows-todo-light.png) | [![待办 · 未连接 · 深色](images/R177-windows-todo-dark.png)](images/R177-windows-todo-dark.png) |
+| 传送门 · 暂存服务处理中 | [![传送门 · 暂存服务处理中 · 浅色](images/R177-windows-portal-light.png)](images/R177-windows-portal-light.png) | [![传送门 · 暂存服务处理中 · 深色](images/R177-windows-portal-dark.png)](images/R177-windows-portal-dark.png) |
+
 ## Linux r7 候选传送门
 
 `0.1.0+r177.full1` 完整包，Ubuntu 26.04、Qt 6.10.2、私有 Xvfb 和 Openbox。以下均为 1.75× 应用原窗，不是 r6 原图或 GXDE OS 实机验收。

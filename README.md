@@ -82,6 +82,15 @@ GXDE AIOS 将 DSH 接入原生桌面，提供聊天、传送门和待办。[下�
 
 [Linux r7 候选：1.75× 传送门、调窗与预览回焦](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#linux-r7-候选传送门)
 
+### macOS 与 Windows 完整版
+
+[Apple M5 实拍](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#macos-m5-完整版原窗) · [Windows x64 私有桌面](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#windows-x64-完整版原窗)。下图均为未连接 DSH 的首页。
+
+| 场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| macOS · M5 | [![macOS · M5 · 浅色](docs/real-device-qa/images/R177-macos-chat-light.png)](docs/real-device-qa/images/R177-macos-chat-light.png) | [![macOS · M5 · 深色](docs/real-device-qa/images/R177-macos-chat-dark.png)](docs/real-device-qa/images/R177-macos-chat-dark.png) |
+| Windows · x64 | [![Windows · x64 · 浅色](docs/real-device-qa/images/R177-windows-chat-light.png)](docs/real-device-qa/images/R177-windows-chat-light.png) | [![Windows · x64 · 深色](docs/real-device-qa/images/R177-windows-chat-dark.png)](docs/real-device-qa/images/R177-windows-chat-dark.png) |
+
 [历史图库：各平台原窗、受测版本与尺寸](docs/real-device-qa/GXDE-VISUAL-IMAGES.md#历次版本与平台对照)
 
 <details>
