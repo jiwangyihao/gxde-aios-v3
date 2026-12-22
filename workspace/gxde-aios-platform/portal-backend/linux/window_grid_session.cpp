@@ -59,27 +59,31 @@ struct WindowGridSession::State {
         timeout.start(1200);
         bool deferred = false;
 #ifdef GXDE_PORTAL_WAYLAND
-        const QDeadlineTimer limit(12000, Qt::PreciseTimer);
+        QDeadlineTimer limit(12000, Qt::PreciseTimer);
 #endif
         for (;;) {
             if (!tasks) return unavailable();
             if (auto s = tasks->list(live); !s) return s;
             if (focusWait && cancelRequested) return cancelled();
 #ifdef GXDE_PORTAL_WAYLAND
-            // A pending grant extends only the initial acknowledgement window.
-            // Changes to other windows never renew the absolute limit.
+            // A v2 compositor owns the gesture lifetime and bounds offer completion
+            // after release. Older grants still have an absolute expiry.
             if (focusWait) {
-                const bool pending = linuxportal::waylandDropPending(*tasks, focusId);
+                const auto grant = linuxportal::waylandDropGrant(*tasks, focusId);
+                const bool pending = grant != linuxportal::DropGrant::None;
+                if (grant == linuxportal::DropGrant::Gesture)
+                    limit = QDeadlineTimer(QDeadlineTimer::Forever);
                 if (limit.hasExpired()) return {Code::Failed, failure};
                 if (pending != deferred) {
                     deferred = pending;
                     deadline = pending ? limit : std::min(limit, QDeadlineTimer(1200, Qt::PreciseTimer));
-                    timeout.start(int(deadline.remainingTime()));
+                    if (deadline.isForever()) timeout.stop();
+                    else timeout.start(int(deadline.remainingTime()));
                 }
             }
 #endif
             if (!deferred && reached(live)) return {};
-            if (deadline.hasExpired() || !timeout.isActive()) return {Code::Failed, failure};
+            if (deadline.hasExpired()) return {Code::Failed, failure};
             // A button press can end the grant before its release delivers cancel.
             loop.exec(focusWait ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
         }

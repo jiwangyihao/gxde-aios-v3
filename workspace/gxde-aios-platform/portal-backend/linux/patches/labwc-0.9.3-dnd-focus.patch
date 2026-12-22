@@ -1,25 +1,32 @@
+Copy ../protocols/gxde-drop-focus-v1.xml into protocols/ before configuring Labwc.
+
 --- a/include/dnd.h
 +++ b/include/dnd.h
-@@ -5,6 +5,9 @@
+@@ -5,7 +5,10 @@
  #include <wayland-server-core.h>
  
  struct seat;
 +struct wlr_surface;
-+
-+void dnd_defer_focus(struct seat *seat, struct wlr_surface *surface);
  
++void dnd_defer_focus(struct seat *seat, struct wlr_surface *surface);
++
  void dnd_init(struct seat *seat);
  void dnd_icons_show(struct seat *seat, bool show);
+ void dnd_icons_move(struct seat *seat, double x, double y);
 --- a/include/labwc.h
 +++ b/include/labwc.h
-@@ -85,7 +85,15 @@
+@@ -85,7 +85,19 @@
  
  	struct {
  		bool active;
 +		struct wlr_surface *pending_focus;
++		struct wl_global *global;
++		struct wl_resource *request;
++		struct wl_resource *observer;
 +		struct wlr_data_offer *offer;
 +		struct wl_event_source *expiry;
  		struct {
++			struct wl_listener request_destroy;
 +			struct wl_listener unmap;
 +			struct wl_listener focus_change;
 +			struct wl_listener finish;
@@ -28,6 +35,16 @@
  			struct wl_listener request;
  			struct wl_listener start;
  			struct wl_listener destroy;
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -14,6 +14,7 @@
+ )
+ 
+ server_protocols = [
++	'gxde-drop-focus-v1.xml',
+ 	wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+ 	wl_protocol_dir / 'unstable/pointer-constraints/pointer-constraints-unstable-v1.xml',
+ 	wl_protocol_dir / 'stable/tablet/tablet-v2.xml',
 --- a/src/desktop.c
 +++ b/src/desktop.c
 @@ -49,7 +49,9 @@
@@ -43,7 +60,7 @@
  		break;
 --- a/src/dnd.c
 +++ b/src/dnd.c
-@@ -1,6 +1,7 @@
+@@ -1,10 +1,12 @@
  // SPDX-License-Identifier: GPL-2.0-only
  #include "dnd.h"
  #include <assert.h>
@@ -51,12 +68,25 @@
  #include <wlr/types/wlr_data_device.h>
  #include <wlr/types/wlr_scene.h>
  #include <wlr/util/log.h>
-@@ -27,12 +28,125 @@
+ #include "config/rcxml.h"
++#include "gxde-drop-focus-v1-protocol.h"
+ #include "input/cursor.h"
+ #include "labwc.h"  /* for struct seat */
+ #include "view.h"
+@@ -27,12 +29,185 @@
  }
  
  static void
 +clear_pending_focus(struct seat *seat)
 +{
++	if (seat->drag.observer) {
++		gxde_drop_focus_v1_send_ended(seat->drag.observer);
++		seat->drag.observer = NULL;
++	}
++	if (seat->drag.request) {
++		wl_list_remove(&seat->drag.events.request_destroy.link);
++		seat->drag.request = NULL;
++	}
 +	if (seat->drag.pending_focus) {
 +		wl_list_remove(&seat->drag.events.unmap.link);
 +		wl_list_remove(&seat->drag.events.focus_change.link);
@@ -68,6 +98,58 @@
 +		wl_event_source_remove(seat->drag.expiry);
 +		seat->drag.offer = NULL;
 +	}
++}
++
++static void
++handle_request_destroy(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.request_destroy);
++	clear_pending_focus(seat);
++}
++
++static void
++watch_release(struct wl_resource *resource)
++{
++	struct seat *seat = wl_resource_get_user_data(resource);
++	if (seat->drag.observer == resource) {
++		seat->drag.observer = NULL;
++		clear_pending_focus(seat);
++	}
++}
++
++static void
++watch_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static void
++watch_focus(struct wl_client *client, struct wl_resource *resource, uint32_t id)
++{
++	struct seat *seat = wl_resource_get_user_data(resource);
++	if (seat->drag.request && !seat->drag.observer
++			&& wl_client_get_object(client, id) == seat->drag.request) {
++		seat->drag.observer = resource;
++		gxde_drop_focus_v1_send_pending(resource);
++	} else {
++		gxde_drop_focus_v1_send_ended(resource);
++	}
++}
++
++static void
++bind_focus(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	static const struct gxde_drop_focus_v1_interface impl = {
++		.destroy = watch_destroy,
++		.watch = watch_focus,
++	};
++	struct wl_resource *resource = wl_resource_create(client,
++		&gxde_drop_focus_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &impl, data, watch_release);
 +}
 +
 +static void
@@ -177,7 +259,7 @@
  	seat->drag.active = true;
  	cursor_context_save(&seat->pressed, NULL);
  	if (drag->icon) {
-@@ -41,6 +155,7 @@
+@@ -41,6 +216,7 @@
  		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
  		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
  	}
@@ -185,7 +267,7 @@
  	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
  }
  
-@@ -51,15 +166,15 @@
+@@ -51,15 +227,15 @@
  	assert(seat->drag.active);
  
  	seat->drag.active = false;
@@ -206,10 +288,13 @@
  	 * refocus the current surface under the cursor because keyboard focus
  	 * is not changed during drag.
  	 */
-@@ -86,6 +201,11 @@
+@@ -86,6 +262,14 @@
  	seat->drag.icons = wlr_scene_tree_create(&seat->server->scene->tree);
  	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
  
++	seat->drag.global = wl_global_create(seat->server->wl_display,
++		&gxde_drop_focus_v1_interface, 2, seat, bind_focus);
++	seat->drag.events.request_destroy.notify = handle_request_destroy;
 +	seat->drag.events.focus_change.notify = handle_focus_change;
 +	seat->drag.events.finish.notify = handle_offer_finish;
 +	seat->drag.events.offer_destroy.notify = handle_offer_destroy;
@@ -218,11 +303,30 @@
  	seat->drag.events.request.notify = handle_drag_request;
  	seat->drag.events.start.notify = handle_drag_start;
  	seat->drag.events.destroy.notify = handle_drag_destroy;
-@@ -113,6 +233,7 @@
+@@ -113,6 +297,10 @@
  
  void dnd_finish(struct seat *seat)
  {
 +	clear_pending_focus(seat);
++	if (seat->drag.global) {
++		wl_global_destroy(seat->drag.global);
++	}
  	wlr_scene_node_destroy(&seat->drag.icons->node);
  	wl_list_remove(&seat->drag.events.request.link);
  	wl_list_remove(&seat->drag.events.start.link);
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -49,6 +49,13 @@
+ 
+ 	/* In a multi-seat world we would select seat based on event->seat here. */
+ 	desktop_focus_view(wlr_toplevel->view, /*raise*/ true);
++	struct seat *seat = &wlr_toplevel->view->server->seat;
++	if (seat->drag.pending_focus && !seat->drag.request
++			&& seat->drag.pending_focus == wlr_toplevel->view->surface) {
++		struct wlr_foreign_toplevel_handle_v1_activated_event *event = data;
++		seat->drag.request = event->resource;
++		wl_resource_add_destroy_listener(event->resource, &seat->drag.events.request_destroy);
++	}
+ }
+ 
+ static void

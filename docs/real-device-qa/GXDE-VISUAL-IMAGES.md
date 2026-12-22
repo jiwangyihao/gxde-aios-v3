@@ -1132,6 +1132,27 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中�
 
 [查看焦点、空白区松手和 Ctrl+W 退出结果](PROGRESS.md#窗口网格降级与切换)。
 
+### 外部拖入后直接保存 · Labwc 0.9.3 配套版
+
+服务器隔离 Wayland 会话，非实机。使用配套的 Labwc 0.9.3 与 wlroots 0.19.2 补丁，保留默认焦点设置。原版 FeatherPad 从 Source.txt 拖向 Target.txt；松手后没有点击目标窗口。
+
+| 长按等待 | 松手投递 |
+| --- | --- |
+| [![按住超过 13 秒，仍在选窗](images/R217-linux-portal-labwc-held.png)](images/R217-linux-portal-labwc-held.png) | [![松手后目标出现文本和未保存星号](images/R217-linux-portal-labwc-after.png)](images/R217-linux-portal-labwc-after.png) |
+| [![直接按 Ctrl+S，星号消失](images/R217-linux-portal-labwc-saved.png)](images/R217-linux-portal-labwc-saved.png) | [![关闭重开后文本仍在](images/R217-linux-portal-labwc-reopen.png)](images/R217-linux-portal-labwc-reopen.png) |
+
+<details>
+<summary>1900×1080 原图与 SHA-256</summary>
+
+| 原图 | SHA-256 |
+| --- | --- |
+| [按住超过 13 秒，仍在选窗](images/R217-linux-portal-labwc-held.png) | `0607932811da2acd9264b6cae67978169cbedbb7dccaac4c1227c97b8713898e` |
+| [松手后目标出现文本和未保存星号](images/R217-linux-portal-labwc-after.png) | `8208683d15bbf519e03907c437878f9fa276c2a8382ddfdfc1741696aae351f9` |
+| [直接按 Ctrl+S，星号消失](images/R217-linux-portal-labwc-saved.png) | `d2e6e0619058d5662fc6dd16d0fd07f74087889ec3d5cb3038a17783e561de5a` |
+| [关闭重开后文本仍在](images/R217-linux-portal-labwc-reopen.png) | `25f038998b8fcac8fb5f8a10ef4035aee7e35b6226b17536500fd8c33181bf4b` |
+
+</details>
+
 ### 手动传送门拖入时展开网格
 
 **Labwc / Wayland 隔离会话，非实机。** 两个 FeatherPad 窗口使用合成文本。除左上角的修复前对照外，均为 [`83880400`](https://github.com/jiwangyihao/gxde-aios-v3/commit/838804009eaadd54aa8ff208605a24a683a42cb5)。点击查看 1280×720 原图。

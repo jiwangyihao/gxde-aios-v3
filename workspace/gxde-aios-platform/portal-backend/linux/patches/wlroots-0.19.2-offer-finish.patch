@@ -1,17 +1,17 @@
 --- a/include/wlr/types/wlr_data_device.h
 +++ b/include/wlr/types/wlr_data_device.h
-@@ -41,6 +41,11 @@
- 	uint32_t actions;
- 	enum wl_data_device_manager_dnd_action preferred_action;
+@@ -43,6 +43,11 @@
  	bool in_ask;
-+
-+	struct {
+ 
+ 	struct {
 +		struct wl_signal finish; // struct wlr_data_offer *, explicit wl_data_offer.finish
 +		struct wl_signal destroy; // struct wlr_data_offer *
 +	} events;
- 
- 	struct {
++
++	struct {
  		struct wl_listener source_destroy;
+ 	} WLR_PRIVATE;
+ };
 --- a/types/data_device/wlr_data_offer.c
 +++ b/types/data_device/wlr_data_offer.c
 @@ -148,6 +148,7 @@
@@ -39,3 +39,23 @@
  
  	struct wl_client *client = wl_resource_get_client(device_resource);
  	uint32_t version = wl_resource_get_version(device_resource);
+--- a/include/wlr/types/wlr_foreign_toplevel_management_v1.h
++++ b/include/wlr/types/wlr_foreign_toplevel_management_v1.h
+@@ -91,6 +91,7 @@
+ struct wlr_foreign_toplevel_handle_v1_activated_event {
+ 	struct wlr_foreign_toplevel_handle_v1 *toplevel;
+ 	struct wlr_seat *seat;
++	struct wl_resource *resource;
+ };
+ 
+ struct wlr_foreign_toplevel_handle_v1_fullscreen_event {
+--- a/types/wlr_foreign_toplevel_management_v1.c
++++ b/types/wlr_foreign_toplevel_management_v1.c
+@@ -115,6 +115,7 @@
+ 	struct wlr_foreign_toplevel_handle_v1_activated_event event = {
+ 		.toplevel = toplevel,
+ 		.seat = seat_client->seat,
++		.resource = resource,
+ 	};
+ 	wl_signal_emit_mutable(&toplevel->events.request_activate, &event);
+ }

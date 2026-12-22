@@ -46,7 +46,8 @@ std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window);
 std::unique_ptr<IDragWatcher> waylandDrag();
 std::unique_ptr<ITaskWindows> waylandTasks();
 bool needsLocalDropFocus(ITaskWindows &tasks);
-bool waylandDropPending(ITaskWindows &tasks, const QString &id);
+enum class DropGrant { None, Bounded, Gesture };
+DropGrant waylandDropGrant(ITaskWindows &tasks, const QString &id);
 void revokeWaylandDrop(ITaskWindows &tasks, const QString &id);
 std::unique_ptr<NativeOverlay> waylandOverlay(QWindow &window);
 #endif

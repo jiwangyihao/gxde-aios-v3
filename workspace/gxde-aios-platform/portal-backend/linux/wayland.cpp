@@ -229,7 +229,10 @@ public:
             connection_.synchronize();
     }
     bool hasDropObserver() const { return observerName_ && connection_.globals.contains(observerName_); }
-    bool dropPending(const QString &id) const { return pendingId_ == id; }
+    DropGrant dropGrant(const QString &id) const {
+        if (pendingId_ != id) return DropGrant::None;
+        return gxde_drop_focus_v1_get_version(observer_) >= 2 ? DropGrant::Gesture : DropGrant::Bounded;
+    }
     void revokeDrop(const QString &id)
     {
         if (!observer_ || requestedId_ != id) return;
@@ -291,7 +294,7 @@ public:
         zwlr_foreign_toplevel_handle_v1_activate(window->handle, seats_.begin()->second);
         if (hasDropObserver()) {
             observer_ = static_cast<gxde_drop_focus_v1 *>(wl_registry_bind(connection_.registry(),
-                observerName_, &gxde_drop_focus_v1_interface, 1));
+                observerName_, &gxde_drop_focus_v1_interface, std::min(connection_.globals.value(observerName_).version, 2u)));
             static const gxde_drop_focus_v1_listener listener = {
                 [](void *data, gxde_drop_focus_v1 *) {
                     auto *self = static_cast<WaylandTasks *>(data);
@@ -808,10 +811,10 @@ bool needsLocalDropFocus(ITaskWindows &tasks)
     auto *native = dynamic_cast<WaylandTasks *>(&tasks);
     return native && !native->hasDropObserver();
 }
-bool waylandDropPending(ITaskWindows &tasks, const QString &id)
+DropGrant waylandDropGrant(ITaskWindows &tasks, const QString &id)
 {
     auto *native = dynamic_cast<WaylandTasks *>(&tasks);
-    return native && native->dropPending(id);
+    return native ? native->dropGrant(id) : DropGrant::None;
 }
 void revokeWaylandDrop(ITaskWindows &tasks, const QString &id)
 {
