@@ -34,6 +34,7 @@ class DeskStore : public QObject
     Q_PROPERTY(bool portalBusy READ portalBusy NOTIFY portalStateChanged)
     Q_PROPERTY(qint64 portalRevision READ portalRevision NOTIFY portalStateChanged)
     Q_PROPERTY(bool stagingPending READ stagingPending NOTIFY portalStateChanged)
+    Q_PROPERTY(bool choosingFiles READ choosingFiles NOTIFY choosingFilesChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool todoOnTop READ todoOnTop WRITE setTodoOnTop NOTIFY todoOnTopChanged)
     Q_PROPERTY(QVariantMap todoGeometry READ todoGeometry NOTIFY todoGeometryChanged)
@@ -81,6 +82,8 @@ public:
     PreferenceOutcome previewTodoOnTop(bool proposed) const;
     PreferenceOutcome importTodoOnTop(bool proposed);
 
+    bool choosingFiles() const { return m_choosingFiles; }
+    Q_INVOKABLE void chooseStagingFiles(QWindow *window);
     // True means submitted, never saved. IDs are published only in attachmentsStaged.
     Q_INVOKABLE bool addAttachments(const QVariantList &attachments, const QString &requestToken = QString());
     Q_INVOKABLE bool setPinned(const QString &id, bool pinned);
@@ -117,6 +120,7 @@ signals:
     void dataDirectoryChosen(const QString &path);
     void itemsChanged();
     void portalStateChanged();
+    void choosingFilesChanged();
     void attachmentsStaged(const QStringList &ids, const QString &requestToken);
     void attachmentsStageFailed(const QString &requestToken, const QString &message, bool unconfirmed);
     void previewReady(const QVariantMap &entry);
@@ -217,6 +221,7 @@ private:
     quint64 m_projectionEpoch = 0;
     quint64 m_speechSerial = 0;
     bool m_readingAudio = false;
+    bool m_choosingFiles = false;
     bool m_staging = false;
     bool m_stagingSubmitted = false;
     quint64 m_stagingSerial = 0;

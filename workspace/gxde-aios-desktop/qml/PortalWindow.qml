@@ -43,6 +43,7 @@ GX.ApplicationWindow {
     }
     readonly property bool interactionHeld: nativeDrag || stagingDrop.over || (rowDragSource && rowDragSource.dragging)
             || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
+            || store.choosingFiles
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
             || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
             || mediaConfirm.visible || store.mediaRunning
@@ -566,12 +567,18 @@ GX.ApplicationWindow {
                                         objectName: "deskRetentionOrganize"
                                         glyph: "menu"; text: qsTr("暂存区批量操作")
                                         toolTipEnabled: !selectionMenu.visible
-                                        Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
+                                        Accessible.description: qsTr("添加本地文件、全选、反选、取消选择或清理失效引用。")
                                         onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
                                         GX.Menu {
                                             id: selectionMenu
                                             popupType: Popup.Item
                                             GX.MenuItem { text: qsTr("粘贴原始图片、文件或文本"); enabled: portal.stagingWritable; onTriggered: stagingDrop.paste() }
+                                            GX.MenuItem {
+                                                objectName: "deskAddLocalFiles"
+                                                text: qsTr("添加本地文件…")
+                                                enabled: portal.stagingWritable && !portal.store.choosingFiles
+                                                onTriggered: portal.store.chooseStagingFiles(portal)
+                                            }
                                             GX.MenuItem { text: qsTr("打开独立待办窗口"); onTriggered: portal.todoRequested() }
                                             GX.MenuSeparator {}
                                             GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectAll() }

@@ -1130,6 +1130,29 @@ bool DeskStore::normalize(const QVariantMap &attachment, Entry &entry)
 }
 
 
+void DeskStore::chooseStagingFiles(QWindow *window)
+{
+    if (!window || m_choosingFiles || !requirePortal()) return;
+    m_choosingFiles = true;
+    emit choosingFilesChanged();
+    desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::PortalAttachments, {}, this,
+        [this, epoch = m_projectionEpoch](const QList<QUrl> &files) {
+            m_choosingFiles = false;
+            emit choosingFilesChanged();
+            if (files.isEmpty() || epoch != m_projectionEpoch) return;
+            QVariantList attachments;
+            attachments.reserve(files.size());
+            for (const auto &url : files) {
+                if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isFile()) {
+                    fail(tr("请选择本地普通文件，未暂存。"));
+                    return;
+                }
+                attachments.append(QVariantMap{{QStringLiteral("url"), url}});
+            }
+            addAttachments(attachments);
+        });
+}
+
 bool DeskStore::addAttachments(const QVariantList &attachments, const QString &requestToken)
 {
     return stageAttachments(attachments, {}, nullptr, requestToken);

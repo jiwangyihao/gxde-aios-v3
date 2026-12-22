@@ -104,6 +104,7 @@ public:
     void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                      QObject *owner, FileSelection done) override {
         const bool download = purpose == FilePurpose::SaveDownload;
+        const bool portal = purpose == FilePurpose::PortalAttachments;
         const bool searchExport = purpose == FilePurpose::ExportSearchConfiguration;
         const bool searchImport = purpose == FilePurpose::ImportSearchConfiguration;
         const bool accountExport = purpose == FilePurpose::ExportAccountConfiguration || searchExport;
@@ -113,6 +114,7 @@ public:
             ? directory.absoluteFilePath() : QDir::homePath();
         const bool saving = download || accountExport || purpose == FilePurpose::RestoreLegacyChat || purpose == FilePurpose::SaveFactoryOriginal;
         const auto title = download ? QObject::tr("下载另存为")
+            : portal ? QObject::tr("添加本地文件到暂存区")
             : searchImport ? QObject::tr("导入搜索设置")
             : searchExport ? QObject::tr("导出搜索设置")
             : accountExport ? QObject::tr("导出账号配置")
@@ -133,7 +135,7 @@ public:
             dialog->setOption(QFileDialog::ShowDirsOnly);
             if (purpose == FilePurpose::WorkspaceDirectory) dialog->setOption(QFileDialog::ReadOnly);
         } else {
-            dialog->setFileMode(saving ? QFileDialog::AnyFile : purpose == FilePurpose::ChatAttachments
+            dialog->setFileMode(saving ? QFileDialog::AnyFile : (portal || purpose == FilePurpose::ChatAttachments)
                 ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
         }
         if (saving) {
@@ -160,7 +162,7 @@ public:
         dialog->winId(); // A transient child of the Quick window, not an unrelated QWidget.
         dialog->windowHandle()->setTransientParent(&parent);
         QObject::connect(&parent, &QObject::destroyed, dialog, &QDialog::reject);
-        if (download || accountExport || searchImport || purpose == FilePurpose::WorkspaceDirectory) {
+        if (portal || download || accountExport || searchImport || purpose == FilePurpose::WorkspaceDirectory) {
             QObject::connect(&parent, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
                 if (!visible) dialog->reject();
             });
