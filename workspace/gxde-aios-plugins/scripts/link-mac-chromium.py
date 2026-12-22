@@ -2,6 +2,7 @@
 """Build Chromium.app from the existing Relink graph. Run beside src/ on macOS."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -18,7 +19,7 @@ def idle():
     return match and int(match[1]) > 300_000_000_000
 
 
-def build(src, env, deadline):
+def run_in_window(command, src, env, deadline):
     interrupted = False
 
     def interrupt(signum, frame):
@@ -28,10 +29,9 @@ def build(src, env, deadline):
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, interrupt)
 
-    # //chrome:chrome builds :chrome_app, including :chrome_versioned_bundle_data.
-    process = subprocess.Popen(
-        ['third_party/ninja/ninja', '-C', 'out/Relink', '-d', 'keeprsp',
-         '-j', '5', '-k', '1', 'chrome'], cwd=src, env=env, start_new_session=True)
+    if time.time() >= deadline or not idle():
+        sys.exit('Outside idle build window')
+    process = subprocess.Popen(command, cwd=src, env=env, start_new_session=True)
     try:
         while not interrupted and time.time() < deadline:
             try:
@@ -81,9 +81,29 @@ def main():
                PYTHONDONTWRITEBYTECODE='1', PATH=os.pathsep.join((
                    str(src / 'third_party/cpython3/host/bin'),
                    str(src / 'third_party/ninja'), env['PATH'])))
-    rc = build(src, env, deadline)
-    if rc:
-        sys.exit(rc if rc > 0 else 128 - rc)
+    # licenses.py follows this list and records it in about_credits.d. The
+    # pinned DevTools snapshot ships the metadata but omits it from the list.
+    third_party = src / 'third_party/devtools-frontend/src/front_end/third_party'
+    paths = third_party / 'additional_readme_paths.json'
+    entries = json.loads(paths.read_text(encoding='utf-8'))
+    dependency = 'vscode.web-custom-data'
+    for name in ('README.chromium', 'package/LICENSE.md'):
+        if not (third_party / dependency / name).is_file():
+            sys.exit(f'Missing DevTools license input: {dependency}/{name}')
+    if dependency not in entries:
+        entries.append(dependency)
+        paths.write_text(json.dumps(entries, indent=2) + '\n', encoding='utf-8')
+
+    # Preserve this machine's SDK and Metal paths. Regenerate even when resuming
+    # a graph that previously copied components/resources/sample_credits.html.
+    settings = (out / 'args.gn').read_text(encoding='utf-8')
+    settings = re.sub(r'(?m)^[ \t]*generate_about_credits[ \t]*=.*$', '', settings)
+    settings = settings.rstrip() + '\ngenerate_about_credits = true\n'
+    for command in (['buildtools/mac/gn', 'gen', 'out/Relink', '--fail-on-unused-args', '--args=' + settings],
+                    ['third_party/ninja/ninja', '-C', 'out/Relink', '-d', 'keeprsp', '-j', '5', '-k', '1', 'chrome']):
+        rc = run_in_window(command, src, env, deadline)
+        if rc:
+            sys.exit(rc if rc > 0 else 128 - rc)
 
     app = out / 'Chromium.app'
     contents = app / 'Contents'

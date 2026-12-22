@@ -26,7 +26,7 @@ import tempfile
 from deploy import SOURCE, require_separate_output, sha, verify_chromium_images
 from macho import MACOS_TARGET, bundle_images
 from managed_apps import PINS, _application, _browser_tree, local_chromium_pins
-from verify import APP, PLUGINS
+from verify import APP, PLUGINS, check_chromium_credits
 
 
 OFFLINE = '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))'
@@ -44,10 +44,15 @@ def stage_chromium(src, notices, cache):
     if sha(notices / 'chromium/LICENSE') != sha(src / 'LICENSE'):
         raise ValueError('Chromium notice does not match the source LICENSE')
     credits = notices / 'chromium/credits.html'
-    if credits.is_symlink() or not credits.is_file() or not credits.read_text(encoding='utf-8').strip():
-        raise ValueError('missing Chromium third-party credits')
+    out = src / 'out/Relink'
+    effective = subprocess.check_output([src / 'buildtools/mac/gn', 'args', 'out/Relink',
+                                         '--list=generate_about_credits', '--short'], cwd=src, text=True)
+    if effective.split() != ['generate_about_credits', '=', 'true']:
+        raise ValueError('rebuild with generate_about_credits = true')
+    if credits.is_symlink() or sha(credits) != sha(out / 'gen/components/resources/about_credits.html'):
+        raise ValueError('Chromium credits do not match the Relink output')
 
-    source = src / 'out/Relink/Chromium.app'
+    source = out / 'Chromium.app'
     if source.resolve(strict=True) != source:
         raise ValueError('expected a real local out/Relink/Chromium.app')
     revision = cache / ('chromium-' + pins['browserRevision'])
@@ -62,6 +67,7 @@ def stage_chromium(src, notices, cache):
     if (current.parent != framework / 'Versions' or binary != current / 'Chromium Framework'
             or binary not in images or images[binary].kind != 'dylib'):
         raise ValueError('invalid Chromium Framework version links or native image')
+    check_chromium_credits(app, credits)
     if any(image.architectures != ('arm64',) or image.minos > MACOS_TARGET for image in images.values()):
         raise ValueError('Chromium requires native arm64 images compatible with the desktop deployment target')
     _, info = _application(revision, executable, 'org.chromium.Chromium')
