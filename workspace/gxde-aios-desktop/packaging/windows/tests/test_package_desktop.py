@@ -451,6 +451,33 @@ class PackageDesktopTests(unittest.TestCase):
                 self.assertEqual(err.exception.code, 2)
                 self.assertIn('requires x64', stderr.getvalue())
 
+    def test_zip_merges_gxtk7_notices_by_windows_path(self):
+        desktop = self.root / 'bin'
+        desktop.mkdir()
+        bundled = WINDOWS.parents[1] / 'cmake/gxtk7/licenses'
+        expected = {path.name: path.read_bytes() for path in bundled.glob('*.txt')}
+        for index, directory in enumerate(('gxtk7', 'GXTK7')):
+            with self.subTest(directory=directory):
+                notices = self._build_notices().rename(self.root / f'notices-{index}')
+                for name, data in expected.items():
+                    spelling = name if directory == 'gxtk7' else name.swapcase()
+                    _write(notices, f'{directory}/{spelling}', data)
+                _write(notices, f'{directory}/extra.txt', b'external')
+                archive = self.root / f'desktop-{index}.zip'
+                package_desktop._write_zip(archive, desktop, self.root, notices, [])
+                with ZipFile(archive) as z:
+                    names = [name for name in z.namelist() if name.casefold().startswith('licenses/gxtk7/')]
+                    self.assertCountEqual(names, ['licenses/gxtk7/' + name for name in (*expected, 'extra.txt')])
+                    for name, data in expected.items():
+                        self.assertEqual(z.read('licenses/gxtk7/' + name), data)
+                    self.assertEqual(z.read('licenses/gxtk7/extra.txt'), b'external')
+                archive.unlink()
+                duplicate = notices / directory / ('Apache-2.0.txt' if index == 0 else 'aPACHE-2.0.TXT')
+                duplicate.write_bytes(b'x' * duplicate.stat().st_size)
+                with self.assertRaisesRegex(ValueError, 'conflicting license content for licenses/gxtk7/'):
+                    package_desktop._write_zip(archive, desktop, self.root, notices, [])
+                self.assertFalse(archive.exists())
+
     def test_notices_and_verify_release_enforce_layout_and_launchers(self) -> None:
         host = self._build_host()
         notices = self._build_notices()

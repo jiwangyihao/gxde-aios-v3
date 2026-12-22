@@ -151,17 +151,41 @@ def _write_archive(archive, desktop, host, notice_root, *, edition, build_node=N
     _write_zip(archive, desktop, host, notice_root, members)
 
 
+def _license_files(root):
+    bundled = HERE.parents[1] / 'cmake/gxtk7/licenses'
+    files = {}
+
+    def add(name, path):
+        key = name.casefold()
+        if key in files:
+            canonical, source = files[key]
+            if path.stat().st_size != source.stat().st_size or path.read_bytes() != source.read_bytes():
+                raise ValueError(f'conflicting license content for licenses/{canonical}: {path} and {source}')
+            return
+        files[key] = (name, path)
+
+    for path in sorted(bundled.glob('*.txt')):
+        add('gxtk7/' + path.name, path)
+    for name in notices(root):
+        path = root / name
+        if name.casefold().startswith('gxtk7/'):
+            name = 'gxtk7/' + name.split('/', 1)[1]
+        add(name, path)
+    return sorted(files.values())
+
+
 def _write_zip(archive, desktop, host, notice_root, members):
+    licenses = _license_files(notice_root)
     # Reproducible upstream notices can be dated at the Unix epoch, before DOS time.
     with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as z:
         for intent in INTENTS:
             z.writestr(intent + '.cmd', launcher(intent))
         for prefix, root, names in (('bin', desktop, sorted(_Stage(desktop).files)),
-                                    ('host', host, members), ('licenses', notice_root, sorted(notices(notice_root)))):
+                                    ('host', host, members)):
             for name in names:
                 z.write(root / name, prefix + '/' + name)
-        for path in sorted((HERE.parents[1] / 'cmake/gxtk7/licenses').glob('*.txt')):
-            z.write(path, 'licenses/gxtk7/' + path.name)
+        for name, path in licenses:
+            z.write(path, 'licenses/' + name)
 
 
 def package(args):
