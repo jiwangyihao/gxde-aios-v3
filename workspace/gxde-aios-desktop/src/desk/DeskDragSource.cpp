@@ -15,6 +15,7 @@
 #include <QStyleHints>
 #include <QQuickWindow>
 #include <QTextLayout>
+#include <QTimer>
 #include <QtMath>
 #include <optional>
 
@@ -31,6 +32,16 @@ class DragEventTrace final : public QObject
 public:
     DragEventTrace(const QString &token, QObject *source) : m_token(token), m_source(source)
     {
+        // Qt can install its own consuming filter when exec() starts. Move this
+        // passive observer ahead of it once the nested event loop is running.
+        QTimer::singleShot(0, this, [this] {
+            if (m_active) qGuiApp->installEventFilter(this);
+        });
+    }
+
+    void start()
+    {
+        m_active = true;
         qGuiApp->installEventFilter(this);
     }
 
@@ -45,8 +56,9 @@ private:
             if (key->key() == Qt::Key_Escape && !key->isAutoRepeat())
                 qCDebug(lcDeskReceipt).nospace().noquote() << "event=escape gesture=" << m_token
                     << " phase=" << (type == QEvent::KeyPress ? "press" : "shortcut-override");
-        } else if (type == QEvent::MouseButtonRelease
+        } else if (type == QEvent::MouseButtonRelease && !m_releaseSeen
                    && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+            m_releaseSeen = true; // Qt Quick can forward the same release to an item.
             qCDebug(lcDeskReceipt).nospace().noquote() << "event=left-release gesture=" << m_token;
         } else if (type == QEvent::Drop && m_source && static_cast<QDropEvent *>(event)->source() == m_source) {
             // Before target handling: this records dispatch, not acceptance.
@@ -57,6 +69,8 @@ private:
 
     const QString &m_token;
     QPointer<QObject> m_source;
+    bool m_active = false;
+    bool m_releaseSeen = false;
 };
 
 QPixmap textDragPixmap(QStringView original, qreal deviceScale)
@@ -237,6 +251,9 @@ void DeskDragSource::executeNativeDrag()
                 << " delivery=" << deliveryName(delivery) << " removalQueued=" << removalQueued;
             if (alive) emit alive->dragFinished(delivery == DeskStore::DragDelivery::ConfirmedExternal);
         });
+    std::optional<DragEventTrace> trace;
+    if (lcDeskReceipt().isDebugEnabled())
+        trace.emplace(offer.token, drag->source());
     m_dragging = true;
     emit draggingChanged();
     if (alive)
@@ -245,9 +262,8 @@ void DeskDragSource::executeNativeDrag()
     // Qt owns completion cleanup: native receivers may request MIME data after exec() returns.
     Qt::DropAction result = Qt::IgnoreAction;
     if (alive && drag) {
-        std::optional<DragEventTrace> trace;
-        if (lcDeskReceipt().isDebugEnabled()) {
-            trace.emplace(offer.token, drag->source());
+        if (trace) {
+            trace->start();
             qCDebug(lcDeskReceipt).nospace().noquote() << "event=drag-start gesture=" << offer.token;
         }
 #ifdef GXDE_DESKTOP_WINDOW_GRID
@@ -255,6 +271,7 @@ void DeskDragSource::executeNativeDrag()
 #else
         result = drag->exec(Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
 #endif
+        trace.reset();
         qCDebug(lcDeskReceipt).nospace().noquote() << "event=drag-return gesture=" << offer.token
             << " action=" << result << " internalTarget=" << bool(drag && drag->target());
     } else if (drag)
