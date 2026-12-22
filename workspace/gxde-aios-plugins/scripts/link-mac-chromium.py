@@ -54,6 +54,31 @@ def run_in_window(command, src, env, deadline):
     sys.exit('Build interrupted or idle window ended; resume in the next window')
 
 
+def prepare_credits(src):
+    frontend = src / 'third_party/devtools-frontend'
+    third_party = frontend / 'src/front_end/third_party'
+    dependency = third_party / 'vscode.web-custom-data'
+    for name in ('README.chromium', 'package/LICENSE.md'):
+        if not (dependency / name).is_file():
+            sys.exit(f'Missing DevTools license input: {dependency / name}')
+
+    # licenses.py follows paths relative to Chromium's DevTools wrapper. The
+    # nested DevTools list describes GRD directories, not build-time CSS data.
+    notices = frontend / 'additional_readme_paths.json'
+    shipped = third_party / notices.name
+    entries = json.loads(shipped.read_text(encoding='utf-8'))
+    paths = json.loads(notices.read_text(encoding='utf-8')) if notices.exists() else []
+    relative = dependency.relative_to(frontend).as_posix()
+    if relative not in paths:
+        paths.append(relative)
+        notices.write_text(json.dumps(paths, indent=2) + '\n', encoding='utf-8')
+
+    # Undo the single entry appended by the previous Relink driver on resume.
+    if dependency.name in entries:
+        entries.remove(dependency.name)
+        shipped.write_text(json.dumps(entries, indent=2) + '\n', encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start', type=int, required=True, help='window start (Unix seconds)')
@@ -81,18 +106,7 @@ def main():
                PYTHONDONTWRITEBYTECODE='1', PATH=os.pathsep.join((
                    str(src / 'third_party/cpython3/host/bin'),
                    str(src / 'third_party/ninja'), env['PATH'])))
-    # licenses.py follows this list and records it in about_credits.d. The
-    # pinned DevTools snapshot ships the metadata but omits it from the list.
-    third_party = src / 'third_party/devtools-frontend/src/front_end/third_party'
-    paths = third_party / 'additional_readme_paths.json'
-    entries = json.loads(paths.read_text(encoding='utf-8'))
-    dependency = 'vscode.web-custom-data'
-    for name in ('README.chromium', 'package/LICENSE.md'):
-        if not (third_party / dependency / name).is_file():
-            sys.exit(f'Missing DevTools license input: {dependency}/{name}')
-    if dependency not in entries:
-        entries.append(dependency)
-        paths.write_text(json.dumps(entries, indent=2) + '\n', encoding='utf-8')
+    prepare_credits(src)
 
     # Preserve this machine's SDK and Metal paths. Regenerate even when resuming
     # a graph that previously copied components/resources/sample_credits.html.
