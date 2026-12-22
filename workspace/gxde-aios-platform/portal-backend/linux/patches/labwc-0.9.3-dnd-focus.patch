@@ -1,0 +1,228 @@
+--- a/include/dnd.h
++++ b/include/dnd.h
+@@ -5,6 +5,9 @@
+ #include <wayland-server-core.h>
+ 
+ struct seat;
++struct wlr_surface;
++
++void dnd_defer_focus(struct seat *seat, struct wlr_surface *surface);
+ 
+ void dnd_init(struct seat *seat);
+ void dnd_icons_show(struct seat *seat, bool show);
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -85,7 +85,15 @@
+ 
+ 	struct {
+ 		bool active;
++		struct wlr_surface *pending_focus;
++		struct wlr_data_offer *offer;
++		struct wl_event_source *expiry;
+ 		struct {
++			struct wl_listener unmap;
++			struct wl_listener focus_change;
++			struct wl_listener finish;
++			struct wl_listener offer_destroy;
++			struct wl_listener drop;
+ 			struct wl_listener request;
+ 			struct wl_listener start;
+ 			struct wl_listener destroy;
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -49,7 +49,9 @@
+ 	struct seat *seat = &view->server->seat;
+ 	switch (view_wants_focus(view)) {
+ 	case VIEW_WANTS_FOCUS_ALWAYS:
+-		if (view->surface != seat->seat->keyboard_state.focused_surface) {
++		if (seat->drag.active) {
++			dnd_defer_focus(seat, view->surface);
++		} else if (view->surface != seat->seat->keyboard_state.focused_surface) {
+ 			seat_focus_surface(seat, view->surface);
+ 		}
+ 		break;
+--- a/src/dnd.c
++++ b/src/dnd.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "dnd.h"
+ #include <assert.h>
++#include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_data_device.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
+@@ -27,12 +28,125 @@
+ }
+ 
+ static void
++clear_pending_focus(struct seat *seat)
++{
++	if (seat->drag.pending_focus) {
++		wl_list_remove(&seat->drag.events.unmap.link);
++		wl_list_remove(&seat->drag.events.focus_change.link);
++		seat->drag.pending_focus = NULL;
++	}
++	if (seat->drag.offer) {
++		wl_list_remove(&seat->drag.events.finish.link);
++		wl_list_remove(&seat->drag.events.offer_destroy.link);
++		wl_event_source_remove(seat->drag.expiry);
++		seat->drag.offer = NULL;
++	}
++}
++
++static void
++handle_target_unmap(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.unmap);
++	clear_pending_focus(seat);
++}
++
++static void
++handle_focus_change(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.focus_change);
++	clear_pending_focus(seat);
++}
++
++static void
++handle_offer_destroy(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.offer_destroy);
++	clear_pending_focus(seat);
++}
++
++/* The drag's keyboard grab ignores enter. Defer the latest request, not
++ * pointer motion, and keep it valid while the user holds the button. */
++void
++dnd_defer_focus(struct seat *seat, struct wlr_surface *surface)
++{
++	clear_pending_focus(seat);
++	struct wlr_drag *drag = seat->seat->drag;
++	if (!drag || drag->dropped || rc.focus_follow_mouse || !surface->mapped) {
++		return;
++	}
++	seat->drag.pending_focus = surface;
++	wl_signal_add(&surface->events.unmap, &seat->drag.events.unmap);
++	wl_signal_add(&seat->seat->keyboard_state.events.focus_change,
++		&seat->drag.events.focus_change);
++}
++
++static void
++handle_offer_finish(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.finish);
++	struct wlr_surface *target = seat->drag.pending_focus;
++	clear_pending_focus(seat);
++
++	if (!seat->drag.active && !rc.focus_follow_mouse) {
++		seat_focus_surface(seat, target);
++	}
++}
++
++static int
++expire_focus(void *data)
++{
++	clear_pending_focus(data);
++	return 0;
++}
++
++static void
++handle_drag_drop(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.drop);
++	struct wlr_drag_drop_event *event = data;
++	struct wlr_drag *drag = event->drag;
++	if (!seat->drag.pending_focus || !drag->focus || drag->focus_client == drag->seat_client
++			|| wlr_surface_get_root_surface(drag->focus) != seat->drag.pending_focus) {
++		return;
++	}
++
++	/* Leaving a destination invalidates its offers. Only watch an
++	 * unambiguous offer for the final recipient of this drag. */
++	struct wlr_data_offer *offer, *match = NULL;
++	wl_list_for_each(offer, &seat->seat->drag_offers, link) {
++		if (offer->source != drag->source || wl_resource_get_client(offer->resource)
++				!= wl_resource_get_client(drag->focus->resource)) {
++			continue;
++		}
++		if (match) {
++			return;
++		}
++		match = offer;
++	}
++	if (match) {
++		/* Bound only the post-release wait for a stalled recipient. */
++		struct wl_event_loop *loop = wl_display_get_event_loop(seat->server->wl_display);
++		seat->drag.expiry = wl_event_loop_add_timer(loop, expire_focus, seat);
++		if (!seat->drag.expiry) {
++			return;
++		}
++		seat->drag.offer = match;
++		wl_signal_add(&match->events.finish, &seat->drag.events.finish);
++		wl_signal_add(&match->events.destroy, &seat->drag.events.offer_destroy);
++		if (wl_event_source_timer_update(seat->drag.expiry, 1000) < 0) {
++			clear_pending_focus(seat);
++		}
++	}
++}
++
++static void
+ handle_drag_start(struct wl_listener *listener, void *data)
+ {
+ 	struct seat *seat = wl_container_of(listener, seat, drag.events.start);
+ 	assert(!seat->drag.active);
+ 	struct wlr_drag *drag = data;
+ 
++	clear_pending_focus(seat);
+ 	seat->drag.active = true;
+ 	cursor_context_save(&seat->pressed, NULL);
+ 	if (drag->icon) {
+@@ -41,6 +155,7 @@
+ 		wlr_scene_node_raise_to_top(&seat->drag.icons->node);
+ 		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
+ 	}
++	wl_signal_add(&drag->events.drop, &seat->drag.events.drop);
+ 	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
+ }
+ 
+@@ -51,15 +166,15 @@
+ 	assert(seat->drag.active);
+ 
+ 	seat->drag.active = false;
++	wl_list_remove(&seat->drag.events.drop.link);
++	if (!seat->drag.offer) {
++		clear_pending_focus(seat);
++	}
+ 	wl_list_remove(&seat->drag.events.destroy.link);
+ 	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
+ 
+ 	/*
+-	 * The default focus behaviour at the end of a dnd operation is that the
+-	 * window that originally had keyboard-focus retains that focus. This is
+-	 * consistent with the default behaviour of openbox and mutter.
+-	 *
+-	 * However, if the 'focus/followMouse' option is enabled we need to
++	 * If the 'focus/followMouse' option is enabled we need to
+ 	 * refocus the current surface under the cursor because keyboard focus
+ 	 * is not changed during drag.
+ 	 */
+@@ -86,6 +201,11 @@
+ 	seat->drag.icons = wlr_scene_tree_create(&seat->server->scene->tree);
+ 	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
+ 
++	seat->drag.events.focus_change.notify = handle_focus_change;
++	seat->drag.events.finish.notify = handle_offer_finish;
++	seat->drag.events.offer_destroy.notify = handle_offer_destroy;
++	seat->drag.events.unmap.notify = handle_target_unmap;
++	seat->drag.events.drop.notify = handle_drag_drop;
+ 	seat->drag.events.request.notify = handle_drag_request;
+ 	seat->drag.events.start.notify = handle_drag_start;
+ 	seat->drag.events.destroy.notify = handle_drag_destroy;
+@@ -113,6 +233,7 @@
+ 
+ void dnd_finish(struct seat *seat)
+ {
++	clear_pending_focus(seat);
+ 	wlr_scene_node_destroy(&seat->drag.icons->node);
+ 	wl_list_remove(&seat->drag.events.request.link);
+ 	wl_list_remove(&seat->drag.events.start.link);
