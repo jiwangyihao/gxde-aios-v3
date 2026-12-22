@@ -15,8 +15,9 @@ ARCHITECTURES is arm64, x86_64, or 'arm64;x86_64'; it is never inferred from
 uname or from a universal Qt kit. The managed Desktop product remains arm64.
 NEW_WORK_DIR must have an existing parent and must not exist itself.
 
-The build uses the local Git objects pinned by sources.json. It first compiles
-only the AppKit translation unit (gx7-appkit), then links Bernese (bernese),
+Each REPO may be a checkout or a bare Git repository containing the exact
+tree pinned by sources.json. No commit history or working files are needed.
+The build first compiles the AppKit translation unit (gx7-appkit), then links Bernese (bernese),
 then builds/installs the complete genuine QML SDK. Finally it builds/installs
 the independent Qt consumer as a .app and inspects the installed SDK images.
 No consumer, product window, macdeployqt or signing tool is executed.

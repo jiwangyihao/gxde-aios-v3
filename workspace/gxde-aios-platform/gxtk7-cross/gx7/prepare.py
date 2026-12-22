@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Prepare reproducible, out-of-tree sources for the GXTK7 superbuild."""
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -18,8 +19,13 @@ def main():
     args = parser.parse_args()
     dest = args.destination.resolve()
     here = Path(__file__).resolve().parent
-    for repo, rev, members, directory in ((args.gxtk7, GXTK7, STYLE_FILES, 'GXTK7'),
-                                          (args.bernese, BERNESE, BERNESE_FILES, 'bernese')):
+    style, bernese = GXTK7, BERNESE
+    if args.platform == 'macos':
+        # Release archives reproduce the exact Git trees, not commit history.
+        pins = json.loads((here / 'sources.json').read_text(encoding='utf-8'))
+        style, bernese = pins['GXTK7']['tree'], pins['gxde-bernese']['tree']
+    for repo, rev, members, directory in ((args.gxtk7, style, STYLE_FILES, 'GXTK7'),
+                                          (args.bernese, bernese, BERNESE_FILES, 'bernese')):
         out = dest / directory
         materialize(repo.resolve(strict=True), rev, members, out)
         patches = [here / 'patches' / (directory + '-build.patch')]
