@@ -1,0 +1,114 @@
+--- a/featherpad/textedit.h
++++ b/featherpad/textedit.h
+@@ -24,6 +24,7 @@
+ #include <QPlainTextEdit>
+ #include <QUrl>
+ #include <QMimeData>
++#include <QDeadlineTimer>
+ #include <QDateTime>
+ #include <QElapsedTimer>
+ #include <QSyntaxHighlighter>
+@@ -334,6 +335,7 @@
+     void mouseDoubleClickEvent (QMouseEvent *event);
+     bool event (QEvent *event);
+     bool eventFilter (QObject *watched, QEvent *event);
++    bool viewportEvent (QEvent *event) override;
+ 
+     QMimeData* createMimeDataFromSelection() const;
+     /* we want to pass dropping of files to
+@@ -350,6 +352,10 @@
+     void scrollWithInertia();
+ 
+ private:
++    QDeadlineTimer dropDeadline_;
++    QPointer<QWidget> dropHint_;
++    QPoint dropPosition_;
++    bool awaitingDropEnter_ = false;
+     QString computeIndentation (const QTextCursor &cur) const;
+     QString remainingSpaces (const QString& spaceTab, const QTextCursor& cursor) const;
+     QTextCursor backTabCursor(const QTextCursor& cursor, bool twoSpace) const;
+--- a/featherpad/textedit.cpp
++++ b/featherpad/textedit.cpp
+@@ -18,6 +18,9 @@
+  */
+ 
+ #include <QApplication>
++#include <QDropEvent>
++#include <QLabel>
++#include <QWindow>
+ #include <QTimer>
+ #include <QDateTime>
+ #include <QPainter>
+@@ -186,6 +189,72 @@
+     }
+ }
+ /*************************/
++bool TextEdit::viewportEvent (QEvent *event)
++{
++    switch (event->type())
++    {
++    case QEvent::DragEnter:
++    {
++        awaitingDropEnter_ = false;
++        const bool handled = QPlainTextEdit::viewportEvent (event);
++        auto *drag = static_cast<QDragEnterEvent*>(event);
++        if (!drag->isAccepted() || drag->source() || isActiveWindow()
++            || QGuiApplication::platformName() != QLatin1String ("wayland")
++            || !drag->mimeData()->hasText() || drag->mimeData()->hasUrls())
++            return handled;
++
++        auto *hint = new QLabel (tr ("Drop to insert text"), viewport(),
++                                 Qt::ToolTip | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
++        dropHint_ = hint;
++        hint->setAttribute (Qt::WA_ShowWithoutActivating);
++        hint->setMargin (6);
++        hint->move (viewport()->mapToGlobal (drag->position().toPoint() + QPoint (16, 20)));
++        hint->show();
++        // A stationary drag is still live. A blocked receiver must not renew
++        // its eligibility when it finally drains a queued drop.
++        dropDeadline_.setRemainingTime (1200, Qt::PreciseTimer);
++        auto *heartbeat = new QTimer (hint);
++        connect (heartbeat, &QTimer::timeout, this, [this] {
++            if (!dropDeadline_.hasExpired())
++                dropDeadline_.setRemainingTime (1200, Qt::PreciseTimer);
++        });
++        heartbeat->start (300);
++        return handled;
++    }
++    case QEvent::Drop:
++    {
++        auto *drop = static_cast<QDropEvent*>(event);
++        const int revision = document()->revision();
++        const bool external = dropHint_ && !dropDeadline_.hasExpired() && !drop->source();
++        const bool handled = QPlainTextEdit::viewportEvent (event);
++        awaitingDropEnter_ = external && drop->isAccepted() && document()->revision() != revision;
++        dropPosition_ = drop->position().toPoint();
++        delete dropHint_.data();
++        if (awaitingDropEnter_ && !dropDeadline_.hasExpired())
++            dropDeadline_.setRemainingTime (250, Qt::PreciseTimer);
++        return handled;
++    }
++    case QEvent::Enter:
++        // The drag grab suppresses keyboard entry. Only the subsequent pointer
++        // enter at the accepted drop supplies Qt with a focused surface and seat serial.
++        if (awaitingDropEnter_ && !dropDeadline_.hasExpired() && !isActiveWindow()
++            && static_cast<QEnterEvent*>(event)->position().toPoint() == dropPosition_)
++        {
++            if (auto *handle = window()->windowHandle())
++                handle->requestActivate();
++        }
++        awaitingDropEnter_ = false;
++        break;
++    case QEvent::DragLeave:
++    case QEvent::Hide:
++        delete dropHint_.data();
++        awaitingDropEnter_ = false;
++        dropDeadline_ = QDeadlineTimer();
++        break;
++    default: break;
++    }
++    return QPlainTextEdit::viewportEvent (event);
++}
+ bool TextEdit::eventFilter (QObject *watched, QEvent *event)
+ {
+     if (watched == lineNumberArea_)
