@@ -59,6 +59,7 @@ class Journey:
         self.commands = w.RecordedCommands(report)
         self.accessibility = None
         self.app = self.input = self.host = None
+        self.result_xid = None
         self.original = self.saved = self.storage = None
         self.phase('prepare-display')
 
@@ -76,10 +77,17 @@ class Journey:
             require(time.monotonic() < deadline, 'Timed out: ' + description)
             time.sleep(.08)
 
+    @property
+    def caption(self):
+        return INFO if self.result_xid else PORTAL
+
     def nodes(self, role=None):
-        return self.accessibility.in_window(self.app.pid, PORTAL, role=role)
+        return self.accessibility.in_window(self.app.pid, self.caption, role=role)
 
     def window(self):
+        if self.result_xid:
+            # The scoped window precedes its equally titled dialog content.
+            return self.nodes()[0]
         windows = [node for node in self.nodes() if same_caption(node.name, PORTAL)]
         require(len(windows) == 1, 'Missing or ambiguous process-owned Portal accessible window')
         return windows[0]
@@ -89,9 +97,9 @@ class Journey:
             found = [node for node in self.nodes() if node.name == name
                      and (interface is None or interface in node.interfaces)
                      and (interface != 'Action' or node.enabled)]
-            require(len(found) <= 1, 'Ambiguous Portal control: ' + name)
+            require(len(found) <= 1, 'Ambiguous control in ' + self.caption + ': ' + name)
             return found[0] if found else None
-        return self.wait('Portal control ' + name, lookup)
+        return self.wait(self.caption + ' control ' + name, lookup)
 
     def reference(self, name, interface):
         """Read only: retain the actual accessible object and its ancestor clips."""
@@ -101,9 +109,9 @@ class Journey:
         owners = []
         for bus, path in call(*root, ACCESSIBLE, 'GetChildren'):
             ref = (str(bus) or root[0], str(path))
-            if same_caption(str(call(*ref, PROPERTIES, 'Get', ACCESSIBLE, 'Name')), PORTAL):
+            if same_caption(str(call(*ref, PROPERTIES, 'Get', ACCESSIBLE, 'Name')), self.caption):
                 owners.append(ref)
-        require(len(owners) == 1, 'Missing or ambiguous accessible Portal owner')
+        require(len(owners) == 1, 'Missing or ambiguous accessible window owner')
         pending, seen, matches = [(owners[0], [])], set(), []
         while pending:
             ref, ancestors = pending.pop()
@@ -131,8 +139,18 @@ class Journey:
         bottom = client[1] + math.ceil((y + height - wy) * client[3] / wh)
         return [left, top, right - left, bottom - top]
 
+    def client(self):
+        if not self.result_xid:
+            return self.input.frame()
+        native = self.input.native
+        geometry = native.geometry(self.result_xid)
+        require(geometry and native.property(self.result_xid, '_NET_WM_PID') == [self.app.pid]
+                and native.property(self.result_xid, 'WM_TRANSIENT_FOR') == [int(self.xid)],
+                'Result is not a mapped transient of the installed Portal')
+        return geometry['rect']
+
     def viewport(self, node, *, body=False):
-        window, client, area = self.window(), self.input.frame(), self.input.work_area()
+        window, client, area = self.window(), self.client(), self.input.work_area()
         require(inside(client, area), 'Manual Portal client extends outside the usable work area')
         ref, ancestors = self.reference(node.name, 'Action' if 'Action' in node.interfaces else 'Text')
         rects, clips, chrome = [client, area], [], {}
@@ -163,7 +181,11 @@ class Journey:
 
     def visible(self, node, *, body=False):
         observed, window = self.viewport(node, body=body)
-        observed['point'] = self.input.point(node, window)
+        if self.result_xid:
+            x, y, width, height = observed['target']
+            observed['point'] = [x + width // 2, y + height // 2]
+        else:
+            observed['point'] = self.input.point(node, window)
         require(node.visible and node.enabled and inside([*observed['point'], 1, 1], observed['viewport']),
                 'Control center is clipped or obscured outside its actual viewport: ' + node.name)
         return observed
@@ -205,10 +227,12 @@ class Journey:
     def capture(self, tag, *, target=None, body=False):
         nodes = self.nodes()
         w.encoded([node_record(node) for node in nodes])
-        observed = {'phase': tag, 'process': w.process(self.app.pid), 'xid': self.xid,
-                    'client': self.input.frame(), 'workArea': self.input.work_area(), 'mapped': self.mapped(),
+        xid = self.result_xid or self.xid
+        info = self.commands.text('xwininfo', '-id', xid)
+        observed = {'phase': tag, 'process': w.process(self.app.pid), 'xid': xid,
+                    'client': self.client(), 'workArea': self.input.work_area(), 'mapped': 'Map State: IsViewable' in info,
                     'nativeFocus': self.commands.text('xdotool', 'getwindowfocus'),
-                    'xwininfo': self.commands.text('xwininfo', '-id', self.xid),
+                    'xwininfo': info,
                     'nodes': [node_record(node) for node in nodes]}
         if target is not None:
             observed['target'] = self.visible(target, body=body)
@@ -343,8 +367,23 @@ class Journey:
         self.report['checkpoints'].append(record)
         w.save(w.OUTPUT / (tag + '-authoritative.json'), record)
 
+    def result_key(self, *keys):
+        # FrameInput.key activates the Portal, stealing focus from its transient.
+        focus = self.input.native.snapshot()
+        require(focus['activeWindow'] == focus['focusWindow'] == self.result_xid
+                and focus['focusPid'] == self.app.pid, 'Native focus left the result window')
+        self.commands.run('xdotool', 'key', '--clearmodifiers', '--delay', 40, *keys)
+
     def result(self, tag):
         self.phase(tag)
+        native = self.input.native
+        def active_result():
+            xid = native.active()
+            if (xid and xid != int(self.xid) and native.property(xid, '_NET_WM_PID') == [self.app.pid]
+                    and native.property(xid, 'WM_TRANSIENT_FOR') == [int(self.xid)]
+                    and same_caption(native.property(xid, '_NET_WM_NAME'), INFO)):
+                return xid
+        self.result_xid = self.wait('active file information transient', active_result)
         editor = self.find(EDITOR, 'Text')
         text = editor.text.replace('\u2029', '\n')
         fields = ('文件名：' + self.original.name, '字节数：' + str(self.before['byteLength']),
@@ -354,7 +393,7 @@ class Journey:
         dialogs = [node for node in self.nodes('dialog') if node.visible]
         require(len(dialogs) == 1, 'The file information did not open one real visible result dialog')
         dialog = dialogs[0]
-        window, client = self.window(), self.input.frame()
+        window, client = self.window(), self.client()
         require(inside(self.native_rect(dialog.rect, window, client), client), 'Result dialog extends outside the client')
         # Qt Quick's AT-SPI text range extents may be empty even for painted glyphs.
         # Operate the real editor and observe the selection at the native clipboard instead.
@@ -367,10 +406,10 @@ class Journey:
         # The document can remain scrolled on reopen; its origin need not be inside the popup.
         self.commands.run('xdotool', 'mousemove', clip[0] + clip[2] // 2, clip[1] + clip[3] // 2, 'click', 1)
         self.wait('focused result editor', lambda: self.find(EDITOR, 'Text').states & FOCUSED)
-        self.input.key('ctrl+Home')
+        self.result_key('ctrl+Home')
         self.capture(tag + '-start')
         self.commands.run(os.environ['W3_CLIPBOARD'], '--clear-clipboard')
-        self.input.key('ctrl+shift+End ctrl+c')
+        self.result_key('ctrl+shift+End', 'ctrl+c')
         copied = self.commands.run(os.environ['W3_CLIPBOARD'], '--read-clipboard').stdout.decode('utf-8')
         require(copied == text, 'Physical selection did not copy the complete file details')
         self.capture(tag + '-end')
@@ -382,12 +421,14 @@ class Journey:
         self.phase(tag)
         if gesture == 'Close':
             close = self.find(CLOSE)
-            self.capture(tag + '-close-target', target=close)
-            self.input.click(close, self.window())
+            observed = self.capture(tag + '-close-target', target=close)
+            self.commands.run('xdotool', 'mousemove', *observed['target']['point'], 'click', 1)
         else:
             require(gesture == 'Escape', 'Unknown physical dismissal gesture')
-            self.input.key('Escape')
-        self.wait('real result dismissal', lambda: not any(node.name == EDITOR for node in self.nodes()))
+            self.result_key('Escape')
+        self.wait('real result dismissal', lambda: self.input.native.geometry(self.result_xid) is None
+                  and not any(node.name == EDITOR and node.visible for node in self.nodes()))
+        self.result_xid = None
         def restored():
             target = self.find(INFO)
             return target if target.states & FOCUSED else None
