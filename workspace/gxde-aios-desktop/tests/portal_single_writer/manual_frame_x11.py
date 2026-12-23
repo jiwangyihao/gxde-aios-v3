@@ -277,6 +277,9 @@ class Journey:
                                          env=self.env, protocol=True)
         try:
             require(line(owner.stdout.fileno(), 5) == 'ready', 'Native clipboard helper did not own the real selection')
+            actions = self.find('暂存区批量操作')
+            self.visible(actions)
+            self.input.click(actions, self.window())
             paste = self.find(PASTE)
             self.visible(paste)
             self.input.click(paste, self.window())
