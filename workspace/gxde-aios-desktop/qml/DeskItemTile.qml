@@ -62,8 +62,8 @@ DeskItemCard {
     implicitHeight: Math.max(Metrics.rowHeight + 2 * Metrics.spaceM,
                              rowContent.implicitHeight + topPadding + bottomPadding)
     padding: Metrics.spaceS
-    leftPadding: compactRow ? 0 : padding
-    rightPadding: compactRow ? 0 : padding
+    leftPadding: compactRow || rowContent.tight ? 0 : padding
+    rightPadding: leftPadding
     Accessible.role: Accessible.ListItem
     Accessible.name: {
         const name = entry.pinned ? qsTr("%1，已固定").arg(entry.name) : entry.name
@@ -104,11 +104,16 @@ DeskItemCard {
         GridLayout {
             id: rowContent
             // Reserve a legible name before assigning it the space left by the five controls.
-            readonly property bool stacked: !tile.compactRow && width < check.Layout.preferredWidth + preview.implicitWidth
-                + pin.implicitWidth + more.implicitWidth + grip.implicitWidth + 5 * columnSpacing + 8 * Metrics.bodySize
+            readonly property real controlsWidth: check.Layout.preferredWidth + preview.implicitWidth
+                + pin.implicitWidth + more.implicitWidth + grip.implicitWidth + 4 * Metrics.spaceXS
+            readonly property bool stacked: !tile.compactRow && width < controlsWidth + Metrics.spaceXS + 8 * Metrics.bodySize
+            readonly property bool tight: !tile.compactRow && !tile.listOnly && tile.width < controlsWidth + 2 * tile.padding
+            readonly property bool wrapActions: tight && width < 5 * Metrics.compactHeight
+            readonly property int actionRow: wrapActions ? 2 : stacked ? 1 : 0
+            readonly property int actionColumn: wrapActions ? 0 : stacked ? 2 : 3
             anchors.fill: parent
-            columns: tile.listOnly ? 4 : stacked ? 5 : 6
-            columnSpacing: Metrics.spaceXS
+            columns: tile.listOnly ? 4 : wrapActions ? 3 : stacked ? 5 : 6
+            columnSpacing: tight && !wrapActions ? 0 : Metrics.spaceXS
             rowSpacing: Metrics.spaceXS
             GX.CheckBox {
                 id: check
@@ -142,6 +147,8 @@ DeskItemCard {
                 objectName: "deskPreview_" + tile.entry.id
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: 1
+                Layout.preferredWidth: rowContent.tight && !rowContent.wrapActions
+                    ? Math.min(implicitWidth, rowContent.width - 4 * Metrics.compactHeight) : implicitWidth
                 implicitWidth: Metrics.controlHeight + Metrics.spaceXS
                 implicitHeight: implicitWidth
                 enabled: tile.canPreview
@@ -207,7 +214,7 @@ DeskItemCard {
             ColumnLayout {
                 Layout.row: 0
                 Layout.column: rowContent.stacked ? 0 : 2
-                Layout.columnSpan: rowContent.stacked ? 5 : 1
+                Layout.columnSpan: rowContent.stacked ? rowContent.columns : 1
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 // Keep the stacked row at the GXDE CJK line spacing even with Latin fallback metrics.
@@ -256,8 +263,8 @@ DeskItemCard {
                 visible: !tile.listOnly
                 opacity: tile.revealTools ? 1 : 0
                 objectName: "deskPin_" + tile.entry.id
-                Layout.row: rowContent.stacked ? 1 : 0
-                Layout.column: rowContent.stacked ? 2 : 3
+                Layout.row: rowContent.actionRow
+                Layout.column: rowContent.actionColumn
                 implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "pin"
@@ -272,8 +279,8 @@ DeskItemCard {
                 visible: !tile.listOnly
                 opacity: tile.revealTools ? 1 : 0
                 objectName: "deskMore_" + tile.entry.id
-                Layout.row: rowContent.stacked ? 1 : 0
-                Layout.column: rowContent.stacked ? 3 : 4
+                Layout.row: rowContent.actionRow
+                Layout.column: rowContent.actionColumn + 1
                 implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "more"
@@ -285,8 +292,8 @@ DeskItemCard {
             Rectangle {
                 id: grip
                 opacity: tile.listOnly || tile.revealTools ? 1 : 0
-                Layout.row: rowContent.stacked ? 1 : 0
-                Layout.column: tile.listOnly ? 3 : rowContent.stacked ? 4 : 5
+                Layout.row: rowContent.actionRow
+                Layout.column: tile.listOnly ? 3 : rowContent.actionColumn + 2
                 implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.controlHeight + Metrics.spaceXS
                 radius: Metrics.radiusM
