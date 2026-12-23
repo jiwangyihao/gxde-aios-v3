@@ -74,8 +74,9 @@ class RowJourney(m.Journey):
         self.tab_to(select)
         self.input.key('space')
         self.wait('keyboard selected original', self.selected)
-        # Leave the real checkbox focused, but move the pointer away from tooltip targets.
-        self.commands.run('xdotool', 'mousemove', 0, 0)
+        # Keep checkbox focus without triggering row tooltips or the panel's leave timer.
+        title = self.visible(self.find('暂存区', 'Text'), body=True)
+        self.commands.run('xdotool', 'mousemove', *title['point'])
 
     def surrounding_controls(self):
         name = self.original.name

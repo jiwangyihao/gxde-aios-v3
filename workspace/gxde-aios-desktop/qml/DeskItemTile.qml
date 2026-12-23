@@ -324,6 +324,7 @@ DeskItemCard {
                 GX.ToolTip {
                     padding: Metrics.spaceM
                     margins: Metrics.spaceM
+                    x: tile.listOnly ? -implicitWidth - Metrics.spaceM : (grip.width - implicitWidth) / 2
                     y: -implicitHeight - Metrics.spaceS
                     font.pixelSize: Metrics.smallSize
                     visible: dragHover.hovered && !dragSource.dragging
