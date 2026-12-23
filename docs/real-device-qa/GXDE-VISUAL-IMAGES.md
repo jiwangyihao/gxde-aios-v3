@@ -1152,6 +1152,27 @@ Linux `0.1.0-r2` 在 GXDE OS rina 实机的独立私有 X11 和 D-Bus 会话中�
 
 [查看焦点、空白区松手和 Ctrl+W 退出结果](PROGRESS.md#窗口网格降级与切换)。
 
+### 默认 Labwc 网格：选择与取消
+
+**F031 · 仅服务器隔离通过，非实机。** [`63fbe0bc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/63fbe0bcda98a57c7262d2ac730e40ecf16ef609) 在原版 Labwc 0.9.3 的私有无头 Wayland 会话中使用默认焦点策略。Qt 本地拖入事件展开传送门网格，原生窗口状态和键盘输入验证焦点。未连接 GXDE 服务，未做跨应用数据投递或文件保存。
+
+先在 A 输入 `a`。网格中两个窗口同名，左侧是 B，右侧是当前窗口 A。选择或取消后直接键入 `z`，不再点击编辑器。原先最小化的第三个窗口始终保持最小化。
+
+| 按住拖入：只列出 B 和 A | 悬停选择 B：传送门隐藏，B 收到 `z` | 点击「取消窗口选择」：面板保留，A 变为 `az` |
+| --- | --- | --- |
+| [![展开同名窗口网格](images/R232-labwc-grid.png)](images/R232-labwc-grid.png) | [![选择后 B 显示 z](images/R232-labwc-select.png)](images/R232-labwc-select.png) | [![取消后 A 显示 az](images/R232-labwc-cancel.png)](images/R232-labwc-cancel.png) |
+
+<details>
+<summary>默认 Labwc 原图与 SHA-256</summary>
+
+| 原图 | SHA-256 |
+| --- | --- |
+| [展开网格](images/R232-labwc-grid.png) | `b0a32ebea84f50e0a450f0f7e798fd1df970069f25c6a2d8f90a3ff6138deaec` |
+| [选择 B](images/R232-labwc-select.png) | `15ba4c2227e5b0de94c9d6e7e9e2a75d7e0d79f0bba9f94cdd2312d9b9766208` |
+| [取消选择](images/R232-labwc-cancel.png) | `85f1e59b0550c993d90f63e5e6a8f9d24eb50f38e0fc5021436af94583c47012` |
+
+</details>
+
 ### 外部拖入后直接保存 · Labwc 0.9.3 配套版
 
 服务器隔离 Wayland 会话，非实机。使用配套的 Labwc 0.9.3 与 wlroots 0.19.2 补丁，保留默认焦点设置。原版 FeatherPad 从 Source.txt 拖向 Target.txt；松手后没有点击目标窗口。
