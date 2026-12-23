@@ -138,7 +138,7 @@ class Journey:
         rects, clips, chrome = [client, area], [], {}
         for ancestor in ancestors:
             role = str(self.accessibility._call(*ancestor, ACCESSIBLE, 'GetRoleName'))
-            if role not in ('scroll pane', 'viewport'):
+            if role not in ('scroll pane', 'viewport') and not (body and role == 'panel'):
                 continue
             rect = list(map(int, self.accessibility._call(
                 *ancestor, COMPONENT, 'GetExtents', self.accessibility.dbus.UInt32(0))))
@@ -147,16 +147,16 @@ class Journey:
                 rects.append(native)
                 clips.append({'role': role, 'accessible': rect, 'native': native})
         if body:
-            headers = [self.native_rect(self.find(name).rect, window, client) for name in (HIDE, '添加文本')]
-            footers = [self.native_rect(item.rect, window, client) for item in self.nodes()
-                       if item.visible and 'Action' in item.interfaces and item.name in (
-                           '固定传送门面板', '打开独立待办窗口', '拖动时弹出', '拖动时自动弹出传送门')]
-            require(footers, 'The real fixed footer has no observed visible controls')
-            top = max(rect[1] + rect[3] for rect in headers)
-            bottom = min(rect[1] for rect in footers)
-            require(top < bottom, 'The measured fixed header and footer leave no body viewport')
-            rects.append([client[0], top, client[2], bottom - top])
-            chrome = {'headerControls': headers, 'footerControls': footers}
+            # The staging header and factory both scroll. Only row controls also
+            # have the ListView clip, which anchors.fill the sibling drop area.
+            require(clips, 'Missing accessible Portal body clip')
+            if node.name.startswith(('选择 ', '固定 ', '取消固定 ', '内容操作 ', '拖出原始内容 ')):
+                drop = self.find('暂存区放置区', interface=None)
+                require(drop.visible and min(drop.rect[2:]) > 0, 'No visible staging list viewport')
+                bounds = self.native_rect(drop.rect, window, client)
+                rects.append(bounds)
+                chrome = {'stagingList': bounds}
+            require(min(intersect(rects)[2:]) > 0, 'Empty clipped Portal body viewport')
         return {'target': self.native_rect(node.rect, window, client), 'viewport': intersect(rects),
                 'client': client, 'workArea': area, 'ancestorClips': clips, 'fixedChrome': chrome,
                 'object': list(ref)}, window
