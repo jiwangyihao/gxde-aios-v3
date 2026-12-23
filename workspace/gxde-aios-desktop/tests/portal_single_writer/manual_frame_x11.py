@@ -479,7 +479,12 @@ class Journey:
     def hide(self):
         self.phase('physical-frame-edges')
         scene = os.environ['W7_PORTAL_SCENE']
-        settled = self.input.exercise_edges(scene)['framePx']
+
+        def title_point():
+            # Resolve after resize: the window grid can precede the draggable staging header.
+            return self.visible(self.find('暂存区', 'Text'), body=True)['point']
+
+        settled = self.input.exercise_edges(scene, title_point)['framePx']
         if scene in EDGE_SCENES:
             self.edge_controls('settled-controls')
         self.capture('after-frame-edges', target=self.find(HIDE))

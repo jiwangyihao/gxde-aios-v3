@@ -268,7 +268,7 @@ class FrameInput:
                 return edge, sign * min(48, available)
         raise AssertionError("No measurable on-screen resize is available on axis " + str(axis) + ": " + repr(row))
 
-    def exercise_edges(self, scene):
+    def exercise_edges(self, scene, title_point):
         w.require(scene in ("manual-frame-roomy", "manual-frame-narrow", "manual-edge-roomy", "manual-edge-narrow"),
                   "Unknown private manual-frame scene")
         narrow = scene.endswith("-narrow")
@@ -301,7 +301,7 @@ class FrameInput:
                 rect = resized["framePx"]
                 work = resized["workPx"]
                 w.require(rect[2] == work[2] and work[:2] == [24, 24], "Expected a work-limited native width")
-                start = [rect[0] + round(30 * scale), rect[1] + round(22 * scale)]
+                start = title_point()
                 expected = [rect[0] + 72, rect[1], *rect[2:]]
                 return self._gesture(scene + "-title", resized, start, [72, 0], expected,
                                      title_move=True, settle_at_edge=True)
@@ -315,9 +315,7 @@ class FrameInput:
             high = work[axis] + work[axis + 2] - rect[axis] - rect[axis + 2]
             delta.append(min(limit, high) if high >= low else -min(limit, low))
         w.require(max(map(abs, delta)) >= 12, "No on-screen space remains for a genuine title move")
-        # This label-side header point is the pilot's non-control title region;
-        # unlike target clicks, it uses the launcher's explicit Qt scale stimulus.
-        start = [rect[0] + round(30 * scale), rect[1] + round(22 * scale)]
+        start = title_point()
         expected = [rect[0] + delta[0], rect[1] + delta[1], rect[2], rect[3]]
         moved = self._gesture(scene + "-title", resized, start, delta, expected, title_move=True)
         w.require(moved["framePx"][2:] == rect[2:], "The title move unexpectedly resized the client")
