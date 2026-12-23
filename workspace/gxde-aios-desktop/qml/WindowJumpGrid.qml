@@ -172,7 +172,9 @@ GX.Pane {
         Rectangle {
             id: entry
             objectName: "deskGridEntry"
-            visible: !grid.nativeGuide
+            // The compositor can keep the automatic panel at its opening size.
+            // Replace the gate rather than placing drag targets below the clip.
+            visible: !grid.nativeGuide && !(grid.platform.gridActive && grid.portalWindow.automaticOpening)
             Layout.fillWidth: true
             Layout.minimumHeight: grid.compactEntry ? 88 : 112
             Layout.preferredHeight: Layout.minimumHeight
@@ -352,8 +354,10 @@ GX.Pane {
         anchors.fill: parent
         onEntered: drag => grid.routeDrag(drag)
         onPositionChanged: drag => {
-            // Accept entry for hover tracking, but never advertise a drop site to the source.
-            drag.accepted = false
+            // Rejecting the move makes Qt leave the area and cancel the dwell.
+            // Keep tracking the pointer without offering a transfer action.
+            drag.action = Qt.IgnoreAction
+            drag.accepted = true
             grid.routeDrag(drag)
         }
         onExited: {

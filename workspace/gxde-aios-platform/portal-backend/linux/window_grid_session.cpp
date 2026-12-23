@@ -1,5 +1,8 @@
 #include <gxde_portal/window_grid_session.h>
 #include "native.h"
+#ifdef GXDE_PORTAL_LAYERSHELL
+#include <LayerShellQt/Window>
+#endif
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
 #include <QDeadlineTimer>
@@ -162,6 +165,16 @@ struct WindowGridSession::State {
             return cancelled();
         const auto hostId = host ? linuxportal::x11GridHostId(*tasks, *selectionHost) : std::nullopt;
         passive = host && !hostId;
+#ifdef GXDE_PORTAL_LAYERSHELL
+        // A layer surface cannot be a foreign toplevel, so minimizing the
+        // snapshot cannot hide the chooser. Keep the passive gesture path
+        // for compositors that own drop focus and for ordinary xdg windows.
+        if (passive && linuxportal::needsLocalDropFocus(*tasks)) {
+            const auto *layer = host->findChild<LayerShellQt::Window *>(Qt::FindDirectChildrenOnly);
+            if (layer && layer->layer() == LayerShellQt::Window::LayerOverlay)
+                passive = false;
+        }
+#endif
         for (const auto &w : std::as_const(live)) {
             if (w.active && !w.minimized) { previous = w.id; break; }
         }

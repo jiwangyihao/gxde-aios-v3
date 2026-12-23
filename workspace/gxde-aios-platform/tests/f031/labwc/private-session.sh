@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 probe=$(realpath "$1"); runtime=$(realpath "$2"); op=$3
+lib=/pkg/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 case "$op" in select|cancel) ;; *) exit 64 ;; esac
 base=$(dirname "$probe")/evidence; mkdir -p "$base"; out=$(mktemp -d "$base/$op.XXXXXX")
 here=$(dirname "$(realpath "$0")"); echo "F031 Wayland evidence: $out"
@@ -10,7 +11,8 @@ exec bwrap --die-with-parent --new-session --unshare-pid --unshare-ipc --unshare
   --ro-bind /etc/machine-id /etc/machine-id --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/alternatives /etc/alternatives \
   --tmpfs /usr/share/dbus-1/services --ro-bind "$runtime" /pkg --ro-bind "$probe" /probe/client --ro-bind "$here/verify.py" /probe/verify.py \
   --bind "$out" /evidence --chdir /tmp --cap-drop ALL --setenv PATH /pkg/usr/bin:/usr/bin:/bin \
-  --setenv LD_LIBRARY_PATH /pkg/usr/lib/"$(dpkg-architecture -qDEB_HOST_MULTIARCH)" --setenv LC_ALL C.UTF-8 \
+  --setenv LD_LIBRARY_PATH "$lib:$lib/qt6/qml/QtQuick/Controls/Gxde:/pkg/usr/lib" --setenv LC_ALL C.UTF-8 \
+  --setenv QML_IMPORT_PATH "$lib/qt6/qml" \
   --setenv HOME /tmp/f031-home --setenv XDG_RUNTIME_DIR /run/f031 --setenv XDG_CONFIG_DIRS /run/f031/empty \
   --setenv XDG_SESSION_TYPE wayland --setenv XDG_CURRENT_DESKTOP W5-F031 --setenv WLR_BACKENDS headless \
   --setenv WLR_RENDERER pixman --setenv WLR_HEADLESS_OUTPUTS 1 --setenv WLR_XWAYLAND /pkg/usr/bin/Xwayland \

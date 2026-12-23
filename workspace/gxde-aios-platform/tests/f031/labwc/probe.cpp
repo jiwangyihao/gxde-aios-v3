@@ -80,7 +80,7 @@ int grid(QApplication &app) {
     DeskStore store;ExtensionHost extensions;PlatformBridge platform;
     QQmlApplicationEngine qml;
     qml.setInitialProperties({{"store",QVariant::fromValue(&store)},{"extensions",QVariant::fromValue(&extensions)},
-                              {"platform",QVariant::fromValue(&platform)}});
+                              {"platform",QVariant::fromValue(&platform)},{"preferredManualSize",QSize(900,680)}});
     qml.loadFromModule("Gxde.Desktop","PortalWindow");
     auto *window=qobject_cast<QQuickWindow*>(qml.rootObjects().value(0));
     if(!window || window->objectName()!=QLatin1String("portalWindow") || !store.items().isEmpty())return 2;
@@ -109,7 +109,12 @@ int grid(QApplication &app) {
             for(const auto &v:snapshot){auto r=v.toMap();if(r.value("appId").toString()==QLatin1String("org.gxde.F031.B")){
                     target=r.value("id").toString();session=r.value("sessionKey").toString();}}
             auto tile=[&]{return item(QStringLiteral("deskGridTile_")+target);};
-            const bool laidOut=!target.isEmpty() && QTest::qWaitFor([&]{return usable(tile()) && usable(item("deskGridCancel"));},1200);
+            const bool laidOut=!target.isEmpty() && QTest::qWaitFor([&]{
+                auto *candidate=tile();
+                if(!usable(candidate) || !usable(item("deskGridCancel")))return false;
+                const auto point=center(candidate);
+                return control->contains(control->mapFromScene(point)) && window->contentItem()->contains(point);
+            },1200);
             QVariantMap tileRow;
             if(laidOut){auto v=tile()->property("windowInfo");tileRow=(v.metaType()==QMetaType::fromType<QJSValue>())?v.value<QJSValue>().toVariant().toMap():v.toMap();}
             bool captured=false;
