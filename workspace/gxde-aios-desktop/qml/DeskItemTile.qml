@@ -13,6 +13,9 @@ DeskItemCard {
     property bool selected: false
     property bool listOnly: false
     property bool compactRow: false
+    function overGrip(source, point) {
+        return dragSource.enabled && grip.contains(grip.mapFromItem(source, point))
+    }
     signal nativeDragStarted(Item source)
     readonly property bool canPreview: !entry.inspectOnly && (entry.kind === "image" || entry.kind === "text"
         || entry.kind === "link" || entry.mime.indexOf("text/") === 0 || entry.mime === "application/json")
@@ -104,7 +107,7 @@ DeskItemCard {
             readonly property bool stacked: !tile.compactRow && width < check.Layout.preferredWidth + preview.implicitWidth
                 + pin.implicitWidth + more.implicitWidth + grip.implicitWidth + 5 * columnSpacing + 8 * Metrics.bodySize
             anchors.fill: parent
-            columns: tile.listOnly ? 3 : stacked ? 5 : 6
+            columns: tile.listOnly ? 4 : stacked ? 5 : 6
             columnSpacing: Metrics.spaceXS
             rowSpacing: Metrics.spaceXS
             GX.CheckBox {
@@ -281,10 +284,9 @@ DeskItemCard {
             }
             Rectangle {
                 id: grip
-                visible: !tile.listOnly
-                opacity: tile.revealTools ? 1 : 0
+                opacity: tile.listOnly || tile.revealTools ? 1 : 0
                 Layout.row: rowContent.stacked ? 1 : 0
-                Layout.column: rowContent.stacked ? 4 : 5
+                Layout.column: tile.listOnly ? 3 : rowContent.stacked ? 4 : 5
                 implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.controlHeight + Metrics.spaceXS
                 radius: Metrics.radiusM
