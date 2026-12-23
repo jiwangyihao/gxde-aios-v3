@@ -118,6 +118,7 @@ class RowJourney(m.Journey):
         self.action_object, _ = self.reference(m.INFO, 'Action')
         self.input.click(action, self.window())
         for gesture in ('Close', 'Escape'):
+            self.result('result-before-' + gesture.lower())
             editor = self.find(m.EDITOR, 'Text')
             m.require(self.original.name in editor.text, 'Wrong file information opened')
             self.dismiss(gesture, gesture.lower())
@@ -130,7 +131,7 @@ class RowJourney(m.Journey):
 def main():
     os.umask(0o077)
     report = dict(status='failed', scene=os.environ['W7_PORTAL_SCENE'], children=[], commands=[], infrastructure=[],
-                  steps=[], checkpoints=[], cleanupErrors=[], evidenceErrors=[], rows=[])
+                  steps=[], checkpoints=[], cleanupErrors=[], evidenceErrors=[], rows=[], results=[])
     proof = m.w.Proof(report)
     j = RowJourney(proof, report)
     try:
