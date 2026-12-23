@@ -79,8 +79,14 @@ class Proof(ack.Proof):
                                          'ids':[row['id'] for row in items], 'qtWrites':writes})
         return view
 
+    def return_to_header(self):
+        # Only the expanded panel presents pin actions and delivery notices.
+        x, y, width, height = self.ui.find('暂存区').rect
+        self.ui.commands.run('xdotool', 'mousemove', x + width // 2, y + height // 2)
+
     def pin(self, enabled):
         key = ('固定 ' if enabled else '取消固定 ') + self.item['name']
+        self.return_to_header()
         self.ui.click(key)
         self.ui.find(('取消固定 ' if enabled else '固定 ') + self.item['name'], action=True)
         phase = 'pinned' if enabled else 'unpinned'
@@ -100,6 +106,10 @@ class Proof(ack.Proof):
         target=Target(self,self.case,mode,mime)
         target_x,target_y=target.ready['x'],target.ready['y']
         name='拖出原始内容 '+self.item['name']
+        compact_file = consume and mime == 'text/uri-list'
+        if compact_file:
+            ui.wait('idle staging list', lambda: not any(n.name == '暂存区批量操作' for n in ui.nodes()))
+            ui.capture('idle-before-file-drag')
         nodes=[n for n in ui.nodes() if n.name==name and n.enabled]
         require(len(nodes)==1,'No unique visible production drag handle')
         x,y,width,height=nodes[0].rect; x+=width//2; y+=height//2
@@ -107,7 +117,12 @@ class Proof(ack.Proof):
                 'Landing surface does not belong to independent receiver')
         w.event('production-gesture', case=phase, itemId=self.item['id'], sourcePid=ui.main.pid,
                 targetPid=target.child.pid, targetXid=target.ready['window'], start=[x,y], end=[target_x,target_y])
-        ui.commands.run('xdotool','mousemove',x,y,'mousedown',1)
+        ui.commands.run('xdotool','mousemove',x,y)
+        if compact_file:
+            time.sleep(.45)  # Allow ordinary hover expansion to finish if the grip lost its target.
+            require(ui.find(name).rect == nodes[0].rect, 'Compact grip moved before the press')
+            ui.capture('compact-grip-hover')
+        ui.commands.run('xdotool','mousedown',1)
         try:
             ui.commands.run('xdotool','mousemove',x-24,y,'sleep','.20','mousemove',target_x-9,target_y,
                             'sleep','.12','mousemove',target_x,target_y)
@@ -122,6 +137,8 @@ class Proof(ack.Proof):
             outcome = target.expect('terminal')
             require(outcome['source'] == hover['source'] and outcome['target'] == hover['target'],
                     'Completion belongs to a different drag')
+        if compact_file:
+            self.return_to_header()
         if consume:
             ui.notice('已确认移除');items=[self.guard];self.operations.append(('remove',self.revision,200));self.revision+=1
         else:

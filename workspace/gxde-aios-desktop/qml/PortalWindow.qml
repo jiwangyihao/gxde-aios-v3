@@ -53,11 +53,21 @@ GX.ApplicationWindow {
         // A native drag grab need not deliver the final hover leave to Qt Quick.
         return placement.positionSupported ? placement.pointerInsideManualWindow() : panelHover.hovered
     }
+    readonly property bool overCompactGrip: {
+        if (!stagingOnly || !panelHover.hovered) return false
+        const point = panelHover.point.position
+        const local = stagingList.contentItem.mapFromItem(contentItem, point)
+        const row = stagingList.itemAt(local.x, local.y)
+        return !!row && row.overGrip(contentItem, point)
+    }
+    onOverCompactGripChanged: Qt.callLater(updatePresentation)
     function updatePresentation() {
         if (!idleEligible) { idleDelay.stop(); stagingOnly = false; return }
         if (interactionHeld || readerFocusHeld) { idleDelay.stop(); return }
-        if (pointerInside()) { idleDelay.stop(); stagingOnly = false }
-        else if (!stagingOnly) idleDelay.restart()
+        if (pointerInside()) {
+            idleDelay.stop()
+            if (!overCompactGrip && !enterDelay.running) stagingOnly = false
+        } else if (!stagingOnly) idleDelay.restart()
         Qt.callLater(fitPresentation)
     }
     function fitPresentation() {
@@ -413,8 +423,15 @@ GX.ApplicationWindow {
         blocking: false
         onHoveredChanged: {
             if (hovered) portal.returnedFactoryAction = null
+            if (hovered && portal.stagingOnly) enterDelay.restart()
             portal.updatePresentation()
         }
+    }
+    // Let the pointer reach the grip before restoring the larger frame moves it.
+    Timer {
+        id: enterDelay
+        interval: 180
+        onTriggered: portal.updatePresentation()
     }
     Timer {
         id: idleDelay
@@ -712,7 +729,10 @@ GX.ApplicationWindow {
                                     }
                                     focusRow(items.length ? items[0].id : "", reason)
                                 }
-                                ScrollBar.vertical: GX.ScrollBar { id: bar; policy: ScrollBar.AsNeeded }
+                                ScrollBar.vertical: GX.ScrollBar {
+                                    id: bar
+                                    policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                }
                                 delegate: DeskItemTile {
                                     required property var modelData
                                     required property int index
