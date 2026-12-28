@@ -215,10 +215,10 @@ GX.Pane {
                 anchors.margins: Metrics.spaceXS
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
-                opacity: gateHover.hovered || visualFocus ? 1 : 0
+                opacity: !grid.platform.available || gateHover.hovered || visualFocus ? 1 : 0
                 glyph: "refresh"
                 text: qsTr("刷新")
-                enabled: grid.platform.available && !grid.platform.gridBusy
+                enabled: !grid.platform.gridBusy
                 Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
                 onClicked: grid.platform.refreshWindows()
             }

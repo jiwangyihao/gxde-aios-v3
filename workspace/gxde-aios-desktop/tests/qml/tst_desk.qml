@@ -289,6 +289,20 @@ Item {
             compare(activated.count, 1)
         }
 
+        function test_unavailableWindowListCanBeRetried() {
+            testPlatform.available = false
+            const grid = makeGrid(40, false)
+            const refresh = findChild(grid, "deskGridRefresh")
+            compare(refresh.opacity, 1)
+            testPlatform.gridBusy = true
+            verify(!refresh.enabled)
+            testPlatform.gridBusy = false
+            mouseClick(refresh, refresh.width / 2, refresh.height / 2, Qt.LeftButton)
+            compare(testPlatform.refreshCount, 1)
+            compare(testPlatform.activationCount, 0)
+            compare(testPlatform.beginCount, 0)
+        }
+
         function test_onlyDragEnteringVisibleGateBeginsSnapshot() {
             const grid = makeGrid()
             const entry = findChild(grid, "deskGridEntry")
