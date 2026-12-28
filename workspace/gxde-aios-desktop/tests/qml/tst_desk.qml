@@ -142,7 +142,10 @@ Item {
             failed.clear()
             tryVerify(function() {
                 const frame = grabImage(surface)
-                return frame.width >= 620 && frame.height >= 300 && Qt.colorEqual(frame.pixel(40, 115), "steelblue")
+                const x = Math.floor(40 * frame.width / surface.width)
+                const y = Math.floor(115 * frame.height / surface.height)
+                return frame.width >= surface.width && frame.height >= surface.height
+                    && Qt.colorEqual(frame.pixel(x, y), "steelblue")
             }, 2000, "The visible Desk surface must show the original drag source")
         }
 
