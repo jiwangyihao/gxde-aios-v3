@@ -1583,6 +1583,16 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 | [前台 12 DIP，深色，开启毛玻璃](images/windows-gx7-foreground-dark-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `4a228e45c97ab8165a5925bcc2508891d6d76d196039651070934e1b9b2825d3` |
 | [前台 12 DIP，深色，反转底板色带](images/windows-gx7-foreground-dark-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `e389005df0a8aa8e7385ce59b777416a6d894058357a7ee7f3f352dc0a9ea432` |
 
+## Apple M5 原比例实拍：刷新窗口列表与文件拖入
+
+以下截图来自包含 `89b97be1` 的源码构建，使用 r5 的 Host。已发布的 r5 桌面包不含这项刷新改动。
+
+| 窗口列表不可用时仍可刷新 | 点击刷新后提示需要辅助功能权限 | 从 AppKit 窗口拖入文件并松开后 |
+| --- | --- | --- |
+| [![刷新入口](images/R354-macos-retry-before.png)](images/R354-macos-retry-before.png) | [![刷新后的权限提示](images/R354-macos-retry-after.png)](images/R354-macos-retry-after.png) | [![暂存区收到一项文件](images/R354-macos-received.png)](images/R354-macos-received.png) |
+
+暂存区从 0 项变为 1 项，索引中新增一条 `R354.txt` 本地文件引用。刷新请求已发出，但未获辅助功能权限，窗口列表没有恢复，未验证系统切窗。
+
 ## macOS arm64 · Apple M5 实拍（r5）
 
 同一份 `e091669de8` 桌面包在 Apple M5 上的实拍。连接本机 DSH 引擎后，从传送门暂存区起草待办，点击「添加」，从菜单退出并重新启动。待办仍显示 `R353-M5-Review`，共 1 项。
