@@ -1583,6 +1583,20 @@ Windows x64 预览版 0.1.1，175% 缩放。前台 12 DIP 与 8 DIP 开启毛玻
 | [前台 12 DIP，深色，开启毛玻璃](images/windows-gx7-foreground-dark-12.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `4a228e45c97ab8165a5925bcc2508891d6d76d196039651070934e1b9b2825d3` |
 | [前台 12 DIP，深色，反转底板色带](images/windows-gx7-foreground-dark-12-after.png) | [0.1.1 · `d585949d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d585949dd4b022102ec4255700edf515088a90ff) | 1064×679 | `e389005df0a8aa8e7385ce59b777416a6d894058357a7ee7f3f352dc0a9ea432` |
 
+## macOS arm64 · Apple M5 实拍（r5）
+
+同一份 `e091669de8` 桌面包在 Apple M5 上的实拍。连接本机 DSH 引擎后，从传送门暂存区起草待办，点击「添加」，从菜单退出并重新启动。待办仍显示 `R353-M5-Review`，共 1 项。
+
+| 聊天首页 | 本机引擎已连接 |
+| --- | --- |
+| [![聊天首页](images/R353-macos-chat.png)](images/R353-macos-chat.png) | [![本机引擎已连接](images/R353-macos-online.png)](images/R353-macos-online.png) |
+
+| 传送门暂存文本 | 重开后读回待办 |
+| --- | --- |
+| [![传送门暂存文本](images/R353-macos-staged.png)](images/R353-macos-staged.png) | [![重开后读回待办](images/R353-macos-todo-reopen.png)](images/R353-macos-todo-reopen.png) |
+
+本次传送门显示「暂时无法切换窗口」。暂存与起草待办可用，不代表跨窗口切换已通过。
+
 ## macOS arm64 完整桌面（0.1.0）
 
 以下两张图是 [0.1.0 原版](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdd89eb54e14ca8af0bea4463617bc2a720dd325)在 Apple M5 上由应用自己的 `QQuickWindow::grabWindow()` 输出的未连接状态。它们展示界面布局，不是 r2 的系统截屏或外部点击证据。[下载 r2 与实测范围](PROGRESS.md#macos-arm64-完整桌面-010)。
