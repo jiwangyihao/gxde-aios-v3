@@ -1,5 +1,15 @@
 # GXDE AIOS 界面图库
 
+## 三端浅色首页对照（R355）
+
+三张原图均为中文、浅色、未连接 DSH 的聊天首页，尺寸为 1180×780。点击图片可按原尺寸查看。Linux 使用独立 X11 显示器（Xvfb，96 DPI）的本机构建；Windows 使用留存的 [r4 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-windows-x64-v0.1.0-r4)；Apple M5 使用已安装的 [r5 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r5)，**不是 r6 实拍**。
+
+| Linux | Windows x64 · r4 | macOS arm64 · M5 r5 |
+| --- | --- | --- |
+| [![Linux 浅色首页](images/R355-linux-chat-light.png)](images/R355-linux-chat-light.png) | [![Windows r4 浅色首页](images/R355-windows-chat-light.png)](images/R355-windows-chat-light.png) | [![macOS r5 浅色首页](images/R355-macos-chat-light.png)](images/R355-macos-chat-light.png) |
+
+三端的侧栏、欢迎语和输入框布局相近。Windows 的侧栏文字和输入提示字号较大；Windows 和 macOS 窗口四周有留边，macOS 还可见阴影，Linux 窗口贴近图像边缘。相同画幅不代表内容区等大或逐像素一致。
+
 ## 传送门精简态拖柄（R228）
 
 **仅 Linux 服务端隔离，非实机或发行包。** [桌面 `55243f31`](https://github.com/jiwangyihao/gxde-aios-v3/commit/55243f31f0e02cab0ced750add3ab7707a90c591) 包含 [精简态拖柄 `4b742b25`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4b742b2513491cd5b251c1834ae6ca3f4af14a05)。原生 GXTK7、Qt 6.10.2，私有 X11（Xvfb、Openbox，96 DPI）。窗口四周保留 48 像素的[大棱镜泉桌面壁纸](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)（Jim Peaco / National Park Service，PD-USGov-NPS）。
