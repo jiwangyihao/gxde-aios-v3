@@ -457,7 +457,9 @@ void PlatformBridge::refreshWindows() {
         if (!posted) qWarning().noquote() << tr("窗口跃迁提醒未发送：%1").arg(posted.message);
     }
 #endif
-    const bool availabilityChanged = m_available != bool(state);
+    const bool applicationOnly = state && m_navigation->tasks->property("applicationActivationOnly").toBool();
+    const bool availabilityChanged = m_available != bool(state) || m_applicationActivationOnly != applicationOnly;
+    m_applicationActivationOnly = applicationOnly;
     const bool statusChanged = !state && (m_status != state.message || m_statusCode != state.code || m_statusSource != StatusSource::Windows);
     m_available = bool(state);
     if (!state) {

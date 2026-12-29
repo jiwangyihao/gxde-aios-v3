@@ -10,6 +10,7 @@
 class PlatformBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(bool applicationActivationOnly READ applicationActivationOnly NOTIFY changed)
     Q_PROPERTY(bool manualPortalAboveUnconfirmed READ manualPortalAboveUnconfirmed NOTIFY manualPortalAboveChanged)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString settingsStatus READ settingsStatus NOTIFY changed)
@@ -33,6 +34,7 @@ public:
     explicit PlatformBridge(QObject *parent = nullptr);
     ~PlatformBridge() override;
     bool available() const { return m_available; }
+    bool applicationActivationOnly() const { return m_applicationActivationOnly; }
     QString status() const { return m_status; }
     QString settingsStatus() const;
     QVariantMap daemonServiceStates() const { return m_daemonServices.states(); }
@@ -123,6 +125,7 @@ private:
     QMetaObject::Connection m_gridVisibility, m_gridDestruction;
     bool m_gridActive = false, m_gridBusy = false, m_cancelGridRequested = false;
     bool m_available = false;
+    bool m_applicationActivationOnly = false;
 #ifdef GXDE_DESKTOP_NOTIFICATIONS
     bool m_noticeOnUnsupportedNavigation = false;
 #endif

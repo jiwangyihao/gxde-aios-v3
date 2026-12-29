@@ -20,10 +20,12 @@ GX.Pane {
     property real lastDragX: 0
     property real lastDragY: 0
     readonly property var snapshot: platform.windows
+    readonly property bool applicationOnly: platform.applicationActivationOnly === true
+    readonly property string applicationHint: qsTr("仅激活单窗应用。要选择具体窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许本应用，然后刷新。")
     readonly property bool nativeGuide: platform.nativeGridActive
     readonly property bool showingTargets: !nativeGuide && platform.available
         && (platform.gridRequiresDrag ? platform.gridActive : snapshot.length > 0)
-    readonly property bool expanded: nativeGuide || showingTargets
+    readonly property bool expanded: nativeGuide || showingTargets || applicationOnly
     property bool compactEntry: false
     property real maximumPickerHeight: 180
     onSnapshotChanged: trackHover(null)
@@ -184,7 +186,7 @@ GX.Pane {
                 : gateHover.hovered && grid.platform.available ? GX.GxdePalette.settingsTileHover : restingColor
             Accessible.role: Accessible.Pane
             Accessible.name: qsTr("窗口跃迁区")
-            Accessible.description: qsTr("拖拽内容进入此区域，再移到窗口卡片上停留片刻以切换窗口。请继续拖到目标应用的接收区域再松手；此处不接收内容。按 Esc 可取消窗口选择。")
+            Accessible.description: grid.applicationOnly ? grid.applicationHint : qsTr("拖拽内容进入此区域，再移到窗口卡片上停留片刻以切换窗口。请继续拖到目标应用的接收区域再松手；此处不接收内容。按 Esc 可取消窗口选择。")
             HoverHandler { id: gateHover }
             Shape {
                 anchors.fill: parent
@@ -238,6 +240,7 @@ GX.Pane {
                 GX.Label {
                     Layout.fillWidth: true
                     text: !grid.platform.available ? qsTr("暂时无法切换窗口")
+                        : grid.applicationOnly ? grid.applicationHint
                         : grid.platform.gridActive ? qsTr("保持拖拽\n在目标窗口上停留")
                         : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n打开窗口选择") : qsTr("拖拽悬停或点击窗口")
                     textFormat: Text.PlainText
@@ -314,6 +317,7 @@ GX.Pane {
                 enabled: grid.platform.available && !grid.platform.gridBusy
                          && (!grid.platform.gridRequiresDrag || grid.platform.gridActive)
                 windowInfo: modelData
+                applicationOnly: grid.applicationOnly
                 windowNumber: index + 1
                 dragHovered: grid.hoveredTile === tile
                 onSelectionRequested: (sessionKey, windowId) => grid.selectWindow(sessionKey, windowId)
