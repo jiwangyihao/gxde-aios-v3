@@ -1,5 +1,15 @@
 # GXDE AIOS 界面图库
 
+## macOS 传送门：单窗应用激活与多窗拒绝（R357）
+
+**Apple M5 实拍，桌面开发构建 `e4e028216f`，无 Host，不是 r7 发行包。** 未授予辅助功能权限时，传送门只能激活可确认只有一个窗口的应用，不能指定同一应用中的某个窗口。下图仅裁取传送门的选择区域和自建测试窗口，未缩放。
+
+| 单窗时可选 | 点击后目标窗口获得焦点 | 多窗时拒绝，刷新后移除卡片 |
+| --- | --- | --- |
+| [![传送门显示 JumpTarget 卡片和辅助功能授权说明](images/R357-macos-jump-single.png)](images/R357-macos-jump-single.png) | [![JumpTarget 的测试窗口成为活动窗口](images/R357-macos-jump-active.png)](images/R357-macos-jump-active.png) | [![拒绝旧卡片后，刷新列表不再显示 JumpTarget](images/R357-macos-jump-multiple.png)](images/R357-macos-jump-multiple.png) |
+
+点击 JumpTarget 后，前台进程从传送门切换到测试应用，原窗口成为键盘输入目标。再次打开传送门后，让测试应用新增一个窗口，再点击原卡片，传送门提示目标不再唯一，焦点留在传送门。
+
 ## macOS 传送门收件与重开（R356）
 
 Apple M5 从 r5 升级到 [r6 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r6)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图按窗口边界裁取，未缩放。
