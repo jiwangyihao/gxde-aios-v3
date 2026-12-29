@@ -1,6 +1,11 @@
 # 实机与视觉验收进度
 
-**功能实机通过 144/144（F132 需配套合成器补丁）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+| 功能验收口径 | 通过项 | [F132 跨屏拖放](#跨屏拖放账号撤销和文件恢复) |
+| --- | --- | --- |
+| 实体设备 | **143/144** | 尚未在两台物理显示器的扩展模式下验证同一次拖动跨屏重排并收件。 |
+| 含嵌套双输出 | **144/144** | 使用带补丁的合成器，在私有 Wayland 会话的两个嵌套输出上通过。 |
+
+两种口径只在 F132 上有差异。F111 已取消，不计入分母。原版视觉对照另计，通过 4/4 组。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
 **当前图库收录 256 张截图（GXDE OS 137 张、Windows 39 张、macOS 11 张、Debian 13 隔离桌面 48 张、Ubuntu 26.04 私有 X11 13 张、Qt 离屏 8 张）。** [数据目录反馈（隔离）](GXDE-VISUAL-IMAGES.md#设置数据目录反馈隔离) · [聊天输入框（隔离）](GXDE-VISUAL-IMAGES.md#聊天输入框隔离) · [冷启动和设置窗口](GXDE-VISUAL-IMAGES.md#聊天冷启动与设置窗口) · r2 中文聊天思考展开（[浅色](GXDE-VISUAL-IMAGES.md#普通聊天浅色无壁纸思考展开) / [深色](GXDE-VISUAL-IMAGES.md#普通聊天深色无壁纸思考展开)） · [r2 更多菜单与 Code 折叠态](GXDE-VISUAL-IMAGES.md#首页主聊天与菜单) · [r2 Code 提问卡：已选待提交](GXDE-VISUAL-IMAGES.md#code-提问卡已选待提交) · [后台审批与窗口跃迁通知（隔离）](GXDE-VISUAL-IMAGES.md#后台审批与窗口跃迁通知) · [Windows 双版通知说明](GXDE-VISUAL-IMAGES.md#windows-x64-桌面集成通知说明) · [macOS 完整版通知说明](GXDE-VISUAL-IMAGES.md#macos-arm64-桌面集成通知说明) · [本机引擎两项工具（隔离）](GXDE-VISUAL-IMAGES.md#设置本机引擎的两项工具) · [r2 简体中文引擎连接](GXDE-VISUAL-IMAGES.md#设置引擎连接简体中文) · [简体中文桌面集成](GXDE-VISUAL-IMAGES.md#设置桌面集成简体中文) · [简体中文社区扩展](GXDE-VISUAL-IMAGES.md#设置社区扩展简体中文) · [浅色模型账号列表及待补状态](GXDE-VISUAL-IMAGES.md#设置模型账号列表与待补状态) · [浅深色搜索授权（合成预置）](GXDE-VISUAL-IMAGES.md#设置搜索授权合成预置) · [离线媒体新同包候选](GXDE-VISUAL-IMAGES.md#离线媒体新同包候选) · [Windows 本地限窗同意窗与结论边界](GXDE-VISUAL-IMAGES.md#windows-本地限窗同意窗)。
 
@@ -619,7 +624,7 @@ r2 的[浅色](images/current-settings-model-search-saved-light-r2.png)和[深�
 
 ## 跨屏拖放、账号撤销和文件恢复
 
-**F132 · 带补丁的合成器已通过实机双输出测试。** 在 GXDE OS 的私有 Wayland 会话中，按住文本，在 1× 主屏打开网格，保持同一次拖动移到副屏。原生网格改为显示副屏窗口。1×→2× 两场各收到 120 字节，1×→1× 一场收到 114 字节；每场只授权一次、读取一次，收到的原文与拖源逐字节一致。此处是实机上的两个嵌套输出，不是两台物理显示器。
+**F132 · 嵌套双输出已通过，实体双屏待验。** 在 GXDE OS 的私有 Wayland 会话中使用带补丁的合成器，按住文本，在 1× 主屏打开网格，保持同一次拖动移到副屏。原生网格改为显示副屏窗口。1×→2× 两场各收到 120 字节，1×→1× 一场收到 114 字节；每场只授权一次、读取一次，收到的原文与拖源逐字节一致。
 
 **如何复验。** 在 [gxde-wlcom 2.3.9-gxde3 对应源码](https://github.com/GXDE-OS/gxde-wlcom/tree/1c3d0b77c0ac49c6c76f51b7a8cb97f72315bea8)根目录应用[跨屏补丁](../../workspace/gxde-aios-platform/portal-backend/linux/patches/gxde-wlcom-2.3.9-portal-output.patch)，按上游方式编译并在独立会话运行该合成器。仅升级客户端不会生效。用[原生拖放测试](../../workspace/gxde-aios-platform/tests/f132/gxde/)先在主屏打开网格，移到副屏，选择不与普通窗口重叠的缩略图区域。[实拍](GXDE-VISUAL-IMAGES.md#原生网格跨屏)中，选点横坐标为 1705，已超过普通窗口右边界 1650，仍在缩略图内。松手前接收窗没有读取内容。
 
