@@ -268,6 +268,18 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 
 ## Windows x64 完整版原窗
 
+### 小埃首页 · Windows x64 r5（R358）
+
+从 [r5 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-windows-x64-v0.1.0-r5)（`11493337`）解压、搬移并验包后启动。两张原图均来自 Windows 非活动私有桌面，使用独立数据目录和软件渲染，未连接 DSH。系统为 168 DPI，Qt 有效 96 DPI，客户区 900×620，未裁剪或缩放。
+
+| 浅色 | 深色 |
+| --- | --- |
+| [![Windows r5 浅色聊天首页](images/R358-windows-chat-light.png)](images/R358-windows-chat-light.png) | [![Windows r5 深色聊天首页](images/R358-windows-chat-dark.png)](images/R358-windows-chat-dark.png) |
+
+两张图在 y=358 处的可见窗口左界均为 x=28，侧栏右界为 x=268，输入框左沿为 x=284。扣除窗口留边，输入框左沿位于 x=256，距侧栏 16 像素。
+
+### 已连接本机宿主的完整包 · `6396896f`
+
 `6396896f` · Windows x64 完整包。使用隔离的合成资料，在非输入私有桌面连接随包启动的本机宿主。以下是应用原窗，不是前台毛玻璃实拍。引擎和远程设备页滚动到不显示连接地址或设备标识的位置。
 
 系统为 168 DPI（175%）。标注 120% 的账号页在此基础上将应用整体放大到 1.2 倍（合计 210%），不是单独放大字体。两种主题均已读回宿主，尚无已管理账号。
