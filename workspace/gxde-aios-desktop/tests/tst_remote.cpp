@@ -348,6 +348,39 @@ private slots:
         QVERIFY(channel.pending.isEmpty());
     }
 
+    void serverSwitchReprobesUnsupportedPairingAndRejectsOldView()
+    {
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        channel.success(QStringLiteral("status"), hostStatus());
+        channel.success(QStringLiteral("settings.get"), QJsonObject{
+            {QStringLiteral("config"), QJsonObject{{QStringLiteral("serverUrl"), origin}}}});
+        channel.failure(QStringLiteral("host.pairing.status"), QStringLiteral("PAIRING_UNSUPPORTED"));
+        QVERIFY(!controller.canStartPairing());
+
+        const auto replacement = QStringLiteral("https://replacement.example");
+        auto status = hostStatus();
+        status.insert(QStringLiteral("serverUrl"), replacement);
+        const auto reopen = [&] {
+            controller.setActive(false);
+            controller.setActive(true);
+            channel.success(QStringLiteral("status"), status);
+            channel.success(QStringLiteral("settings.get"), QJsonObject{
+                {QStringLiteral("config"), QJsonObject{{QStringLiteral("serverUrl"), replacement}}}});
+        };
+        reopen();
+        channel.success(QStringLiteral("host.pairing.status"), QJsonValue::Null);
+        QVERIFY(controller.canStartPairing());
+        QVERIFY(controller.errorText().isEmpty());
+        reopen();
+        channel.success(QStringLiteral("host.pairing.status"),
+                        pairing(QStringLiteral("claimed"), QDateTime::currentMSecsSinceEpoch() + 180000));
+        QCOMPARE(controller.serverOrigin(), replacement);
+        QVERIFY(controller.mobileDeviceId().isEmpty());
+        QVERIFY(!controller.canConfirmPairing());
+    }
+
     void noCapabilityOrApprovalInventedOnUnsupportedPlugin()
     {
         Channel channel;

@@ -114,6 +114,7 @@ private:
     using ControlCallback = std::function<void(const RemoteProtocol::Reply &)>;
     void control(const QString &method, const QJsonObject &payload, ControlCallback done);
     void beginRefresh(bool explicitRequest);
+    void updateServerOrigin(const QUrl &origin);
     void refreshSettings();
     void refreshPairing();
     void finishRefresh(bool success);
