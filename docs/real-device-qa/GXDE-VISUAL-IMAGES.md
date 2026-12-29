@@ -1,5 +1,15 @@
 # GXDE AIOS 界面图库
 
+## macOS 传送门收件与重开（R356）
+
+Apple M5 从 r5 升级到 [r6 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r6)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图按窗口边界裁取，未缩放。
+
+| 拖入文件后 · 420×260 | 重开后，指针在窗外 · 320×116 |
+| --- | --- |
+| [![展开的暂存区与内容工厂](images/R356-macos-portal-expanded.png)](images/R356-macos-portal-expanded.png) | [![精简列表保留文件与拖柄](images/R356-macos-portal-compact.png)](images/R356-macos-portal-compact.png) |
+
+两次独立拖入同一个测试文件 `R356.txt`。暂存区保存的是原文件引用，重开后仍列出 1 项。左侧刷新按钮可点，点击后仍提示「暂时无法切换窗口」，未验证窗口切换成功。
+
 ## 三端浅色首页对照（R355）
 
 三张原图均为中文、浅色、未连接 DSH 的聊天首页，尺寸为 1180×780。点击图片可按原尺寸查看。Linux 使用独立 X11 显示器（Xvfb，96 DPI）的本机构建；Windows 使用留存的 [r4 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-windows-x64-v0.1.0-r4)；Apple M5 使用已安装的 [r5 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r5)，**不是 r6 实拍**。
