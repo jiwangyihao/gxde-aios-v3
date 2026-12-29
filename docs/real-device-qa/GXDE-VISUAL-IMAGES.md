@@ -1,5 +1,13 @@
 # GXDE AIOS 界面图库
 
+## macOS 传送门：r8 安装版的窗口选择（R358）
+
+Apple M5 从 r6 升级到 [r8 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r8)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图为传送门原窗，按窗口边界裁取，未缩放。
+
+![r8 传送门提示仅可激活单窗应用，列表中仅有系统设置](images/R358-macos-jump-permission.png)
+
+测试应用同时打开 Jump A 和 Jump B。未授予辅助功能权限时，传送门没有把它列为单窗目标。要选择具体窗口，请在系统设置的「隐私与安全性 → 辅助功能」中允许 GXDE AIOS，然后回到传送门刷新。
+
 ## macOS 传送门：单窗应用激活与多窗拒绝（R357）
 
 **Apple M5 实拍，桌面开发构建 `e4e028216f`，无 Host，不是 r7 发行包。** 未授予辅助功能权限时，传送门只能激活可确认只有一个窗口的应用，不能指定同一应用中的某个窗口。下图仅裁取传送门的选择区域和自建测试窗口，未缩放。
