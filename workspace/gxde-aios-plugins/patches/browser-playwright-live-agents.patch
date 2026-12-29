@@ -1,0 +1,11 @@
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -36,7 +36,7 @@
+ 		if (config.headless) args.push("--headless");
+ 		if (config.executablePath !== void 0) args.push("--executable-path", config.executablePath);
+ 	}
+-	mountSessionMcp(ctx, {
++	return mountSessionMcp(ctx, {
+ 		name: "playwright-mcp",
+ 		exclusive: config.mode === "attach",
+ 		command: process.execPath,

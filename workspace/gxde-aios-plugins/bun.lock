@@ -220,6 +220,9 @@
   "patchedDependencies": {
     "ds-harness-remote@0.6.9": "patches/ds-harness-remote-0.6.9.patch",
     "@deepseek-ai/dsh@0.2.2-rc.1": "patches/dsh-0.2.2-rc.1-startup.patch",
+    "@deepseek-ai/dsh-app-boot@0.2.2-rc.1": "patches/dsh-app-boot-0.2.2-rc.1-browser-revoke.patch",
+    "@deepseek-ai/dsh-experimental-browser-use-runtime@0.2.2-rc.1": "patches/browser-runtime-live-agents.patch",
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp@0.2.2-rc.1": "patches/browser-playwright-live-agents.patch",
     "@deepseek-ai/cordis-plugin-loader@1.1.0": "patches/cordis-plugin-loader-1.1.0-startup.patch",
     "@deepseek-ai/dsh-api-workspace-files@0.2.2-rc.1": "patches/dsh-api-workspace-files-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-tool-fs@0.2.2-rc.1": "patches/dsh-tool-fs-0.2.2-rc.1.patch",

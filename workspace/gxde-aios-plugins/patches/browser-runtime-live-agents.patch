@@ -1,0 +1,30 @@
+--- a/lib/types/mcp.js
++++ b/lib/types/mcp.js
+@@ -130,7 +130,7 @@
+             clients.clear();
+         };
+     }, `${options.name}.sessions`);
+-    ctx.on('agent/created', async ({ agent, signal }) => {
++    const activate = async ({ agent, signal }) => {
+         const state = { status: resources.available(agent) ? 'ready' : 'blocked' };
+         agent.ctx.effect(() => async () => {
+             clients.delete(agent);
+@@ -143,7 +143,8 @@
+         }
+         await resources.get(agent, signal);
+         clients.set(agent, state);
+-    }, { prepend: true });
++    };
++    ctx.on('agent/created', activate, { prepend: true });
+     ctx.on('tools/change', refreshBlockedMasks);
+     ctx.on('tools/execute', async (exec, next) => {
+         const ownResource = resourceTools.has(exec.name)
+@@ -172,5 +173,7 @@
+             return assembly;
+         return { ...assembly, sections: assembly.sections.filter(section => section.name !== `mcp:${options.name}`) };
+     });
++    // HMR can mount the provider after the session creation event.
++    return Promise.all(ctx.agents.list().map(agent => activate({ agent }))).then(() => {});
+ }
+ //# sourceMappingURL=mcp.js.map
+\ No newline at end of file

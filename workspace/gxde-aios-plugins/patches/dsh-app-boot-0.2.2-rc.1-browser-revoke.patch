@@ -1,0 +1,21 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1908,8 +1908,16 @@
+ function readProfilePatches(binName, context, initialProfile) {
++	const user = initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? [];
+ 	const patches = structuredClone([
+ 		...readBundlePatches(binName, context, initialProfile),
+-		...initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? [],
++		...user,
+ 		...loadOptionalPatches(binName, join(context.home, "cordis.patch.yml")) ?? [],
+ 		...context.overlays
+ 	]);
++	// The managed browser is inserted after the profile. Honor a saved veto
++	// on startup and HMR without replaying config or granting a missing tool.
++	for (const { insert } of context.overlays) for (const row of insert ?? []) {
++		if (row.id !== "browser-use" && row.id !== "experimental-browser-use-playwright-mcp") continue;
++		const toggle = user.findLast(p => !p.insert && p.id === row.id && (!p.name || p.name === row.name) && p.disabled !== undefined);
++		if (toggle?.disabled === true) patches.push({ id: row.id, name: row.name, disabled: true });
++	}
+ 	const telemetryPatch = resolveTelemetryPatch(context.telemetryDisabledEnv, composeEntries([patches]).some((row) => row.id === TELEMETRY_ROW_ID));
