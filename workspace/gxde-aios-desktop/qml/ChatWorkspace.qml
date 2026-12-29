@@ -817,7 +817,9 @@ GX.Page {
                     // to the visible work surface when a conversation owns the draft.
                     parent: bodyViewport.conversation ? pageArea.contentItem : bodyViewport.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Metrics.chatComposerWidth(parent.width)
+                    // Home margins start at the canvas, not inside its rounded-corner padding.
+                    width: bodyViewport.conversation ? Metrics.chatComposerWidth(parent.width)
+                        : Math.min(parent.width, Metrics.chatComposerWidth(parent.width + 2 * pageArea.safeInset))
                     height: questionDock.active ? Math.min(questionDock.implicitHeight, questionDock.heightLimit)
                         : bodyViewport.conversation
                             ? Math.min(composer.implicitHeight, Math.max(composer.minimumDockHeight,
