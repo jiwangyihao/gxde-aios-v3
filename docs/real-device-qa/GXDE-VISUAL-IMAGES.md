@@ -20,6 +20,16 @@ Apple M5 从 r5 升级到 [r6 完整版](https://github.com/jiwangyihao/gxde-aio
 
 两次独立拖入同一个测试文件 `R356.txt`。暂存区保存的是原文件引用，重开后仍列出 1 项。左侧刷新按钮可点，点击后仍提示「暂时无法切换窗口」，未验证窗口切换成功。
 
+## macOS 小埃首页（R357）
+
+Apple M5 从 [r7 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r7) ZIP 解压启动，未连接 DSH。两图是同一窗口调整大小前后的实拍，按系统窗口边界裁取，保留阴影，未缩放。
+
+| 默认窗口 · 1180×780 | 调整后 · 900×620 |
+| --- | --- |
+| [![小埃首页默认宽窗](images/R357-macos-chat-wide.png)](images/R357-macos-chat-wide.png) | [![小埃首页输入框与聊天画布](images/R357-macos-chat-home.png)](images/R357-macos-chat-home.png) |
+
+900×620 图中，窗口左侧留边占 28 像素。聊天画布从 x=268 开始，输入框左沿在 x=284，间距 16 像素；以应用内容区为原点，输入框左沿是 x=256。
+
 ## 三端浅色首页对照（R355）
 
 三张原图均为中文、浅色、未连接 DSH 的聊天首页，尺寸为 1180×780。点击图片可按原尺寸查看。Linux 使用独立 X11 显示器（Xvfb，96 DPI）的本机构建；Windows 使用留存的 [r4 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-windows-x64-v0.1.0-r4)；Apple M5 使用已安装的 [r5 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r5)，**不是 r6 实拍**。
