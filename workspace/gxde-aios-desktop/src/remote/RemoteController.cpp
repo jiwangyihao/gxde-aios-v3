@@ -259,15 +259,29 @@ bool RemoteController::acceptHost(const QJsonValue &value)
         if (!m_host.deviceId.isEmpty())
             clearPairing();
     }
-    if (!next.serverOrigin.isEmpty() && m_serverOrigin != next.serverOrigin) {
-        ++m_actionRevision;
-        m_serverOrigin = next.serverOrigin;
-    }
+    updateServerOrigin(next.serverOrigin);
     m_host = std::move(next);
     m_available = true;
     m_updatedAt = QDateTime::currentDateTime().toString(Qt::ISODate);
     emit changed();
     return true;
+}
+
+void RemoteController::updateServerOrigin(const QUrl &origin)
+{
+    if (origin.isEmpty() || origin == m_serverOrigin)
+        return;
+    ++m_actionRevision;
+    if (!m_serverOrigin.isEmpty()) {
+        clearPairing();
+        m_pairingProbed = false;
+        m_pairingSupported = false;
+        m_pairingReachable = false;
+        m_notice.clear();
+        m_error.clear();
+        m_errorFromRead = false;
+    }
+    m_serverOrigin = origin;
 }
 
 void RemoteController::refreshSettings()
@@ -281,16 +295,7 @@ void RemoteController::refreshSettings()
             const auto settings = result.value.toObject();
             const auto config = settings.value(QStringLiteral("config")).toObject();
             const auto origin = RemoteProtocol::serverOrigin(config.value(QStringLiteral("serverUrl")).toString());
-            if (!origin.isEmpty()) {
-                if (m_serverOrigin != origin)
-                    ++m_actionRevision;
-                if (!m_serverOrigin.isEmpty() && m_serverOrigin != origin) {
-                    clearPairing();
-                    m_pairingProbed = false;
-                    m_pairingSupported = false;
-                }
-                m_serverOrigin = origin;
-            }
+            updateServerOrigin(origin);
             const auto name = settings.value(QStringLiteral("deviceName")).toString();
             if (!name.isEmpty())
                 m_host.name = name.left(128);
@@ -364,6 +369,7 @@ bool RemoteController::acceptPairing(const QJsonValue &value, bool allowReplacem
     }
     RemoteProtocol::PairingView next;
     if (!RemoteProtocol::pairingView(value, &next, &m_pairing, m_active && !m_cancelRequested)
+        || (!m_serverOrigin.isEmpty() && next.serverOrigin != m_serverOrigin)
         || next.expiresAt > QDateTime::currentMSecsSinceEpoch() + 240000)
         return false;
     const bool same = next.sessionId == m_pairing.sessionId;
