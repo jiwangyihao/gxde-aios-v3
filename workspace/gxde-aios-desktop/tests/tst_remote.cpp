@@ -331,6 +331,23 @@ private slots:
         QCOMPARE(controller.mobileFingerprint(), QString(64, QLatin1Char('b')));
     }
 
+    void transientFirstProbeRetriesWhenPanelReopens()
+    {
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        channel.success(QStringLiteral("status"), hostStatus());
+        channel.success(QStringLiteral("settings.get"), QJsonObject{});
+        channel.failure(QStringLiteral("host.pairing.status"), QStringLiteral("CONTROL_UNAVAILABLE"));
+        QVERIFY(!controller.canStartPairing());
+        controller.setActive(false);
+        controller.setActive(true);
+        channel.refresh(pairing(QStringLiteral("claimed"), QDateTime::currentMSecsSinceEpoch() + 180000));
+        QVERIFY(controller.canConfirmPairing());
+        QVERIFY(controller.errorText().isEmpty());
+        QVERIFY(channel.pending.isEmpty());
+    }
+
     void noCapabilityOrApprovalInventedOnUnsupportedPlugin()
     {
         Channel channel;

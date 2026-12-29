@@ -309,7 +309,6 @@ void RemoteController::refreshPairing()
         return;
     }
     control(QStringLiteral("host.pairing.status"), {}, [this](const RemoteProtocol::Reply &result) {
-        m_pairingProbed = true;
         if (!result.ok) {
             pairingFailure(result.code);
             m_errorFromRead = true;
@@ -429,8 +428,10 @@ void RemoteController::pairingFailure(const QString &code)
     m_pairingReachable = false;
     clearQr();
     if (code == QStringLiteral("METHOD_NOT_ALLOWED") || code == QStringLiteral("METHOD_NOT_FOUND")
-        || code == QStringLiteral("PAIRING_UNSUPPORTED"))
+        || code == QStringLiteral("PAIRING_UNSUPPORTED")) {
+        m_pairingProbed = true;
         m_pairingSupported = false;
+    }
     m_error = RemoteProtocol::errorText(code);
 }
 

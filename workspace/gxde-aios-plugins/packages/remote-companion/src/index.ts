@@ -108,6 +108,9 @@ export class CompanionPeer {
     if (this.peer.signal.aborted) throw new CompanionError('native-peer-disconnected');
     this.#disconnect();
     await Promise.all(this.#tasks);
+    // Draining the previous streams yields to both close() and Peer disposal.
+    if (this.#closed) throw new CompanionError('companion-closed');
+    if (this.peer.signal.aborted) throw new CompanionError('native-peer-disconnected');
     const controller = new AbortController();
     this.#lifetime = controller;
     const signal = AbortSignal.any([controller.signal, this.peer.signal]);

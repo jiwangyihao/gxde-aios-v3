@@ -284,7 +284,11 @@ test('N04 native eventId contenders settle once across reconnect and Peer dispos
     }
     const pending = emitApproval();
     const delivered = await Promise.all(views.map(view => bounded(changed(view, state => state.pending.length === 1), 'disconnect delivery')));
-    await peers[0]!.dispose();
+    const reconnecting = bounded(views[0]!.reconnect(), 'revocation during reconnect');
+    const disposing = peers[0]!.dispose();
+    await expect(reconnecting).rejects.toThrow('native-peer-disconnected');
+    await disposing;
+    expect(views[0]!.snapshot().status).toBe('disconnected');
     await expect(views[0]!.respondApproval(delivered[0]!.pending[0]!, 'allowed-once')).rejects.toThrow('native-stream-not-ready');
     expect(pending.settlements()).toBe(0);
     expect(ctx.typertGateway.getPendingRemoteEvents()).toEqual([{ event: 'approval/request', agentId: 'fixture-session' }]);
