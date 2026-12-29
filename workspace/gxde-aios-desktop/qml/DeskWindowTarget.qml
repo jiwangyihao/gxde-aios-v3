@@ -8,6 +8,7 @@ GX.Button {
     id: target
     required property var windowInfo
     property int windowNumber: 0
+    property bool applicationOnly: false
     property bool dragHovered: false
     readonly property string appDetails: (windowInfo.appId || qsTr("应用未知"))
         + (windowInfo.active ? " · " + qsTr("当前窗口") : "")
@@ -27,8 +28,8 @@ GX.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     text: windowInfo.title || qsTr("未命名窗口")
-    Accessible.name: qsTr("切换到窗口：%1").arg(text)
-    Accessible.description: qsTr("%1。点击或按 Enter 切换到此窗口。拖拽时停留片刻即可切换；继续拖到目标应用的接收区域，再松手投递。此处只切换窗口，不接收内容。").arg(windowDetails)
+    Accessible.name: applicationOnly ? qsTr("激活应用：%1").arg(text) : qsTr("切换到窗口：%1").arg(text)
+    Accessible.description: applicationOnly ? appDetails : qsTr("%1。点击或按 Enter 切换到此窗口。拖拽时停留片刻即可切换；继续拖到目标应用的接收区域，再松手投递。此处只切换窗口，不接收内容。").arg(windowDetails)
     highlighted: dragHovered
     checked: windowInfo.active === true
     onClicked: requestSelection()

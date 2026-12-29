@@ -432,7 +432,15 @@ public:
     }
     Status list(QList<TaskWindow> &windows) override {
         windows.clear();
-        if (auto status = accessibilityStatus(); !status) return status;
+        if (auto status = guiStatus(); !status) return status;
+        const bool applicationOnly = !AXIsProcessTrusted();
+        setProperty("applicationActivationOnly", applicationOnly);
+        if (applicationOnly) {
+            observers_.clear();
+            entries_.clear();
+            return listSingleWindows(windows);
+        }
+        singleWindows_.clear();
         Cf<CFArrayRef> cgWindows(CGWindowListCopyWindowInfo(kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
                                                           kCGNullWindowID));
         if (!cgWindows) return {Code::Failed, QStringLiteral("WindowServer refused window enumeration.")};
@@ -513,6 +521,19 @@ public:
         return {};
     }
     Status activate(const QString &id) override {
+        if (auto status = guiStatus(); !status) return status;
+        if (singleWindows_.contains(id)) {
+            // Application activation cannot select among siblings. Recheck even
+            // without a workspace notification (e.g. a second document opened).
+            QList<TaskWindow> current;
+            if (auto status = listSingleWindows(current); !status) return status;
+            auto it = singleWindows_.constFind(id);
+            if (it == singleWindows_.cend() || it->app.terminated)
+                return {Code::NotFound, QStringLiteral("The selected window is no longer unambiguous.")};
+            if (![it->app activateWithOptions:NSApplicationActivateIgnoringOtherApps])
+                return {Code::Denied, QStringLiteral("macOS refused application activation.")};
+            return {};
+        }
         if (auto status = accessibilityStatus(); !status) return status;
         std::shared_ptr<MacWindow> entry;
         if (auto status = resolve(id, entry); !status) return status;
@@ -545,6 +566,69 @@ public:
         return {Code::Unsupported, QStringLiteral("macOS does not provide a DWM-style native embedded live window preview.")};
     }
 private:
+    struct SingleWindow {
+        NSRunningApplication *__strong app;
+        CGWindowID number;
+    };
+    QHash<QString, SingleWindow> singleWindows_;
+
+    Status listSingleWindows(QList<TaskWindow> &windows) {
+        // WindowServer exposes owner and geometry without granting access to
+        // document titles. Count off-screen siblings too, but never offer one.
+        NSArray *info = CFBridgingRelease(CGWindowListCopyWindowInfo(
+            kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+        if (!info) {
+            singleWindows_.clear();
+            return {Code::Failed, QStringLiteral("WindowServer refused window enumeration.")};
+        }
+        // AppKit also registers hidden layer-zero menu bar surfaces per app.
+        // Exclude only exact menu strips, not minimized document windows.
+        std::vector<CGRect> menuBars;
+        const CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
+        for (NSScreen *screen in NSScreen.screens) {
+            const NSRect frame = screen.frame;
+            const CGFloat height = NSMaxY(frame) - NSMaxY(screen.visibleFrame);
+            if (height > 0)
+                menuBars.push_back(CGRectMake(NSMinX(frame), top - NSMaxY(frame), NSWidth(frame), height));
+        }
+        QHash<pid_t, int> counts;
+        for (NSDictionary *row in info) {
+            if ([row[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+            if (![row[(__bridge NSString *)kCGWindowIsOnscreen] boolValue]) {
+                CGRect bounds;
+                auto value = (__bridge CFDictionaryRef)row[(__bridge NSString *)kCGWindowBounds];
+                if (value && CGRectMakeWithDictionaryRepresentation(value, &bounds)
+                    && std::any_of(menuBars.begin(), menuBars.end(), [&](CGRect bar) {
+                        return CGRectEqualToRect(bar, bounds);
+                    })) continue;
+            }
+            const pid_t pid = [row[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+            ++counts[pid];
+        }
+        QHash<QString, SingleWindow> next;
+        for (NSDictionary *row in info) {
+            if ([row[(__bridge NSString *)kCGWindowLayer] intValue] != 0
+                || ![row[(__bridge NSString *)kCGWindowIsOnscreen] boolValue]
+                || [row[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0) continue;
+            const pid_t pid = [row[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+            if (pid == QCoreApplication::applicationPid() || counts.value(pid) != 1) continue;
+            NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (!app || app.terminated || app.activationPolicy != NSApplicationActivationPolicyRegular) continue;
+            const CGWindowID number = [row[(__bridge NSString *)kCGWindowNumber] unsignedIntValue];
+            if (!number) continue;
+            QString id;
+            for (auto it = singleWindows_.cbegin(); it != singleWindows_.cend(); ++it) {
+                if (it->number == number && [it->app isEqual:app]) { id = it.key(); break; }
+            }
+            if (id.isEmpty()) id = QStringLiteral("macos:%1:%2").arg(prefix_).arg(++serial_);
+            next.insert(id, SingleWindow{app, number});
+            windows.push_back({id, QString::fromNSString(app.localizedName),
+                QString::fromNSString(app.bundleIdentifier ?: app.executableURL.path), bool(app.active), false});
+        }
+        singleWindows_ = std::move(next);
+        return {};
+    }
+
     Status resolve(const QString &id, std::shared_ptr<MacWindow> &entry) {
         auto it = entries_.find(id);
         if (it == entries_.end()) return {Code::NotFound, QStringLiteral("The window no longer exists.")};

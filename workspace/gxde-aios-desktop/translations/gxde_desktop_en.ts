@@ -3530,6 +3530,10 @@ Click to process the selected staged items, or drag original files, images, or t
             <translation>Window switching is unavailable</translation>
         </message>
         <message>
+            <source>仅激活单窗应用。要选择具体窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许本应用，然后刷新。</source>
+            <translation>Only single-window apps can be activated. To select individual windows, allow this app in System Settings → Privacy &amp; Security → Accessibility, then refresh.</translation>
+        </message>
+        <message>
             <source>窗口跃迁区</source>
             <translation>Window switcher</translation>
         </message>
@@ -4814,6 +4818,10 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>DeskWindowTarget</name>
+        <message>
+            <source>激活应用：%1</source>
+            <translation>Activate app: %1</translation>
+        </message>
         <message>
             <source>%1。点击或按 Enter 切换到此窗口。拖拽时停留片刻即可切换；继续拖到目标应用的接收区域，再松手投递。此处只切换窗口，不接收内容。</source>
             <translation>%1. Click or press Enter to switch to this window. While dragging, pause here to switch, then continue to a drop area in the destination app before releasing. This control only switches windows; it does not accept drops.</translation>
