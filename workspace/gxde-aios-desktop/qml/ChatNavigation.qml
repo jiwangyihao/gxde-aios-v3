@@ -107,7 +107,7 @@ GX.Frame {
         property string glyph
         flat: true
         implicitHeight: Math.max(32, contentItem.implicitHeight + 2 * Metrics.spaceS)
-        leftPadding: 10
+        leftPadding: 14
         rightPadding: 10
         focusPolicy: Qt.StrongFocus
         background: SidebarSelection {
@@ -117,10 +117,11 @@ GX.Frame {
         }
         Accessible.name: text
         contentItem: RowLayout {
-            spacing: Metrics.spaceM
+            spacing: 10
             AppGlyph { glyph: actionControl.glyph; color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled }
             GX.Label {
                 Layout.fillWidth: true
+                font.pixelSize: Math.max(Metrics.bodySize, actionControl.font.pixelSize)
                 text: actionControl.text; textFormat: Text.PlainText; elide: Text.ElideRight
                 Accessible.ignored: true
                 color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
@@ -692,9 +693,16 @@ GX.Frame {
         }
         RowLayout {
             visible: !root.codeMode
-            Layout.topMargin: Metrics.spaceXL
+            Layout.topMargin: 20
             Layout.fillWidth: true
-            GX.Label { Layout.fillWidth: true; leftPadding: Metrics.spaceS; text: qsTr("会话"); color: Colors.secondaryInk(GX.GxdeTheme.isDark); Accessible.role: Accessible.Heading }
+            GX.Label {
+                Layout.fillWidth: true
+                leftPadding: Metrics.spaceXS
+                text: qsTr("会话")
+                font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
+                color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
+                Accessible.role: Accessible.Heading
+            }
             GX.ToolButton {
                 objectName: "selectChatSessions"
                 visible: root.listToolsOpen || root.multiSelect
@@ -989,21 +997,22 @@ GX.Frame {
                     }
                 }
                 Column {
-                    anchors { top: parent.top; topMargin: Math.max(Metrics.spaceL, (parent.height - implicitHeight) / 4); horizontalCenter: parent.horizontalCenter }
+                    anchors { top: parent.top; topMargin: Math.max(Metrics.spaceL, (parent.height - implicitHeight) * 0.30); horizontalCenter: parent.horizontalCenter }
                     width: parent.width - 16
                     visible: sessionList.count === 0
-                    spacing: Metrics.spaceM
+                    spacing: Metrics.spaceL
                     AppGlyph {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        glyph: "conversation"; width: 22; height: 22
-                        color: Colors.secondaryInk(GX.GxdeTheme.isDark)
+                        glyph: "conversation"; width: 24; height: 24
+                        color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#909090"
                     }
                     GX.Label {
                         width: parent.width
                         text: search.text.length ? qsTr("没有匹配的会话")
                               : root.engine.connected ? qsTr("暂无会话") : qsTr("连接主机后查看会话")
                         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                        color: Colors.secondaryInk(GX.GxdeTheme.isDark)
+                        font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
+                        color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
                     }
                 }
             }
@@ -1045,6 +1054,7 @@ GX.Frame {
                 id: settingsButton
                 objectName: "sidebarSettings"
                 Layout.fillWidth: true
+                leftPadding: 4
                 glyph: "settings"; text: qsTr("设置")
                 onClicked: root.settingsRequested(settingsButton)
             }

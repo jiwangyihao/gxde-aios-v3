@@ -36,8 +36,8 @@ SurfaceCard {
         contentItem: GX.Label {
             id: caption
             text: pill.displayText
-            font.pixelSize: Metrics.smallSize
-            color: GX.GxdePalette.text
+            font.pixelSize: 13
+            color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             textFormat: Text.PlainText
@@ -72,7 +72,6 @@ SurfaceCard {
     signal createRequested()
     objectName: "chatComposerCard"
     padding: Metrics.spaceM
-    bottomPadding: Metrics.spaceS
     implicitHeight: composerContent.implicitHeight + topPadding + bottomPadding
     // Only the two scrolling fields can give up height; keep actions and feedback whole.
     readonly property real minimumDockHeight: implicitHeight
@@ -484,7 +483,6 @@ SurfaceCard {
                 padding: 0
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
-                opacity: enabled ? 1 : 0.4
                 text: root.showStop ? qsTr("停止") : qsTr("发送")
                 Accessible.name: text
                 Accessible.description: root.showStop ? (root.stopping ? root.availabilityHint : qsTr("停止当前会话的这次运行，不提交草稿。"))
@@ -503,6 +501,7 @@ SurfaceCard {
                 }
                 background: Rectangle {
                     radius: Metrics.radiusL
+                    opacity: action.enabled ? 1 : 0.4
                     color: action.enabled && (action.hovered || action.down)
                            ? (GX.GxdeTheme.isDark ? "#0e6baa" : "#096697")
                            : (GX.GxdeTheme.isDark ? "#0c5c94" : "#0b79b3")
@@ -519,7 +518,7 @@ SurfaceCard {
                         ShapePath {
                             strokeWidth: 1.75; strokeColor: "white"; fillColor: "transparent"
                             capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
-                            PathSvg { path: "M9 15.5V3M3.5 8.5L9 3l5.5 5.5" }
+                            PathSvg { path: "M9 14V4M6 7L9 4l3 3" }
                         }
                     }
                     Rectangle {

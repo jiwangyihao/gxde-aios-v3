@@ -473,36 +473,18 @@ GX.Page {
             id: pageArea
             visible: root.managementPage === ""
             objectName: "chatWorkSurface"
-            readonly property real corner: 16
-            // The inscribed rectangular viewport cannot paint into any of the four arcs,
-            // including on Qt's software renderer where shader-only masks are unavailable.
+            readonly property real corner: Metrics.radiusXL
+            // Keep content inside the rounded corner even on the software renderer.
             readonly property real safeInset: Math.ceil(corner * (1 - Math.SQRT1_2))
             contentItem: Item { clip: true }
-            background: Item {
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        readonly property int spread: index + 1
-                        anchors.fill: parent; anchors.margins: -spread
-                        radius: pageArea.corner + spread
-                        color: "transparent"
-                        border.color: Qt.rgba(0, 0, 0, (4 - spread) * 0.025)
-                        Accessible.ignored: true
-                    }
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: pageArea.corner
-                    color: Colors.canvas(GX.GxdeTheme.isDark, root.pictureActive)
-                    border.pixelAligned: false
-                    border.width: 0.5
-                    border.color: GX.GxdeTheme.isDark ? "#20ffffff" : "#19000000"
-                }
+            background: Rectangle {
+                topLeftRadius: pageArea.corner
+                color: Colors.canvas(GX.GxdeTheme.isDark, root.pictureActive)
+                border.color: GX.GxdeTheme.isDark ? "#20ffffff" : "#19000000"
             }
             padding: safeInset
             topPadding: Math.max(safeInset, Metrics.spaceS)
-            bottomPadding: root.session ? Metrics.spaceM : 28
+            bottomPadding: root.session ? Metrics.spaceM : 32
             Layout.fillWidth: true
             Layout.fillHeight: true
             ColumnLayout {
@@ -711,7 +693,7 @@ GX.Page {
                 contentWidth: width - (bodyScroll.visible ? bodyScroll.width + Metrics.spaceXS : 0)
                 contentHeight: Math.max(height, conversation
                     ? conversationContent.implicitHeight
-                    : welcomeStack.height + Metrics.spaceL + composerSeat.height)
+                    : welcomeStack.height + Metrics.spaceXL + composerSeat.height)
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
@@ -799,14 +781,14 @@ GX.Page {
                     objectName: "chatWelcomeHero"
                     visible: !bodyViewport.conversation
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: (bodyViewport.contentHeight - height - Metrics.spaceL - composerSeat.height) / 2
+                    y: (bodyViewport.contentHeight - height - Metrics.spaceXL - composerSeat.height) / 2
                     width: Math.min(implicitWidth, bodyViewport.contentWidth, 640)
                     height: implicitHeight
                     spacing: 10
                     Image {
                         objectName: "welcomeAvatar"
                         sourceSize: Qt.size(34, 34)
-                        source: root.extensions.xiaoaiHeroAvatar
+                        source: root.extensions.xiaoaiHeroAvatar.toString() || "qrc:/app/chat-mark.svg"
                         visible: status === Image.Ready
                         Layout.minimumWidth: sourceSize.width
                         Layout.maximumWidth: sourceSize.width
@@ -842,7 +824,7 @@ GX.Page {
                                 pageArea.availableHeight - workspaceHeader.height - 2 * Metrics.spaceL - Metrics.rowHeight))
                             : composer.implicitHeight
                     y: bodyViewport.conversation ? parent.height - height
-                                                : welcomeStack.y + welcomeStack.height + Metrics.spaceL
+                                                : welcomeStack.y + welcomeStack.height + Metrics.spaceXL
                     ChatQuestionDock {
                         id: questionDock
                         anchors.fill: parent
