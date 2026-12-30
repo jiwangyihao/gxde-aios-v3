@@ -28,6 +28,16 @@ Apple M5 从 r5 升级到 [r6 完整版](https://github.com/jiwangyihao/gxde-aio
 
 两次独立拖入同一个测试文件 `R356.txt`。暂存区保存的是原文件引用，重开后仍列出 1 项。左侧刷新按钮可点，点击后仍提示「暂时无法切换窗口」，未验证窗口切换成功。
 
+## Linux 小埃侧栏与设置（S11563）
+
+开发构建 `e7cfca4a2b`，Qt 6.10.2 / GXTK7，隔离 X11 原窗，未连接主机。宽窗直接点击侧栏；窄窗先点左上角的会话列表。鼠标移入侧栏或键盘聚焦时可见「更多操作」，左下角齿轮打开工作台设置。
+
+| 首页 900×620 | 宽窗点击记忆 1180×780 |
+| --- | --- |
+| ![小埃首页与设置齿轮](images/S11563-linux-nav-home.png) | ![记忆页显示未连接状态](images/S11563-linux-nav-wide-memory.png) |
+| **窄窗更多操作 740×520** | **窄窗打开设置 700×480** |
+| ![展开会话列表后打开更多操作](images/S11563-linux-nav-narrow-more.png) | ![工作台设置的引擎连接页](images/S11563-linux-nav-narrow-settings.png) |
+
 ## macOS 小埃首页（R357）
 
 Apple M5 从 [r7 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r7) ZIP 解压启动，未连接 DSH。两图是同一窗口调整大小前后的实拍，按系统窗口边界裁取，保留阴影，未缩放。
