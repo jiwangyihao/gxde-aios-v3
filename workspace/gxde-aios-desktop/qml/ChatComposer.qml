@@ -36,8 +36,9 @@ SurfaceCard {
         contentItem: GX.Label {
             id: caption
             text: pill.displayText
+            font.family: Metrics.chatFamily
             font.pixelSize: 13
-            color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
+            color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#6f6f6f"
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             textFormat: Text.PlainText
@@ -265,6 +266,7 @@ SurfaceCard {
                 placeholderText: root.editHint || (root.session ? qsTr("输入消息，%1，可拖入文件")
                                                       : qsTr("描述你想做的事，%1，可拖入文件")).arg(root.shortcutHint)
                 textFormat: TextEdit.PlainText
+                font.family: Metrics.chatFamily
                 font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
@@ -274,7 +276,7 @@ SurfaceCard {
                 // backend keep the underpaint at its fractional edge instead of culling it.
                 color: !enabled ? GX.GxdePalette.textDisabled : GraphicsInfo.api === GraphicsInfo.Software
                        ? Qt.alpha(GX.GxdePalette.text, 254 / 255) : GX.GxdePalette.text
-                placeholderTextColor: GX.GxdeTheme.isDark ? "#a2a3a5" : "#707070"
+                placeholderTextColor: Colors.hintInk(GX.GxdeTheme.isDark)
                 Accessible.name: qsTr("消息草稿")
                 Accessible.description: root.editorDescription
                 onTextChanged: {
