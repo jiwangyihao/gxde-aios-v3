@@ -2097,3 +2097,15 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | 删除后退出并冷启 | [![主机确认永久删除 remove11563](images/S11563-winfull-deleted-modal.png)](images/S11563-winfull-deleted-modal.png) | [![冷启仅恢复 full11563 及原回复](images/S11563-winfull-recovered.png)](images/S11563-winfull-recovered.png) |
 
 首条流式请求实际使用 `stone` 和 `reasoning_effort=high`。确认前没有删除请求，确认后仅向选中会话发送一次，返回 HTTP 200。退出桌面和 Host 后从同一资料目录重开，保留会话 ID 不变，未重发删除或提示词。
+
+## 远程设备 · 逐设备撤销与冷启拒绝（REM-362-05）
+
+受测提交 [`f905aa472e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f905aa472ef3033d8242100d01d3bddd46bddb5b)。Linux 私有 Xvfb / Openbox，Qt 6.10.2、GXTK7、软件渲染；实际桌面连接隔离的 Remote Host、官方 v0.6.9 回环服务及两个合法合成客户端。三张均为 1440×1000 整屏原图，未裁剪、缩放或遮盖。设备名称、ID 和公钥指纹属于本次合成身份，不含启动令牌、私钥或配对二维码。
+
+| 两台设备在线 | 确认仅撤销 A | 撤销后保留 B |
+| --- | --- | --- |
+| [![A 与 B 的设备信息及撤销入口](images/REM-362-05-remote-devices.png)](images/REM-362-05-remote-devices.png) | [![确认框显示 A 的名称、设备 ID 和公钥指纹](images/REM-362-05-remote-consent.png)](images/REM-362-05-remote-consent.png) | [![A 已移除，B 仍在线](images/REM-362-05-remote-retained.png)](images/REM-362-05-remote-retained.png) |
+
+使用实际鼠标输入打开确认框并撤销 A。撤销仅影响该设备对**当前 Host** 的访问，不退出账号，也不撤销其他设备。随后原生定向回归确认：A 立即重连及 Host 冷启后均被拒绝，返回 `DEVICE_REVOKED`；B 保持在线并能在冷启后恢复。冷启结果来自原生回归，不由这三张截图单独证明。
+
+**仅隔离电脑对照，不是 K80 实机验收。** 未执行 K80 的认领、手机断网恢复、撤销和重启拒绝；也不代表 Windows r6 / macOS r9 已重新发布或通过安装态验收。
