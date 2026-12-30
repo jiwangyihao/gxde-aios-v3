@@ -1,5 +1,23 @@
 # GXDE AIOS 界面图库
 
+## 聊天：空首页选择模型和推理强度（S11563 · F025）
+
+**Linux 隔离原生验证，不计实机验收。** 组合构建 `b9f1529b60`，Qt 6.10.2 / GXTK7，私有 Xvfb + Openbox。下图均为 900×620 原窗，首页输入框左边界为 x256。已连接真实 DSH Host，模型服务为本地合成端。
+
+![尚未创建会话时，输入栏依次显示权限、模型、推理强度](images/S11563-composer-01-home.png)
+
+| 查看权限 | 选择模型 | 切换到 Stone |
+|---|---|---|
+| ![工作区内修改](images/S11563-composer-02-permission.png) | ![Paper 和 Stone](images/S11563-composer-03-model.png) | ![切换后仍在空首页](images/S11563-composer-04-model-selected.png) |
+
+| 查看可用推理强度 | 选择 High | 输入首条消息 |
+|---|---|---|
+| ![默认、Off、Low、High](images/S11563-composer-05-reasoning.png) | ![Stone 和 High](images/S11563-composer-06-selected.png) | ![发送前的草稿](images/S11563-composer-07-draft.png) |
+
+![首条回复完成，会话保留 Stone 和 High](images/S11563-composer-08-first-send.png)
+
+Host 依次创建会话、确认选型、提交消息，各一次。本地模型端只收到一次请求，`model=stone`、`reasoning_effort=high`。完整聊天页 X11 回归 129 项通过，无失败、无跳过。
+
 ## 聊天：连续打开删除确认框时的键盘焦点（S11563 · F005）
 
 **Linux 隔离原生快验，不计实机验收。** 开发构建 `cc83d18207`，Qt 6.10.2 / GXTK7，私有 Xvfb + Openbox。下图为使用合成会话的确认框原窗（580×162），蓝框标出当前键盘焦点。
