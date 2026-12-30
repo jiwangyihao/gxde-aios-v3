@@ -2028,6 +2028,16 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 
 ![首条消息与本机回复，输入框仍显示 Stone 和 High](images/S11563-macos-final-sent.png)
 
+## 小埃聊天 · Apple M5 删除工作区时用空格取消
+
+在 Apple M5 上用 `fcb452cf` 的隔离诊断构建和 r8 随包 Host 打开合成工作区 `project`。删除框默认聚焦“取消”。空格松开后，焦点回到工作区操作按钮，工作区仍在，Host 收到 0 次删除请求。
+
+| 外部投递后，焦点仍在“取消” | 本窗按下空格 | 松开后返回原窗 |
+| --- | --- | --- |
+| ![取消按钮显示焦点框](images/S11563-mackeys-named.png) | ![取消按钮按下](images/S11563-mackeys-held.png) | ![工作区 project 保留](images/S11563-mackeys-restored.png) |
+
+**验证范围：** `mac-cua` 报告已投递 `space`，但应用未观察到相应的 AppKit 键盘事件。对照组将键码 49 的按下和松开事件放入本应用的 AppKit 队列，Qt 将两者交给“取消”。这验证了原生窗口内的焦点和取消行为，不代表外部投递或实体键盘已通过。
+
 ## 小埃聊天首页 · Linux X11 候选版
 
 受测源码 [`11493337`](https://github.com/jiwangyihao/gxde-aios-v3/commit/114933375050d65b411d840d5c1d28e47b9a33f1)，Linux X11 隔离环境（Xvfb、Openbox、Qt 6.10.2、GXTK7，96 DPI）。四张均为未连接主机时的原生窗口，使用内置聊天标识，未裁剪、缩放或遮盖。不是已发布安装包或 GXDE OS 实机验收结果。
