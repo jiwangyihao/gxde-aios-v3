@@ -254,6 +254,10 @@ bool RemoteController::acceptHost(const QJsonValue &value)
     RemoteProtocol::HostStatus next;
     if (!RemoteProtocol::hostStatus(value, &next))
         return false;
+    if ((!next.configured || !next.authorized) && m_pairing.state == QStringLiteral("completed")) {
+        clearPairing();
+        m_notice.clear();
+    }
     if (m_host.deviceId != next.deviceId) {
         ++m_actionRevision;
         if (!m_host.deviceId.isEmpty())
@@ -322,7 +326,10 @@ void RemoteController::refreshPairing()
         }
         m_pairingSupported = true;
         m_pairingReachable = true;
-        if (!acceptPairing(result.value, true)) {
+        // A historical completion cannot restore a Host authorization lost since pairing.
+        const bool stale = !hostAuthorized()
+            && result.value.toObject().value(QStringLiteral("state")) == QStringLiteral("completed");
+        if (!acceptPairing(stale ? QJsonValue(QJsonValue::Null) : result.value, true)) {
             pairingFailure(QStringLiteral("CONTROL_INVALID"));
             m_errorFromRead = true;
             finishRefresh(false);

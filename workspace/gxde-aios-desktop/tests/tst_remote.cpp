@@ -257,6 +257,45 @@ private slots:
         QVERIFY(!controller.canRecoverPairing());
     }
 
+    void completedPairingSurvivesOfflineButNotLostAuthorization()
+    {
+        const auto completed = pairing(QStringLiteral("completed"), QDateTime::currentMSecsSinceEpoch() + 180000);
+        auto revoked = hostStatus(false);
+        auto host = revoked.value("host").toObject();
+        host.insert("authorized", false);
+        host.insert("connectedClients", QJsonArray{});
+        revoked.insert("host", host);
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        channel.refresh(completed);
+        controller.refresh();
+        channel.refresh(QJsonValue::Null, false);
+        QCOMPARE(controller.pairingState(), QStringLiteral("completed"));
+        controller.refresh();
+        channel.refresh();
+        QVERIFY(controller.canReconnectHost());
+        const auto scope = controller.actionScope();
+        controller.refresh();
+        channel.success(QStringLiteral("status"), revoked);
+        channel.success(QStringLiteral("settings.get"), QJsonObject{});
+        channel.success(QStringLiteral("host.pairing.status"), QJsonValue::Null);
+        QVERIFY(controller.pairingState().isEmpty());
+        QVERIFY(controller.mobileDeviceId().isEmpty());
+        QVERIFY(!controller.reconnectHost(scope));
+        QVERIFY(channel.pending.isEmpty());
+
+        RemoteController restarted(channel.sender());
+        connectController(restarted);
+        channel.success(QStringLiteral("status"), revoked);
+        channel.success(QStringLiteral("settings.get"), QJsonObject{});
+        channel.success(QStringLiteral("host.pairing.status"), completed);
+        QVERIFY(restarted.pairingState().isEmpty());
+        QVERIFY(!restarted.canReconnectHost());
+        QVERIFY(!restarted.reconnectHost(restarted.actionScope()));
+        QVERIFY(channel.pending.isEmpty());
+    }
+
     void wrongCodeIsTerminalNotAnotherGuess()
     {
         Channel channel;
