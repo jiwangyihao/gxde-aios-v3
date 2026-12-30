@@ -1710,6 +1710,13 @@ void ChatSession::setModel(const QString &provider, const QString &modelId)
     changeModelSelection({{"provider", provider}, {"model", modelId}});
 }
 
+bool ChatSession::selectHomeModel(const QString &provider, const QString &modelId, const QString &effort)
+{
+    QJsonObject selection{{"provider", provider}, {"model", modelId}};
+    if (!effort.isEmpty()) selection.insert("reasoningEffort", effort);
+    return changeModelSelection(selection);
+}
+
 bool ChatSession::setReasoningEffort(const QString &effort, const QVariantMap &displayedTarget)
 {
     if (displayedTarget.isEmpty() || displayedTarget != reasoningEffortTarget()) {

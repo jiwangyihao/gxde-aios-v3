@@ -186,6 +186,7 @@ GX.Page {
         // Until this exact creation succeeds, an unrelated selection must not inherit the draft.
         reserveHomeDraft = true
         homeSend = {id: id, scope: draftScope, epoch: engine.connectionEpoch, workspace: workspace,
+                    route: composer.homeSelection,
                     selection: selectionRevision, revision: scratchDraft.revision, target: null}
     }
     function acceptHomeSession(id, target) {
@@ -211,15 +212,27 @@ GX.Page {
     function finishHomeSend() {
         const job = homeSend
         if (!job || !job.dest || !job.target.ready) return
+        if (!enabled || !connected || job.epoch !== engine.connectionEpoch || job.scope !== draftScope
+            || session !== job.target || engine.sessionForId(session.sessionId) !== session
+            || currentDraft !== job.dest || job.dest.session !== session || job.revision !== job.dest.revision
+            || session.sending || session.running) { homeSend = null; return }
+        const route = job.route
+        if (route && !job.selecting) {
+            homeSend = Object.assign({}, job, {selecting: true})
+            if (!session.selectHomeModel(route.provider, route.model, route.reasoningEffort || "")) homeSend = null
+            return
+        }
+        if (session.changingModel) return
         homeSend = null
-        if (enabled && connected && job.epoch === engine.connectionEpoch && job.scope === draftScope
-            && session === job.target && engine.sessionForId(session.sessionId) === session
-            && currentDraft === job.dest && job.dest.session === session && job.revision === job.dest.revision
-            && !session.sending && !session.running) job.dest.submit()
+        if (route && (session.model.provider !== route.provider || session.model.model !== route.model
+                      || (session.model.reasoningEffort || "") !== (route.reasoningEffort || ""))) return
+        job.dest.submit()
     }
     onEnabledChanged: if (!enabled) { homeSend = null; managementPage = ""; managementOpener = null }
-    readonly property bool homeTargetReady: !!(homeSend && homeSend.target && homeSend.target.ready)
+    readonly property bool homeTargetReady: !!(homeSend && homeSend.target && homeSend.target.ready && !homeSend.target.changingModel)
     onHomeTargetReadyChanged: if (homeTargetReady) Qt.callLater(finishHomeSend)
+    readonly property bool sessionReady: !!session?.ready
+    onSessionReadyChanged: if (!sessionReady && homeSend?.selecting) homeSend = null
     function compose(text, attachments) {
         composer.insert(text || "", attachments || [])
     }
@@ -366,6 +379,7 @@ GX.Page {
     }
     onDraftScopeChanged: {
         homeSend = null
+        if (initialized) composer.homeSelection = null
         if (initialized && draftScope && !session)
             currentDraft = scratchDraft
     }
@@ -841,6 +855,7 @@ GX.Page {
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
                         homeEngine: root.engine
+                        creating: !!root.homeSend
                         draft: root.currentDraft
                         connected: root.engine.connected
                                    && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)

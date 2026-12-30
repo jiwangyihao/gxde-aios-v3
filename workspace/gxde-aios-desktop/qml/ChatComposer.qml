@@ -43,9 +43,14 @@ SurfaceCard {
             textFormat: Text.PlainText
             Accessible.ignored: true
         }
-        indicator: GX.Label {
+        indicator: Shape {
+            width: 8; height: 4
             x: pill.width - width - 4; y: (pill.height - height) / 2
-            text: "⌄"; color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+            ShapePath {
+                strokeColor: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#999999"
+                strokeWidth: 1; fillColor: "transparent"
+                PathSvg { path: "M 0 0 L 4 4 L 8 0" }
+            }
             visible: pill.enabled
             Accessible.ignored: true
         }
@@ -66,6 +71,12 @@ SurfaceCard {
     required property var extensions
     property var session: null
     property var homeEngine: null
+    property var homeSelection: null
+    property bool creating: false
+    readonly property var homeRoute: connected ? homeSelection || homeEngine?.homeModel || ({}) : ({})
+    readonly property var homeEntry: !session && connected ? homeEngine?.availableModels?.find(
+        row => row.provider === homeRoute.provider && row.id === homeRoute.model) : null
+    onHomeEngineChanged: homeSelection = null
     property var permissionDecision: null
     property bool connected: false
     property string workspacePath: ""
@@ -90,7 +101,7 @@ SurfaceCard {
     onSessionChanged: { ++actionGeneration; queueNotice.stop() }
     onDraftChanged: { ++actionGeneration; queueNotice.stop(); refusalNotice.stop() }
     onRunningChanged: ++actionGeneration
-    onConnectedChanged: { ++actionGeneration; queueNotice.stop() }
+    onConnectedChanged: { ++actionGeneration; queueNotice.stop(); if (!connected) homeSelection = null }
     readonly property string shortcutHint: enterToSend ? qsTr("Enter 发送，Shift+Enter 换行")
                                                         : qsTr("Ctrl+Enter 发送，Enter 换行")
     readonly property string availabilityHint: draft.submitting ? qsTr("正在提交…")
@@ -393,7 +404,15 @@ SurfaceCard {
                               : !!root.session?.ready && sourceModel.length > 0
                 identityRoles: ["value"]; textRole: "name"
                 selection: ({value: policy.currentValue})
-                prefix: "⚠ "
+                leftPadding: 23
+                Shape {
+                    x: 5; y: (parent.height - height) / 2; width: 14; height: 14
+                    ShapePath {
+                        strokeColor: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
+                        strokeWidth: 1.1; fillColor: "transparent"; joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: "M4 8V3Q5 1 6 3V7V1.8Q7 0 8 1.8V7V3Q9 1 10 3V7V5Q11 3 12 5V9C12 14 6 15 4 12L1.5 8Q1 6 2.5 6.5Z" }
+                    }
+                }
                 fallback: policy.currentValue || (home ? (root.connected ? qsTr("默认权限不可用") : qsTr("默认权限未连接")) : qsTr("权限策略"))
                 formatRow: item => {
                     if (item.name && item.name !== item.value) return item.name
@@ -423,34 +442,42 @@ SurfaceCard {
                     root.permissionDecision = Object.assign({}, target, {value: row.value, label: formatRow(row)})
                 }
             }
-            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             ChoicePill {
                 objectName: "composerModel"
-                owner: root.session
-                readonly property var route: owner?.model || ({})
-                sourceModel: owner?.availableModels || []
+                id: modelPill
+                owner: root.session || root.homeEngine
+                readonly property var route: root.session ? root.session.model || ({}) : root.homeRoute
+                sourceModel: root.session || root.connected ? owner?.availableModels || [] : []
                 visible: sourceModel.length > 0 || !!route.model
-                enabled: !!owner?.ready && sourceModel.length > 0
+                enabled: (root.session ? root.session.ready : root.connected && !root.creating) && sourceModel.length > 0
                 identityRoles: ["provider", "id"]; displayRoles: ["providerName", "name"]
                 selection: ({provider: route.provider, id: route.model})
                 textRole: "name"; widthLimit: 206
                 fallback: [route.provider, route.model].filter(Boolean).join(" · ") || qsTr("选择模型")
                 formatRow: item => (item.providerName || item.provider) + " · " + (item.name || item.id)
                 Accessible.name: qsTr("会话模型")
-                onChosen: row => owner.setModel(row.provider, row.id)
+                GX.ToolTip.visible: hovered || visualFocus
+                GX.ToolTip.text: displayText
+                onChosen: row => {
+                    if (root.session) root.session.setModel(row.provider, row.id)
+                    else if (row.provider !== route.provider || row.id !== route.model)
+                        root.homeSelection = {provider: row.provider, model: row.id}
+                }
             }
             ChoicePill {
                 id: effortPill
                 objectName: "composerReasoning"
-                owner: root.session
-                readonly property string reported: owner?.reasoningEffort || ""
-                readonly property var offered: owner?.reasoningEffortOptions || []
+                owner: root.session || root.homeEngine
+                readonly property string reported: root.session ? root.session.reasoningEffort || "" : root.homeRoute.reasoningEffort || ""
+                readonly property var offered: (root.session ? root.session.reasoningEffortOptions : root.homeEntry?.reasoning?.efforts) || []
                 property var menuIntent: null
-                sourceModel: offered.length ? [{id: "", name: qsTr("模型默认")}, ...offered] : []
+                sourceModel: offered.length ? [{id: "", name: root.session ? qsTr("模型默认") : qsTr("默认")}, ...offered] : []
                 visible: sourceModel.length > 0 || reported.length > 0
-                enabled: !!owner?.ready && sourceModel.length > 0 && typeof owner.setReasoningEffort === "function"
+                enabled: sourceModel.length > 0 && (root.session ? root.session.ready && typeof owner.setReasoningEffort === "function"
+                                                               : root.connected && !root.creating)
                 identityRoles: ["id"]; displayRoles: ["name", "description"]; textRole: "name"
-                selection: ({id: owner?.model?.reasoningEffort || ""})
+                selection: ({id: modelPill.route.reasoningEffort || ""})
+                onOfferedChanged: if (!root.session && popup?.visible) popup.close()
                 prefix: qsTr("推理强度 · ")
                 fallback: reported || qsTr("未报告")
                 formatRow: item => item.name || item.id
@@ -471,10 +498,16 @@ SurfaceCard {
                 onChosen: row => {
                     const intent = menuIntent
                     menuIntent = null
+                    if (!root.session) {
+                        const route = root.homeRoute
+                        root.homeSelection = {provider: route.provider, model: route.model, reasoningEffort: row.id}
+                        return
+                    }
                     if (intent && intent.session === owner) owner.setReasoningEffort(row.id, intent.target)
                     // LiveComboBox restores selection from reported state, also on rejection.
                 }
             }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             GX.Button {
                 id: action
                 objectName: root.showStop ? "stopGeneration" : "sendMessage"

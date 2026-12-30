@@ -29,6 +29,8 @@ class ChatEngine final : public QAbstractListModel
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantMap account READ account NOTIFY changed)
+    Q_PROPERTY(QVariantList availableModels READ availableModels NOTIFY modelCatalogChanged)
+    Q_PROPERTY(QVariantMap homeModel READ homeModel NOTIFY modelCatalogChanged)
     Q_PROPERTY(QVariantMap homePermission READ homePermission NOTIFY homePermissionChanged)
     Q_PROPERTY(bool savingHomePermission READ savingHomePermission NOTIFY homePermissionChanged)
     Q_PROPERTY(QVariantMap wallet READ wallet NOTIFY walletChanged)
@@ -61,6 +63,8 @@ public:
     QString connectionState() const { return m_state; }
     QString error() const { return m_error; }
     QVariantMap account() const { return m_account; }
+    QVariantList availableModels() const { return m_models; }
+    QVariantMap homeModel() const { return m_homeModel; }
     QVariantMap homePermission() const { return m_homePermission; }
     bool savingHomePermission() const { return m_savingHomePermission; }
     Q_INVOKABLE void setDefaultPermission(const QString &preset, quint64 observedEpoch, qint64 observedRevision);
@@ -91,6 +95,7 @@ signals:
     void changed();
     void deletionResultsChanged();
     void walletChanged();
+    void modelCatalogChanged();
     void homePermissionChanged();
     void selectedSessionChanged();
     void versionHistoryChanged();
@@ -197,6 +202,8 @@ private:
     struct Stream { QString endpoint; QPointer<ChatSession> session; QString eventId; };
     QHash<QString, Stream> m_streams;
     QVariantList m_workspaces, m_models;
+    QVariantMap m_homeModel;
+    quint64 m_modelCatalogRead = 0;
     bool m_workspaceHasBaseline = false;
     bool m_workspaceDisplayOnly = false;
     bool m_pinsKnown = false;

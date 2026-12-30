@@ -70,6 +70,13 @@ TestCase {
             property string agentPreset: ""
             property var model: ({})
             property var availableModels: []
+            property bool changingModel: false
+            property var pendingModel: null
+            function selectHomeModel(provider, modelId, effort) {
+                pendingModel = {provider, model: modelId, reasoningEffort: effort}
+                changingModel = true
+                return true
+            }
             property var context: ({})
             property var contextCapacity: ({})
             property var usage: ({})
@@ -167,6 +174,8 @@ TestCase {
             }
             property int createRequests: 0
             property var homePermission: ({})
+            property var homeModel: ({})
+            property var availableModels: []
             property bool savingHomePermission: false
             property var defaultWrites: []
             function setDefaultPermission(value, epoch, revision) {
@@ -1173,6 +1182,43 @@ TestCase {
         verifyDockControls(workspace)
         verify(send.enabled)
         compare(f.a.sent.length + f.b.sent.length, 0)
+    }
+
+    function test_firstPromptWaitsForHomeModel_data() {
+        return ["confirmed", "edited", "wrong-provider", "resync"].map(tag => ({tag}))
+    }
+    function test_firstPromptWaitsForHomeModel(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        engine.homeModel = {provider: "alpha", model: "shared"}
+        engine.availableModels = [{provider: "alpha", id: "shared"},
+            {provider: "beta", id: "shared", reasoning: {efforts: [{id: "high", name: "高"}]}}]
+        const view = createView(workspaceFactory, {engine, extensions: noExtensions})
+        const model = findChild(view, "composerModel"), effort = findChild(view, "composerReasoning")
+        tryCompare(model, "currentIndex", 0)
+        for (const picker of [model, effort]) {
+            tryVerify(() => picker.visible && picker.enabled)
+            mouseClick(picker)
+            tryCompare(picker.popup, "opened", true)
+            keyClick(Qt.Key_End); keyClick(Qt.Key_Return)
+            tryCompare(picker, "currentIndex", 1)
+        }
+        compare(engine.createRequests, 0)
+        view.compose("first", [])
+        view.composer.createRequested()
+        const created = makeSession("new")
+        addSession(engine, created)
+        engine.sessionCreated("create-1", created)
+        tryCompare(created, "changingModel", true)
+        compare(created.pendingModel, {provider: "beta", model: "shared", reasoningEffort: "high"})
+        compare(created.sent.length, 0)
+        if (data.tag === "edited") view.currentDraft.text += " edited"
+        if (data.tag === "resync") created.ready = false
+        created.model = Object.assign({}, created.pendingModel, {provider: data.tag === "wrong-provider" ? "alpha" : "beta"})
+        created.changingModel = false
+        created.ready = true
+        tryCompare(view, "homeSend", null)
+        compare(created.sent.length, data.tag === "confirmed" ? 1 : 0)
+        compare(view.currentDraft.text, data.tag === "edited" ? "first edited" : "first")
     }
 
     function test_homeCreationOwnsOnlyItsOriginalDraft_data() {

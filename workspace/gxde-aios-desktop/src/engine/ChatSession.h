@@ -38,6 +38,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(QString agentPreset READ agentPreset NOTIFY changed)
     Q_PROPERTY(QVariantMap model READ model NOTIFY changed)
+    Q_PROPERTY(bool changingModel READ changingModel NOTIFY changed)
     Q_PROPERTY(QVariantList availableModels READ availableModels NOTIFY changed)
     Q_PROPERTY(QString reasoningEffort READ reasoningEffort NOTIFY changed)
     Q_PROPERTY(QVariantList reasoningEffortOptions READ reasoningEffortOptions NOTIFY changed)
@@ -97,6 +98,8 @@ public:
     Q_INVOKABLE void removeQueued(const QString &itemId);
     Q_INVOKABLE void steerQueued(const QString &itemId);
     Q_INVOKABLE void setModel(const QString &provider, const QString &modelId);
+    bool changingModel() const { return !m_modelChangeId.isEmpty(); }
+    Q_INVOKABLE bool selectHomeModel(const QString &provider, const QString &modelId, const QString &effort);
     // Capture reasoningEffortTarget when opening the picker, not when accepting it.
     Q_INVOKABLE bool setReasoningEffort(const QString &effort, const QVariantMap &displayedTarget);
     Q_INVOKABLE void setPermissionPreset(const QString &preset);

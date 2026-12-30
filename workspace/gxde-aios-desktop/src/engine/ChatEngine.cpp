@@ -504,6 +504,11 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
 {
     ++m_epoch;
     m_connected = false;
+    if (!m_models.isEmpty() || !m_homeModel.isEmpty()) {
+        m_models.clear();
+        m_homeModel.clear();
+        emit modelCatalogChanged();
+    }
     m_savingHomePermission = false;
     m_homePermission.clear();
     m_permissionCatalog.clear();
@@ -575,7 +580,6 @@ void ChatEngine::resetHost()
     m_selected.clear();
     m_selectedWorkspace.clear();
     m_workspaces.clear();
-    m_models.clear();
     m_account.clear();
     m_archived.clear();
     m_error.clear();
@@ -1048,10 +1052,14 @@ void ChatEngine::readDeclaredWindows()
 void ChatEngine::readCatalogs()
 {
     readDeclaredWindows();
-    call(QStringLiteral("session/modelCatalog"), {}, this, [this](QJsonValue value, const QString &error) {
+    const auto read = ++m_modelCatalogRead;
+    call(QStringLiteral("session/modelCatalog"), {}, this, [this, read](QJsonValue value, const QString &error) {
+        if (read != m_modelCatalogRead) return;
         if (!error.isEmpty()) { fail({}, error); return; }
+        const auto catalog = value.toObject();
+        auto homeModel = catalog.value("default").toObject().toVariantMap();
         QVariantList models;
-        for (const auto &groupValue : value.toObject().value("groups").toArray()) {
+        for (const auto &groupValue : catalog.value("groups").toArray()) {
             const auto group = groupValue.toObject();
             for (const auto &modelValue : group.value("models").toArray()) {
                 auto model = modelValue.toObject().toVariantMap();
@@ -1060,7 +1068,11 @@ void ChatEngine::readCatalogs()
                 models.append(model);
             }
         }
-        m_models = models;
+        if (m_models != models || m_homeModel != homeModel) {
+            m_models = std::move(models);
+            m_homeModel = std::move(homeModel);
+            emit modelCatalogChanged();
+        }
         for (auto *session : std::as_const(m_order)) {
             if (!session->m_sendId.isEmpty() && !session->m_sendSubmitted) session->checkSendTarget(session->m_sendId);
             emit session->changed();
