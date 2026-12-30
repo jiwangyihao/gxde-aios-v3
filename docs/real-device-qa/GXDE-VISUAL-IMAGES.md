@@ -1,5 +1,15 @@
 # GXDE AIOS 界面图库
 
+## 聊天：连续打开删除确认框时的键盘焦点（S11563 · F005）
+
+**Linux 隔离原生快验，不计实机验收。** 开发构建 `cc83d18207`，Qt 6.10.2 / GXTK7，私有 Xvfb + Openbox。下图为使用合成会话的确认框原窗（580×162），蓝框标出当前键盘焦点。
+
+![删除两个会话时，初始焦点在取消而非确认删除](images/S11563-chat-delete-cancel.png)
+
+连续三次打开确认框，每次窗口激活后焦点都在「取消」。第一次按空格关闭，未发出删除请求。第二次连接代次变化后，「确认删除」禁用，按 Esc 退出，仍未发出请求。第三次按 Tab 移到「确认删除」再按空格，只提交开窗时选定的 A、C，不包含随后改选的 B。
+
+`tst_chat.qml` 整份回归：X11 与 offscreen 各 125 项通过，均无失败、无跳过。测试验证确认框的键盘行为及请求目标，不代表真实主机已执行删除。
+
 ## macOS 传送门：r8 安装版的窗口选择（R358）
 
 Apple M5 从 r6 升级到 [r8 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r8)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图为传送门原窗，按窗口边界裁取，未缩放。
