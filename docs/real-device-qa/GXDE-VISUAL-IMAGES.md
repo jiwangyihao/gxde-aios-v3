@@ -2001,6 +2001,19 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 
 </details>
 
+## 小埃聊天 · Apple M5 已连接首页与首发
+
+在同一台 Mac 上对照 [r8 安装版](https://github.com/jiwangyihao/gxde-aios-v3/commit/a9355fcc2d) 和 [合入候选版 b9f1529b](https://github.com/jiwangyihao/gxde-aios-v3/commit/b9f1529b602a4819936be129520b1bc985863771)。候选版沿用 r8 随包 DSH Host，独立目录运行，未替换安装版。图为原生整窗 956×676，含阴影；内容区 900×620，输入框左沿距内容区左边 256 像素。
+
+| 场景 | r8 安装版 | 合入候选版 |
+| --- | --- | --- |
+| 已连接、暂无会话 | [只有权限选项](images/S11563-macos-r8pair-home.png) | [权限、模型和推理强度均可选](images/S11563-macos-final-home.png) |
+| 打开已有会话 | [Paper / High](images/S11563-macos-r8pair-session.png) | [仍显示 Paper / High](images/S11563-macos-first-session.png) |
+
+候选版空首页可查看[默认权限](images/S11563-macos-final-permission.png)，从[模型菜单](images/S11563-macos-final-model.png)切换到 Stone，再将[推理强度](images/S11563-macos-final-effort.png)设为 High。首次发送时，本机合成模型端只收到一次请求，参数为 `model=stone`、`reasoning_effort=high`。这是桌面与随包 Host 的回环实测，不涉及云端模型。
+
+![首条消息与本机回复，输入框仍显示 Stone 和 High](images/S11563-macos-final-sent.png)
+
 ## 小埃聊天首页 · Linux X11 候选版
 
 受测源码 [`11493337`](https://github.com/jiwangyihao/gxde-aios-v3/commit/114933375050d65b411d840d5c1d28e47b9a33f1)，Linux X11 隔离环境（Xvfb、Openbox、Qt 6.10.2、GXTK7，96 DPI）。四张均为未连接主机时的原生窗口，使用内置聊天标识，未裁剪、缩放或遮盖。不是已发布安装包或 GXDE OS 实机验收结果。
