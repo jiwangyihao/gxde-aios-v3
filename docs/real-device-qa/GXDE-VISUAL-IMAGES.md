@@ -304,6 +304,20 @@ Qt 聊天窗中，两项均未选择时不能提交。断开宿主连接并自�
 | 添加账号 · 空表单 | [![空表单 · 浅色](images/R178-macos-form-light.png)](images/R178-macos-form-light.png) | [![空表单 · 深色](images/R178-macos-form-dark.png)](images/R178-macos-form-dark.png) |
 | 向下滚动后 | [![模型请求滚动后 · 浅色](images/R178-macos-account-scroll-light.png)](images/R178-macos-account-scroll-light.png) | [![模型请求滚动后 · 深色](images/R178-macos-account-scroll-dark.png)](images/R178-macos-account-scroll-dark.png) |
 
+## Windows 聊天：首页选型与首发（S11563）
+
+Windows x64 真机，r5 完整版与 `b9f1529b` 桌面开发构建连接同一版 r5 随包 Host，使用相同的本地合成模型目录、独立数据目录。非活动私有桌面，系统 168 DPI，Qt 有效 96 DPI。以下均为未经裁剪、缩放的 956×676 原窗；内容区 900×620，首页输入框左沿距内容区左界 256 像素。
+
+| r5 空首页：只有权限 | r5 已有会话：模型与推理可见 |
+| --- | --- |
+| ![r5 连接后空首页](images/S11563-win-r5-home.png) | ![r5 已有会话 Stone 与 High](images/S11563-win-r5-session.png) |
+| **合入版空首页：Paper、默认** | **首发前改选 Stone、High** |
+| ![空首页读取模型目录](images/S11563-win-home.png) | ![首页选择模型与推理强度](images/S11563-win-selected.png) |
+| **首发与回环回复** | **已有会话与侧栏菜单** |
+| ![首发后显示 Ack win11563](images/S11563-win-reply.png) | ![已有会话的删除项禁用](images/S11563-win-session.png) |
+
+本地回环服务只收到一次 `win11563`，请求携带 `model=stone`、`reasoning_effort=high`，流式回复显示在新会话中。已有会话独立读回 Stone、High。Windows r5 Host 报告不支持永久删除，点击灰色「删除…」未打开确认框；不计为实机删除通过。
+
 ## Windows x64 完整版原窗
 
 ### 小埃首页 · Windows x64 r5（R358）
