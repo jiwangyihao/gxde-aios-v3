@@ -1056,14 +1056,28 @@ GX.Page {
         }
         onWidthChanged: if (visible) Qt.callLater(fitPosition)
         onHeightChanged: if (visible) Qt.callLater(fitPosition)
+        // GXAbstractDialog emits opened before requesting native window activation.
+        property bool awaitingCancelFocus: false
+        function focusCancelWhenActive() {
+            if (!awaitingCancelFocus || !visible || !active) return
+            awaitingCancelFocus = false
+            actionCancel.forceActiveFocus(Qt.PopupFocusReason)
+        }
+        onActiveChanged: focusCancelWhenActive()
         onOpened: {
             Qt.callLater(fitPosition)
             if (needsName) primaryField.forceActiveFocus(Qt.PopupFocusReason)
             else if (needsPath) pathField.forceActiveFocus(Qt.PopupFocusReason)
             else if (editingText) editField.forceActiveFocus(Qt.PopupFocusReason)
-            else actionCancel.forceActiveFocus(Qt.PopupFocusReason)
+            else {
+                awaitingCancelFocus = true
+                focusCancelWhenActive()
+            }
         }
         onClosed: {
+            awaitingCancelFocus = false
+            // A reused native window can retain its last button until focus-out arrives.
+            if (destructive && activeFocusItem) activeFocusItem.focus = false
             // An open dialog outlives the delegate's binding to a particular session.
             if (action === "renameSession")
                 root.restoreActionFocus(navigation.visible ? navigation.sessionActionForId(values.sessionId) : navigationToggle)

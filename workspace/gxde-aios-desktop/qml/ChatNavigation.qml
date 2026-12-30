@@ -49,7 +49,9 @@ GX.Frame {
     signal portalRequested()
     signal todoRequested()
     padding: 10
-    topPadding: 0
+    topPadding: 2
+    bottomPadding: 8
+    hoverEnabled: true
     // The shell supplies the shared backdrop, including its opaque fallback.
     background: null
 
@@ -106,6 +108,9 @@ GX.Frame {
         id: actionControl
         property string glyph
         flat: true
+        spacing: 10
+        icon.width: 18
+        icon.height: 18
         implicitHeight: Math.max(32, contentItem.implicitHeight + 2 * Metrics.spaceS)
         leftPadding: 14
         rightPadding: 10
@@ -117,8 +122,13 @@ GX.Frame {
         }
         Accessible.name: text
         contentItem: RowLayout {
-            spacing: 10
-            AppGlyph { glyph: actionControl.glyph; color: actionLabel.color }
+            spacing: actionControl.spacing
+            AppGlyph {
+                glyph: actionControl.glyph
+                implicitWidth: actionControl.icon.width
+                implicitHeight: actionControl.icon.height
+                color: actionLabel.color
+            }
             GX.Label {
                 Layout.fillWidth: true
                 id: actionLabel
@@ -1058,7 +1068,10 @@ GX.Frame {
                 id: settingsButton
                 objectName: "sidebarSettings"
                 Layout.fillWidth: true
-                leftPadding: 4
+                leftPadding: 6
+                icon.width: 16
+                icon.height: 16
+                spacing: 8
                 glyph: "settings"; text: qsTr("设置")
                 onClicked: root.settingsRequested(settingsButton)
             }
@@ -1066,6 +1079,7 @@ GX.Frame {
                 id: moreButton
                 objectName: "sidebarMore"
                 glyph: "more"; text: qsTr("更多操作")
+                opacity: !Qt.styleHints.useHoverEffects || root.hovered || activeFocus || moreMenu.visible ? 1 : 0
                 toolTipEnabled: !moreMenu.visible
                 onClicked: moreMenu.open()
                 Keys.onDownPressed: moreMenu.open()
