@@ -21,3 +21,7 @@ function detailFill(dark) { return dark ? "#212121" : "#f7f7f8" }
 function detailEdge(dark) { return dark ? "#20ffffff" : "#18000000" }
 
 function secondaryInk(dark) { return dark ? "#d1d4d8" : "#4b5158" }
+
+function primaryInk(dark) { return dark ? "#eeeeee" : "#111111" }
+function captionInk(dark) { return dark ? secondaryInk(true) : "#858585" }
+function hintInk(dark) { return dark ? "#a2a3a5" : "#b0b0b0" }

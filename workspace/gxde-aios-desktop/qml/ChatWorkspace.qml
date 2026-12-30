@@ -804,6 +804,8 @@ GX.Page {
                         text: qsTr("有什么可以帮你？")
                         textFormat: Text.PlainText
                         Accessible.role: Accessible.Heading
+                        color: Colors.primaryInk(GX.GxdeTheme.isDark)
+                        font.family: Metrics.chatFamily
                         font.pixelSize: 26
                         font.weight: Font.Medium
                         lineHeightMode: Text.FixedHeight

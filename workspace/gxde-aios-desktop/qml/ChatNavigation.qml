@@ -118,13 +118,15 @@ GX.Frame {
         Accessible.name: text
         contentItem: RowLayout {
             spacing: 10
-            AppGlyph { glyph: actionControl.glyph; color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled }
+            AppGlyph { glyph: actionControl.glyph; color: actionLabel.color }
             GX.Label {
                 Layout.fillWidth: true
+                id: actionLabel
+                font.family: Metrics.chatFamily
                 font.pixelSize: Math.max(Metrics.bodySize, actionControl.font.pixelSize)
                 text: actionControl.text; textFormat: Text.PlainText; elide: Text.ElideRight
                 Accessible.ignored: true
-                color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+                color: actionControl.enabled ? Colors.primaryInk(GX.GxdeTheme.isDark) : GX.GxdePalette.textDisabled
             }
         }
     }
@@ -699,8 +701,9 @@ GX.Frame {
                 Layout.fillWidth: true
                 leftPadding: Metrics.spaceXS
                 text: qsTr("会话")
+                font.family: Metrics.chatFamily
                 font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
-                color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
+                color: Colors.captionInk(GX.GxdeTheme.isDark)
                 Accessible.role: Accessible.Heading
             }
             GX.ToolButton {
@@ -1004,15 +1007,16 @@ GX.Frame {
                     AppGlyph {
                         anchors.horizontalCenter: parent.horizontalCenter
                         glyph: "conversation"; width: 24; height: 24
-                        color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#909090"
+                        color: Colors.hintInk(GX.GxdeTheme.isDark)
                     }
                     GX.Label {
                         width: parent.width
                         text: search.text.length ? qsTr("没有匹配的会话")
                               : root.engine.connected ? qsTr("暂无会话") : qsTr("连接主机后查看会话")
                         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                        font.family: Metrics.chatFamily
                         font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
-                        color: GX.GxdeTheme.isDark ? Colors.secondaryInk(true) : "#707070"
+                        color: Colors.captionInk(GX.GxdeTheme.isDark)
                     }
                 }
             }
