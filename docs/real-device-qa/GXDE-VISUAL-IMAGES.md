@@ -2085,3 +2085,15 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 | [![浅色首页的欢迎语、会话说明和输入提示](images/S11563-tone-light.png)](images/S11563-tone-light.png) | [![深色首页的欢迎语、会话说明和输入提示](images/S11563-tone-dark.png)](images/S11563-tone-dark.png) |
 
 浅色欢迎语、空会话说明、输入提示和底栏文字的最深像素分别为 `#111111`、`#858585`、`#b0b0b0`、`#6f6f6f`，与原版浅色图一致。原版为已连接状态；这里保留默认气泡图标、禁用的新会话和离线提示。Qt 与原版的字形边缘和标点位置仍有差异，深色仅验证文字层级。
+
+## Windows x64 完整包：首发选型、删除与冷启（S11563）
+
+`fcb452cf` · Windows 11 私有桌面，完整 ZIP 解压搬移后运行。主窗原图 956×676，内容区 900×620，首页输入框左边界 x256。使用随包 Node 和 Host、本地合成模型与独立资料目录，未调用线上模型。
+
+| 操作 | 原窗 | 结果 |
+| --- | --- | --- |
+| 首次发送 | [![已连接，默认 Paper](images/S11563-winfull-home.png)](images/S11563-winfull-home.png) | [![首发前选定 Stone 和 High](images/S11563-winfull-draft.png)](images/S11563-winfull-draft.png) |
+| 选择第二条会话 | [![保留 full11563，选中 remove11563](images/S11563-winfull-two.png)](images/S11563-winfull-two.png) | [![确认删除一条会话](images/S11563-winfull-confirm-modal.png)](images/S11563-winfull-confirm-modal.png) |
+| 删除后退出并冷启 | [![主机确认永久删除 remove11563](images/S11563-winfull-deleted-modal.png)](images/S11563-winfull-deleted-modal.png) | [![冷启仅恢复 full11563 及原回复](images/S11563-winfull-recovered.png)](images/S11563-winfull-recovered.png) |
+
+首条流式请求实际使用 `stone` 和 `reasoning_effort=high`。确认前没有删除请求，确认后仅向选中会话发送一次，返回 HTTP 200。退出桌面和 Host 后从同一资料目录重开，保留会话 ID 不变，未重发删除或提示词。
