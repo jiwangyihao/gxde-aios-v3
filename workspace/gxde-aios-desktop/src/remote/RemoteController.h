@@ -23,6 +23,9 @@ class RemoteController : public QObject {
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
     Q_PROPERTY(bool devicesReported READ devicesReported NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
+    Q_PROPERTY(bool deviceRevocationAvailable READ deviceRevocationAvailable NOTIFY changed)
+    Q_PROPERTY(QVariantList trustedDevices READ trustedDevices NOTIFY changed)
+    Q_PROPERTY(bool canRevokeDevice READ canRevokeDevice NOTIFY changed)
     Q_PROPERTY(QString hostName READ hostName NOTIFY changed)
     Q_PROPERTY(QString hostDeviceId READ hostDeviceId NOTIFY changed)
     Q_PROPERTY(QString account READ account NOTIFY changed)
@@ -70,6 +73,9 @@ public:
     bool reconnecting() const { return hostAvailable() && m_host.reconnecting; }
     bool devicesReported() const { return hostAvailable() && m_host.devicesReported; }
     QVariantList devices() const { return m_available ? m_host.connectedDevices : QVariantList{}; }
+    bool deviceRevocationAvailable() const { return hostAvailable() && m_host.deviceRevocationAvailable; }
+    QVariantList trustedDevices() const { return deviceRevocationAvailable() ? m_host.trustedDevices : QVariantList{}; }
+    bool canRevokeDevice() const { return readyForAction() && deviceRevocationAvailable(); }
     QString hostName() const { return m_host.name; }
     QString hostDeviceId() const { return m_host.deviceId; }
     QString account() const { return m_host.account; }
@@ -103,6 +109,7 @@ public:
     Q_INVOKABLE bool recoverPairing(const QString &scope);
     Q_INVOKABLE bool cancelPairing(const QString &scope);
     Q_INVOKABLE bool reconnectHost(const QString &scope);
+    Q_INVOKABLE bool revokeDevice(const QString &scope, const QString &deviceId, const QString &fingerprint);
     Q_INVOKABLE bool signOutRemote(const QString &scope);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void refreshSessionState();

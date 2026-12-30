@@ -96,8 +96,12 @@
             <translation>配对已过期。请创建新代码以重新开始。</translation>
         </message>
         <message>
-            <source>The plugin no longer reports this pairing session. Completion or revocation is unconfirmed. Check this device's authorization in the Remote service's device management.</source>
-            <translation>插件不再显示这次配对。尚不能确认配对已完成或授权已撤销，请到远程服务的设备管理中核对此设备的授权。</translation>
+            <source>The plugin no longer reports this pairing session. Completion or revocation is unconfirmed. Check this Host’s trusted devices.</source>
+            <translation>插件不再显示这次配对。尚不能确认配对已完成或授权已撤销，请核对当前主机的受信任设备。</translation>
+        </message>
+        <message>
+            <source>This Host revoked access for the selected device. Refreshing trusted devices.</source>
+            <translation>当前主机已撤销所选设备的访问权限。正在刷新受信任设备列表。</translation>
         </message>
         <message>
             <source>The action was not confirmed. Refresh status to check the result before retrying.</source>
@@ -122,6 +126,14 @@
     </context>
     <context>
         <name>QObject</name>
+        <message>
+            <source>This device is no longer trusted by this Host. Refresh the device list.</source>
+            <translation>此设备已不在当前主机的信任列表中。请刷新设备列表。</translation>
+        </message>
+        <message>
+            <source>The device identity has changed. Check the new fingerprint before confirming again.</source>
+            <translation>设备身份已变化。请核对新指纹后重新确认。</translation>
+        </message>
         <message>
             <source>This Host or Remote service does not expose this operation. Update/configure the Remote plugin; no alternative authorization was attempted.</source>
             <translation>此主机或远程服务未提供此操作。请更新/配置远程插件；未尝试其他授权方式。</translation>

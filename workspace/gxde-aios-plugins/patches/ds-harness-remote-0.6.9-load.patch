@@ -1,7 +1,7 @@
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -85604,6 +85604,7 @@
+@@ -85605,6 +85605,7 @@
      mode: mode.optional()
    }).strict(),
    "session/load": external_exports.object({
@@ -9,7 +9,7 @@ diff --git a/dist/index.js b/dist/index.js
      sessionId: id2,
      backend: backendId.optional()
    }).strict(),
-@@ -101661,7 +101662,7 @@
+@@ -101682,7 +101683,7 @@
        }
      } : {},
      agentCapabilities: {
@@ -18,7 +18,7 @@ diff --git a/dist/index.js b/dist/index.js
        ...promptCaps ? {
          promptCapabilities: {
            ...typeof promptCaps.image === "boolean" ? { image: promptCaps.image } : {},
-@@ -102216,7 +102217,8 @@
+@@ -102237,7 +102238,8 @@
        return {};
      }
      const budget = timeoutMs ?? (method === "session/prompt" ? ACP_PROMPT_TIMEOUT_MS : ACP_REQUEST_TIMEOUT_MS);
@@ -28,7 +28,7 @@ diff --git a/dist/index.js b/dist/index.js
      if (provisionalLoad && backend && id7) {
        this.modelStates.set(id7, new AcpSessionModelState(backend));
      }
-@@ -102227,14 +102229,14 @@
+@@ -102248,14 +102250,14 @@
        if (provisionalLoad && id7) this.modelStates.delete(id7);
        throw error62;
      }
@@ -46,7 +46,7 @@ diff --git a/dist/index.js b/dist/index.js
        state2.update(result);
        this.modelStates.set(sessionId, state2);
      }
-@@ -104246,6 +104248,12 @@
+@@ -104267,6 +104269,12 @@
    get label() {
      return ADAPTER_LABELS[this.modelLabel] ?? this.modelLabel;
    }
@@ -59,7 +59,7 @@ diff --git a/dist/index.js b/dist/index.js
    onInbound(handler) {
      this.claudeInboundHandlers.add(handler);
      return () => this.claudeInboundHandlers.delete(handler);
-@@ -104253,7 +104261,11 @@
+@@ -104274,7 +104282,11 @@
    async call(method, params, timeoutMs) {
      if (this.shuttingDown) throw new CursorAcpError("ACP_CLOSED", `${this.label} ACP is closed.`);
      const id7 = params?.sessionId;
@@ -72,7 +72,7 @@ diff --git a/dist/index.js b/dist/index.js
        if (this.live.has(id7)) {
          if (!this.liveHistoryCollectors.has(id7)) this.clearLoadSuppression(id7);
          return this.live.get(id7);
-@@ -104464,7 +104476,7 @@
+@@ -104485,7 +104497,7 @@
    }
    /** Keeps at most one warm idle history reader ready for the next `history()` call. */
    prewarmHistory() {
@@ -81,7 +81,7 @@ diff --git a/dist/index.js b/dist/index.js
      const client = this.makeClient();
      const timer2 = setTimeout(() => {
        if (this.prewarmedHistory === entry) this.discardPrewarmedHistory();
-@@ -104509,9 +104521,15 @@
+@@ -104530,9 +104542,15 @@
      });
      this.retiringHistoryStops.add(promise2);
    }
@@ -98,7 +98,7 @@ diff --git a/dist/index.js b/dist/index.js
      if (this.shuttingDown) throw new CursorAcpError("ACP_CLOSED", `${this.label} ACP is closed.`);
      if (this.historyReading) throw new CursorAcpError("ACP_PROCESS_LIMIT", `A ${this.label} history read is already in progress.`);
      this.historyReading = true;
-@@ -108781,7 +108799,9 @@
+@@ -108802,7 +108820,9 @@
            if (preparation.cancelled) return { accepted: false, stopReason: "cancelled" };
            assertCurrent();
            diagnosticScope.authorized = true;

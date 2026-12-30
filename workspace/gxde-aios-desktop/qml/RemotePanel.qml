@@ -22,6 +22,7 @@ Item {
             cancelConfirmation.close()
             reconnectConfirmation.close()
             signOutConfirmation.close()
+            revokeConfirmation.close()
         }
     }
     Component.onCompleted: {
@@ -35,7 +36,10 @@ Item {
     Connections {
         target: root.Window.window
         function onVisibleChanged() {
-            if (!root.Window.window.visible) verificationCode.clear()
+            if (!root.Window.window.visible) {
+                verificationCode.clear()
+                revokeConfirmation.close()
+            }
         }
     }
 
@@ -301,7 +305,7 @@ Item {
         }
 
         FieldGroup {
-            title: qsTr("已认证的在线设备")
+            title: root.remote.deviceRevocationAvailable ? qsTr("受信任设备") : qsTr("已认证的在线设备")
             Layout.fillWidth: true
             ColumnLayout {
                 anchors.fill: parent
@@ -314,6 +318,9 @@ Item {
                             ? qsTr("当前连接不是本机 DSH，无法在这里管理远程设备。请打开“引擎连接”，改用本机 DSH 的启动链接登录。")
                             : !root.remote.available
                               ? qsTr("暂时无法读取设备状态。请稍后刷新。")
+                              : root.remote.deviceRevocationAvailable
+                                ? (root.remote.trustedDevices.length === 0 ? qsTr("当前主机没有受信任设备。")
+                                                                         : qsTr("当前主机信任以下设备，包括离线设备。"))
                               : !root.remote.devicesReported
                                 ? qsTr("该连接未提供设备列表。")
                                 : root.remote.devices.length === 0
@@ -322,7 +329,7 @@ Item {
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
-                    model: root.remote.devices
+                    model: root.remote.deviceRevocationAvailable ? root.remote.trustedDevices : root.remote.devices
                     delegate: SurfaceCard {
                         required property var modelData
                         Layout.fillWidth: true
@@ -338,18 +345,44 @@ Item {
                             }
                             GX.Label {
                                 Layout.fillWidth: true
-                                text: qsTr("已连接 · %1 · %2\n%3")
+                                text: root.remote.deviceRevocationAvailable && !modelData.online
+                                      ? qsTr("离线 · %1\n%2").arg(modelData.platform || qsTr("未知平台")).arg(modelData.deviceId)
+                                      : qsTr("已连接 · %1 · %2\n%3")
                                       .arg(modelData.platform || qsTr("未知平台"))
                                       .arg(modelData.transport === "Unknown" ? qsTr("未知传输方式") : modelData.transport).arg(modelData.deviceId)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WrapAnywhere
+                            }
+                            GX.Label {
+                                Layout.fillWidth: true
+                                visible: root.remote.deviceRevocationAvailable
+                                text: qsTr("公钥指纹 (SHA-256)：%1").arg(modelData.fingerprint || "")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            GX.Button {
+                                id: revokeButton
+                                objectName: "remoteRevokeButton"
+                                text: qsTr("撤销授权…")
+                                Accessible.name: qsTr("撤销授权：") + (modelData.name || qsTr("未命名设备")) + " · " + modelData.deviceId
+                                visible: root.remote.deviceRevocationAvailable
+                                enabled: root.editing && root.remote.canRevokeDevice
+                                onClicked: {
+                                    revokeConfirmation.deviceName = modelData.name || qsTr("未命名设备")
+                                    revokeConfirmation.deviceId = modelData.deviceId
+                                    revokeConfirmation.fingerprint = modelData.fingerprint
+                                    revokeConfirmation.openFrom(revokeButton, root.remote.actionScope)
+                                }
                             }
                         }
                     }
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。")
+                    visible: root.remote.available
+                    text: root.remote.deviceRevocationAvailable
+                          ? qsTr("断开连接不会撤销授权。撤销仅影响所选设备对此主机的访问。")
+                          : qsTr("当前插件未提供逐设备撤销功能。这里只能查看插件报告的在线设备。")
                     wrapMode: Text.WordWrap
                 }
             }
@@ -463,7 +496,7 @@ Item {
         submitAction: () => root.remote.cancelPairing(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权；如需撤销，请打开远程服务的设备管理。")
+            text: qsTr("将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权。")
             wrapMode: Text.WordWrap
         }
         onAccepted: verificationCode.clear()
@@ -478,6 +511,31 @@ Item {
         GX.Label {
             width: parent.width
             text: qsTr("这会明确启用插件的宿主控制，并使用已有授权请求重新连接。不会批准任何待处理的 DSH 工具操作。")
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    ConsentDialog {
+        id: revokeConfirmation
+        objectName: "remoteRevokeConfirmation"
+        title: qsTr("撤销此设备的授权？")
+        property string deviceName: ""
+        property string deviceId: ""
+        property string fingerprint: ""
+        actionReady: root.remote.canRevokeDevice && root.remote.trustedDevices.some(
+                         device => device.deviceId === deviceId && device.fingerprint === fingerprint)
+        submitAction: () => root.remote.revokeDevice(consentScope, deviceId, fingerprint)
+        GX.Label {
+            width: parent.width
+            text: qsTr("设备名称：") + revokeConfirmation.deviceName
+                  + "\n" + qsTr("设备 ID：") + revokeConfirmation.deviceId
+                  + "\n" + qsTr("公钥指纹 (SHA-256)：%1").arg(revokeConfirmation.fingerprint)
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+        }
+        GX.Label {
+            width: parent.width
+            text: qsTr("此主机将断开该设备的连接，并拒绝它再次连接。其他设备的授权不变，不会退出账号。")
             wrapMode: Text.WordWrap
         }
     }

@@ -4428,8 +4428,58 @@ Fingerprint: %3</translation>
             <translation>Unknown platform</translation>
         </message>
         <message>
-            <source>断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。</source>
-            <translation>Disconnecting does not revoke device access. To revoke access for a device, open device management in the remote service.</translation>
+            <source>受信任设备</source>
+            <translation>Trusted devices</translation>
+        </message>
+        <message>
+            <source>当前主机没有受信任设备。</source>
+            <translation>This Host has no trusted devices.</translation>
+        </message>
+        <message>
+            <source>当前主机信任以下设备，包括离线设备。</source>
+            <translation>This Host trusts the following devices, including offline devices.</translation>
+        </message>
+        <message>
+            <source>离线 · %1
+%2</source>
+            <translation>Offline · %1
+%2</translation>
+        </message>
+        <message>
+            <source>公钥指纹 (SHA-256)：%1</source>
+            <translation>Public key fingerprint (SHA-256): %1</translation>
+        </message>
+        <message>
+            <source>撤销授权…</source>
+            <translation>Revoke access…</translation>
+        </message>
+        <message>
+            <source>撤销授权：</source>
+            <translation>Revoke access: </translation>
+        </message>
+        <message>
+            <source>断开连接不会撤销授权。撤销仅影响所选设备对此主机的访问。</source>
+            <translation>Disconnecting does not revoke access. Revocation affects only the selected device’s access to this Host.</translation>
+        </message>
+        <message>
+            <source>当前插件未提供逐设备撤销功能。这里只能查看插件报告的在线设备。</source>
+            <translation>This plugin does not offer per-device revocation. Only reported online devices can be viewed here.</translation>
+        </message>
+        <message>
+            <source>撤销此设备的授权？</source>
+            <translation>Revoke access for this device?</translation>
+        </message>
+        <message>
+            <source>设备名称：</source>
+            <translation>Device name: </translation>
+        </message>
+        <message>
+            <source>设备 ID：</source>
+            <translation>Device ID: </translation>
+        </message>
+        <message>
+            <source>此主机将断开该设备的连接，并拒绝它再次连接。其他设备的授权不变，不会退出账号。</source>
+            <translation>This Host will disconnect the device and refuse future connections from it. Other devices keep their access. This does not sign you out.</translation>
         </message>
         <message>
             <source>DSH 工具操作审批</source>
@@ -4480,8 +4530,8 @@ Fingerprint: %3</translation>
             <translation>Cancel this device pairing?</translation>
         </message>
         <message>
-            <source>将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权；如需撤销，请打开远程服务的设备管理。</source>
-            <translation>This asks the service to cancel this pairing. Check the result returned by the service. Canceling pairing does not revoke access already granted to a device. To revoke it, open device management in the remote service.</translation>
+            <source>将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权。</source>
+            <translation>This asks the service to cancel this pairing. Check the result returned by the service. Canceling pairing does not revoke access already granted to a device.</translation>
         </message>
         <message>
             <source>重新连接此电脑？</source>

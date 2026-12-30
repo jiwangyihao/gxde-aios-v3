@@ -46,6 +46,9 @@ TestCase {
         readonly property bool hostConfigured: snapshot.hostConfigured
         readonly property bool devicesReported: snapshot.devicesReported
         readonly property var devices: snapshot.devices
+        readonly property bool deviceRevocationAvailable: snapshot.deviceRevocationAvailable
+        readonly property var trustedDevices: snapshot.trustedDevices
+        readonly property bool canRevokeDevice: snapshot.canRevokeDevice
         readonly property string hostName: snapshot.hostName
         readonly property string hostDeviceId: snapshot.hostDeviceId
         readonly property string serverOrigin: snapshot.serverOrigin
@@ -85,6 +88,7 @@ TestCase {
             actionScope: "7", authenticated: true, localManagement: true,
             available: true, busy: false, hostConfigured: true,
             devicesReported: true, devices: [], hostName: "Workstation",
+            deviceRevocationAvailable: false, trustedDevices: [], canRevokeDevice: false,
             hostDeviceId: "host-1", serverOrigin: "https://remote.example", account: "",
             statusText: "Host is online on the Remote service.",
             errorText: "", notice: "", updatedAt: "2026-12-04T12:00:00",
@@ -240,9 +244,48 @@ TestCase {
                 compare(label.textFormat, Text.PlainText)
             }
         }
-        readable(text(panel, tr("断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。")))
+        compare(items(panel, item => item.objectName === "remoteRevokeButton").length, 0)
+        if (data.snapshot.available)
+            readable(text(panel, tr("当前插件未提供逐设备撤销功能。这里只能查看插件报告的在线设备。")))
         if (!data.snapshot.available)
             readable(text(panel, tr("上次状态：%1（已不是当前状态）").arg(data.snapshot.updatedAt)))
+    }
+
+    function trustedProjection(overrides) {
+        return projection(Object.assign({
+            deviceRevocationAvailable: true, canRevokeDevice: true,
+            trustedDevices: [
+                {deviceId: "phone-1", name: "Tablet", platform: "android", transport: "P2P",
+                 online: true, fingerprint: "a".repeat(64)},
+                {deviceId: "phone-2", name: "Tablet", platform: "android", transport: "Unknown",
+                 online: false, fingerprint: "b".repeat(64)}
+            ]
+        }, overrides))
+    }
+    function test_revokeReviewsOnlyChosenIdentity() {
+        install(trustedProjection())
+        const actions = () => items(panel, item => item.objectName === "remoteRevokeButton")
+        tryVerify(() => actions().length === 2)
+        readable(text(panel, tr("离线 · %1\n%2").arg("android").arg("phone-2")))
+        const selected = actions()[1]
+        readable(selected)
+        mouseClick(selected)
+        const dialog = openedDialog("remoteRevokeConfirmation")
+        const identity = tr("设备名称：") + "Tablet\n" + tr("设备 ID：") + "phone-2\n"
+                       + tr("公钥指纹 (SHA-256)：%1").arg("b".repeat(64))
+        compare(text(dialog.contentItem, identity).textFormat, Text.PlainText)
+        const confirm = button(dialog.buttonBox, "确认")
+        verify(confirm.enabled)
+        publish(trustedProjection({busy: true, canRevokeDevice: false}))
+        tryCompare(confirm, "enabled", false)
+        const replacement = Object.assign({}, projectedRemote.trustedDevices[1], {fingerprint: "c".repeat(64)})
+        publish(trustedProjection({actionScope: "8", trustedDevices: [replacement]}))
+        tryCompare(confirm, "enabled", false)
+        verify(text(dialog.contentItem, identity).visible)
+        mouseClick(confirm)
+        compare(dialog.visible, true)
+        panel.editing = false
+        tryCompare(dialog, "visible", false)
     }
 
     function test_rosterLossRemovesPreviousPeers_data() {

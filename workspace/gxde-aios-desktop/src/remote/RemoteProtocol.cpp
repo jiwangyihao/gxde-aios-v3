@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QObject>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUuid>
 #include <qrencode.h>
 #include <cmath>
@@ -23,6 +24,37 @@ bool fingerprint(const QJsonValue &value)
 {
     static const QRegularExpression pattern(QStringLiteral("^[0-9a-f]{64}$"));
     return value.isString() && pattern.match(value.toString()).hasMatch();
+}
+
+bool parseDevices(const QJsonArray &devices, bool trusted, QVariantList &out)
+{
+    QSet<QString> seen;
+    for (const auto &entry : devices) {
+        const auto device = entry.toObject();
+        const auto id = device.value(QStringLiteral("deviceId"));
+        const auto platform = device.value(QStringLiteral("platform"));
+        if (!boundedString(id, 128, false) || !boundedString(device.value(QStringLiteral("name")), 128))
+            return false;
+        const auto mode = device.value(QStringLiteral("mode")).toString();
+        const bool knownMode = mode == QStringLiteral("LAN") || mode == QStringLiteral("P2P")
+            || mode == QStringLiteral("TURN") || mode == QStringLiteral("Relay");
+        QVariantMap row{{QStringLiteral("deviceId"), id.toString()},
+                        {QStringLiteral("name"), device.value(QStringLiteral("name")).toString()},
+                        {QStringLiteral("platform"), platform.toString().left(32)},
+                        {QStringLiteral("transport"), knownMode ? mode : QStringLiteral("Unknown")}};
+        if (trusted) {
+            const auto digest = device.value(QStringLiteral("fingerprint"));
+            const auto online = device.value(QStringLiteral("online"));
+            if (!fingerprint(digest) || digest.toString().size() != 64 || !online.isBool()
+                || !boundedString(platform, 32) || seen.contains(id.toString()))
+                return false;
+            seen.insert(id.toString());
+            row.insert(QStringLiteral("fingerprint"), digest.toString());
+            row.insert(QStringLiteral("online"), online.toBool());
+        }
+        out.append(std::move(row));
+    }
+    return true;
 }
 
 bool keyBytes(const QJsonValue &value, QByteArray *bytes = nullptr)
@@ -178,23 +210,14 @@ bool RemoteProtocol::hostStatus(const QJsonValue &value, HostStatus *out)
             next.errorCode = errorText(error);
         const auto devices = host.value(QStringLiteral("connectedClients"));
         next.devicesReported = devices.isArray();
-        if (!devices.isUndefined() && !devices.isArray())
+        if ((!devices.isUndefined() && !devices.isArray())
+            || !parseDevices(devices.toArray(), false, next.connectedDevices))
             return false;
-        for (const auto &entry : devices.toArray()) {
-            if (!entry.isObject())
+        next.deviceRevocationAvailable = host.value(QStringLiteral("deviceRevocationAvailable")).toBool();
+        if (next.deviceRevocationAvailable) {
+            const auto trusted = host.value(QStringLiteral("trustedDevices"));
+            if (!trusted.isArray() || !parseDevices(trusted.toArray(), true, next.trustedDevices))
                 return false;
-            const auto device = entry.toObject();
-            if (!boundedString(device.value(QStringLiteral("deviceId")), 128, false)
-                || !boundedString(device.value(QStringLiteral("name")), 128))
-                return false;
-            const auto mode = device.value(QStringLiteral("mode")).toString();
-            const auto knownMode = mode == QStringLiteral("LAN") || mode == QStringLiteral("P2P")
-                || mode == QStringLiteral("TURN") || mode == QStringLiteral("Relay");
-            next.connectedDevices.append(QVariantMap{
-                {QStringLiteral("deviceId"), device.value(QStringLiteral("deviceId")).toString()},
-                {QStringLiteral("name"), device.value(QStringLiteral("name")).toString()},
-                {QStringLiteral("platform"), device.value(QStringLiteral("platform")).toString().left(32)},
-                {QStringLiteral("transport"), knownMode ? mode : QStringLiteral("Unknown")}});
         }
     }
     *out = std::move(next);
@@ -308,6 +331,10 @@ QImage RemoteProtocol::encodeQr(const QByteArray &payload)
 
 QString RemoteProtocol::errorText(const QString &code)
 {
+    if (code == QStringLiteral("DEVICE_NOT_FOUND"))
+        return QObject::tr("This device is no longer trusted by this Host. Refresh the device list.");
+    if (code == QStringLiteral("DEVICE_IDENTITY_CHANGED"))
+        return QObject::tr("The device identity has changed. Check the new fingerprint before confirming again.");
     if (code == QStringLiteral("PAIRING_UNSUPPORTED") || code == QStringLiteral("METHOD_NOT_ALLOWED")
         || code == QStringLiteral("METHOD_NOT_FOUND"))
         return QObject::tr("This Host or Remote service does not expose this operation. Update/configure the Remote plugin; no alternative authorization was attempted.");

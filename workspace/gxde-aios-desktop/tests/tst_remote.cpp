@@ -19,6 +19,24 @@ QJsonObject hostStatus(bool online = true)
     return {{"mode","local"},{"hostAuthorizationAvailable",true},{"deviceName","Workstation"},{"host",host}};
 }
 
+QJsonObject trustedStatus(const QString &secondFingerprint)
+{
+    auto status = hostStatus();
+    auto host = status.value("host").toObject();
+    auto first = host.value("connectedClients").toArray().first().toObject();
+    first.insert("fingerprint", QString(64, QLatin1Char('a')));
+    first.insert("online", true);
+    QJsonArray trusted{first};
+    if (!secondFingerprint.isEmpty()) {
+        trusted.append(QJsonObject{{"deviceId", "phone-2"}, {"name", "Tablet"}, {"platform", "android"},
+                                   {"online", false}, {"fingerprint", secondFingerprint}});
+    }
+    host.insert("deviceRevocationAvailable", true);
+    host.insert("trustedDevices", trusted);
+    status.insert("host", host);
+    return status;
+}
+
 QJsonObject pairing(const QString &state, qint64 expiry, char ticketByte = 'a')
 {
     QJsonObject value{{QStringLiteral("sessionId"), sessionId}, {QStringLiteral("state"), state},
@@ -79,7 +97,11 @@ struct Channel {
     }
     void refresh(const QJsonValue &view = QJsonValue(QJsonValue::Null), bool online = true)
     {
-        success(QStringLiteral("status"), hostStatus(online));
+        refreshHost(hostStatus(online), view);
+    }
+    void refreshHost(const QJsonObject &status, const QJsonValue &view = QJsonValue(QJsonValue::Null))
+    {
+        success(QStringLiteral("status"), status);
         success(QStringLiteral("settings.get"), QJsonObject{
             {QStringLiteral("deviceName"), QStringLiteral("Workstation")},
             {QStringLiteral("config"), QJsonObject{{QStringLiteral("serverUrl"), origin}}}});
@@ -167,6 +189,7 @@ private slots:
         controller.startPairing(controller.actionScope());
         controller.confirmPairing(controller.actionScope(), QStringLiteral("00123456"));
         controller.signOutRemote(controller.actionScope());
+        QVERIFY(!controller.revokeDevice(controller.actionScope(), "phone-1", QString(64, QLatin1Char('a'))));
         QVERIFY(channel.sent.isEmpty());
         QVERIFY(!controller.localManagement());
         QVERIFY(!controller.canStartPairing());
@@ -191,7 +214,89 @@ private slots:
         QVERIFY(!device.contains(QStringLiteral("approved")));
         QVERIFY(!device.contains(QStringLiteral("permissions")));
         QVERIFY(controller.mobileDeviceId().isEmpty());
+        QVERIFY(!controller.deviceRevocationAvailable());
+        QVERIFY(!controller.revokeDevice(controller.actionScope(), "phone-1", QString(64, QLatin1Char('a'))));
+        QVERIFY(channel.pending.isEmpty());
         QVERIFY(controller.canStartPairing());
+    }
+
+    void revokeOnlySelectedOfflineDeviceAfterReceiptAndStatus()
+    {
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        const QString digest(64, QLatin1Char('b'));
+        channel.refreshHost(trustedStatus(digest));
+        QVERIFY(controller.canRevokeDevice());
+        QCOMPARE(controller.devices().size(), 1);
+        const auto before = controller.trustedDevices();
+        QCOMPARE(before.size(), 2);
+        QVERIFY(!before.last().toMap().value("online").toBool());
+        const auto scope = controller.actionScope();
+        QVERIFY(controller.revokeDevice(scope, "phone-2", digest));
+        QVERIFY(!controller.revokeDevice(scope, "phone-1", QString(64, QLatin1Char('a'))));
+        const QJsonObject expected{{"deviceId", "phone-2"}, {"fingerprint", digest}};
+        QCOMPARE(channel.sent.last().value("payload").toObject(), expected);
+        QCOMPARE(controller.trustedDevices(), before);
+        channel.success("host.device.revoke", QJsonObject{{"deviceId", "phone-2"}, {"revoked", true}});
+        QCOMPARE(controller.trustedDevices(), before);
+        QVERIFY(controller.notice().contains("revoked"));
+        channel.refreshHost(trustedStatus({}));
+        QCOMPARE(controller.trustedDevices(), QVariantList{before.first()});
+        QVERIFY(controller.hostAuthorized());
+        QVERIFY(channel.pending.isEmpty());
+    }
+
+    void staleDeviceConsentCannotRevokeReplacement()
+    {
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        const QString digest(64, QLatin1Char('b'));
+        const QString replacement(64, QLatin1Char('c'));
+        channel.refreshHost(trustedStatus(digest));
+        const auto scope = controller.actionScope();
+        controller.refresh();
+        channel.refreshHost(trustedStatus(replacement));
+        QVERIFY(!controller.revokeDevice(scope, "phone-2", replacement));
+        QVERIFY(!controller.revokeDevice(controller.actionScope(), "phone-2", digest));
+        QVERIFY(!controller.revokeDevice(controller.actionScope(), "missing", digest));
+        const auto current = controller.actionScope();
+        controller.setActive(false);
+        QVERIFY(!controller.revokeDevice(current, "phone-2", replacement));
+        controller.setActive(true);
+        channel.refreshHost(trustedStatus(replacement));
+        QVERIFY(!controller.revokeDevice(current, "phone-2", replacement));
+        QVERIFY(channel.pending.isEmpty());
+        controller.refresh();
+        channel.success("status", trustedStatus("invalid"));
+        QVERIFY(!controller.canRevokeDevice());
+        QVERIFY(!controller.available());
+    }
+
+    void revokeErrorsNeverRemoveDevicesOrSignOut()
+    {
+        Channel channel;
+        RemoteController controller(channel.sender());
+        connectController(controller);
+        const QString digest(64, QLatin1Char('b'));
+        const auto status = trustedStatus(digest);
+        channel.refreshHost(status);
+        const auto before = controller.trustedDevices();
+        for (const auto &code : {QStringLiteral("DEVICE_NOT_FOUND"), QStringLiteral("DEVICE_IDENTITY_CHANGED"),
+                                 QStringLiteral("CONTROL_INVALID")}) {
+            QVERIFY(controller.revokeDevice(controller.actionScope(), "phone-2", digest));
+            if (code == "CONTROL_INVALID")
+                channel.success("host.device.revoke", QJsonObject{{"deviceId", "phone-1"}, {"revoked", true}});
+            else
+                channel.failure("host.device.revoke", code);
+            channel.refreshHost(status);
+            QCOMPARE(controller.errorText(), RemoteProtocol::errorText(code));
+            QVERIFY(controller.notice().contains("not confirmed"));
+            QCOMPARE(controller.trustedDevices(), before);
+            QVERIFY(controller.hostAuthorized());
+            QVERIFY(channel.pending.isEmpty());
+        }
     }
 
     void pairingNeedsExplicitCreationAndOneExplicitCode()

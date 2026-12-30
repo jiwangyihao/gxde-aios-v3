@@ -93,6 +93,7 @@ void RemoteController::setActive(bool active)
         return;
     m_active = active;
     if (!active) {
+        ++m_actionRevision;
         m_poll.stop();
         clearQr();
     }
@@ -263,6 +264,9 @@ bool RemoteController::acceptHost(const QJsonValue &value)
         if (!m_host.deviceId.isEmpty())
             clearPairing();
     }
+    if (m_host.deviceRevocationAvailable != next.deviceRevocationAvailable
+        || m_host.trustedDevices != next.trustedDevices || m_host.account != next.account)
+        ++m_actionRevision;
     updateServerOrigin(next.serverOrigin);
     m_host = std::move(next);
     m_available = true;
@@ -368,7 +372,7 @@ bool RemoteController::acceptPairing(const QJsonValue &value, bool allowReplacem
 {
     if (value.isNull() || value.isUndefined()) {
         if (!m_pairing.sessionId.isEmpty() && RemoteProtocol::activePairing(m_pairing.state))
-            m_notice = tr("The plugin no longer reports this pairing session. Completion or revocation is unconfirmed. Check this device's authorization in the Remote service's device management.");
+            m_notice = tr("The plugin no longer reports this pairing session. Completion or revocation is unconfirmed. Check this Host’s trusted devices.");
         if (m_pairing.state != QStringLiteral("completed") || !m_pairing.localSaved)
             clearPairing();
         m_startUnknown = false;
@@ -430,6 +434,7 @@ bool RemoteController::acceptPairing(const QJsonValue &value, bool allowReplacem
 void RemoteController::unavailable(const QString &code)
 {
     m_available = false;
+    ++m_actionRevision;
     m_pairingReachable = false;
     clearQr();
     m_error = RemoteProtocol::errorText(code);
@@ -456,12 +461,17 @@ void RemoteController::mutation(const QString &method, const QJsonObject &payloa
     m_errorFromRead = false;
     m_notice.clear();
     emit changed();
-    control(method, payload, [this, method, pairingAction](const RemoteProtocol::Reply &result) {
+    const auto targetId = payload.value(QStringLiteral("deviceId"));
+    control(method, payload, [this, method, pairingAction, targetId](const RemoteProtocol::Reply &result) {
         bool accepted = result.ok;
         if (accepted && pairingAction) {
             // A mutation must return its specific HostPairingView, never an absent value.
             accepted = result.value.isObject()
                 && acceptPairing(result.value, method == QStringLiteral("host.pairing.start"));
+        } else if (accepted && method == QStringLiteral("host.device.revoke")) {
+            const auto receipt = result.value.toObject();
+            accepted = receipt.value(QStringLiteral("deviceId")) == targetId
+                && receipt.value(QStringLiteral("revoked")).toBool();
         }
         if (!accepted) {
             const auto code = result.ok ? QStringLiteral("CONTROL_INVALID") : result.code;
@@ -470,6 +480,8 @@ void RemoteController::mutation(const QString &method, const QJsonObject &payloa
             else
                 m_error = RemoteProtocol::errorText(code);
             m_notice = tr("The action was not confirmed. Refresh status to check the result before retrying.");
+        } else if (method == QStringLiteral("host.device.revoke")) {
+            m_notice = tr("This Host revoked access for the selected device. Refreshing trusted devices.");
         } else if (method == QStringLiteral("settings.logout")) {
             clearPairing();
             m_available = false;
@@ -557,6 +569,28 @@ bool RemoteController::reconnectHost(const QString &scope)
         return false;
     mutation(QStringLiteral("host.reconnect"), {}, false);
     return true;
+}
+
+bool RemoteController::revokeDevice(const QString &scope, const QString &deviceId, const QString &fingerprint)
+{
+    if (!acceptsActionScope(scope) || !canRevokeDevice())
+        return false;
+    QString error = QStringLiteral("DEVICE_NOT_FOUND");
+    for (const auto &entry : std::as_const(m_host.trustedDevices)) {
+        const auto device = entry.toMap();
+        if (device.value(QStringLiteral("deviceId")).toString() != deviceId)
+            continue;
+        if (device.value(QStringLiteral("fingerprint")).toString() != fingerprint) {
+            error = QStringLiteral("DEVICE_IDENTITY_CHANGED");
+            break;
+        }
+        mutation(QStringLiteral("host.device.revoke"), {{QStringLiteral("deviceId"), deviceId},
+                                                       {QStringLiteral("fingerprint"), fingerprint}}, false);
+        return true;
+    }
+    m_error = RemoteProtocol::errorText(error);
+    emit changed();
+    return false;
 }
 
 bool RemoteController::signOutRemote(const QString &scope)

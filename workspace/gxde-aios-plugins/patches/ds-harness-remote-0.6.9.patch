@@ -1,7 +1,300 @@
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -121911,6 +121911,11 @@
+@@ -80282,6 +80282,10 @@
+       this.handleError(message);
+     if (message.type === "event") {
+       const event2 = message.payload;
++      if (event2.event === "host.device.revoked") {
++        void this.close();
++        return;
++      }
+       for (const handler of [...this.eventHandlers]) {
+         if (!this.eventHandlers.has(handler))
+           continue;
+@@ -94841,6 +94845,7 @@
+ var trustedPeersSchema = external_exports.object({
+   schemaVersion: external_exports.literal(1),
+   // Discovery can persist multiple pages; reading must accept every record we write.
++  revokedDeviceIds: external_exports.array(external_exports.string().min(1)).optional(),
+   peers: external_exports.array(trustedPeerSchema)
+ }).strict();
+ var STORAGE_CONFLICT_MESSAGE = "Remote storage ownership could not be verified; nothing was moved. Inspect the legacy directory manually.";
+@@ -94871,7 +94876,7 @@
+   }
+   identity;
+   peers = /* @__PURE__ */ new Map();
+-  peerSaveChain = Promise.resolve();
++  revokedDeviceIds = new Set();
+   defaultOptions;
+   role;
+   constructor(options = {}) {
+@@ -94995,7 +95000,6 @@
+         await credentials.requireIdentity(options.authorizationReset.deviceId);
+       }
+       await credentials.clearWhileLocked(options.authorizationReset?.next);
+-      await this.peerSaveChain.catch(() => void 0);
+       this.identity = void 0;
+       this.peers.clear();
+       await removeIdentityRecords(this.directory);
+@@ -95016,21 +95020,36 @@
+   isTrusted(deviceId, publicKey) {
+     return this.peers.get(deviceId)?.publicKey === publicKey;
+   }
++  // Serialize with identity replacement and other processes. Never publish a
++  // change in memory until its entire trust snapshot has been committed.
++  async withCurrentPeers(operation) {
++    const identityId = this.current().deviceId;
++    return withIdentityLock(this.directory, async () => {
++      await new ServerCredentialStore(this.directory).requireIdentity(identityId);
++      await this.loadPeers();
++      return operation();
++    });
++  }
+   async trustPeer(input4) {
+-    this.current();
+-    const peer = {
+-      ...input4,
+-      fingerprint: fingerprint2(input4.publicKey),
+-      trustedAt: Date.now()
+-    };
+-    this.peers.set(peer.deviceId, peer);
+-    await this.savePeers();
+-    return { ...peer };
++    return this.withCurrentPeers(async () => {
++      if (this.revokedDeviceIds.has(input4.deviceId)) throw new ClientModeError("DEVICE_REVOKED", "Device revoked on this Host.");
++      const peer = { ...input4, fingerprint: fingerprint2(input4.publicKey), trustedAt: Date.now() };
++      const peers = new Map(this.peers);
++      peers.set(peer.deviceId, peer);
++      await this.savePeers(peers, this.revokedDeviceIds);
++      return { ...peer };
++    });
+   }
+-  async revokePeer(deviceId) {
+-    const removed = this.peers.delete(deviceId);
+-    if (removed) await this.savePeers();
+-    return removed;
++  async revokePeer(deviceId, fingerprint) {
++    return this.withCurrentPeers(async () => {
++      const peer = this.peers.get(deviceId);
++      if (!peer) throw new ClientModeError("DEVICE_NOT_FOUND", "Device is no longer trusted.");
++      if (deviceFingerprint(peer) !== fingerprint) throw new ClientModeError("DEVICE_IDENTITY_CHANGED", "Device identity changed. Refresh before revoking.");
++      const peers = new Map(this.peers);
++      peers.delete(deviceId);
++      await this.savePeers(peers, new Set(this.revokedDeviceIds).add(deviceId));
++      return true;
++    });
+   }
+   async loadPeers() {
+     const path = join6(this.directory, "trusted-peers.json");
+@@ -95038,25 +95057,27 @@
+       await atomicJsonWrite(path, { schemaVersion: 1, peers: [] }, 384);
+     }
+     const parsed = trustedPeersSchema.parse(JSON.parse(await readFile4(path, "utf8")));
++    const revoked = new Set(parsed.revokedDeviceIds);
+     const peers = /* @__PURE__ */ new Map();
+     for (const peer of parsed.peers) {
+       if (peer.fingerprint !== fingerprint2(peer.publicKey)) {
+         throw new IdentityInvalidError(`trusted peer ${peer.deviceId} has an invalid fingerprint`);
+       }
+       if (peers.has(peer.deviceId)) throw new IdentityInvalidError(`trusted peer ${peer.deviceId} is duplicated`);
++      if (revoked.has(peer.deviceId)) throw new IdentityInvalidError("revoked device cannot be trusted");
+       peers.set(peer.deviceId, peer);
+     }
+     this.peers = peers;
++    this.revokedDeviceIds = revoked;
+   }
+-  savePeers() {
+-    const next = this.peerSaveChain.catch(() => void 0).then(
+-      () => atomicJsonWrite(join6(this.directory, "trusted-peers.json"), {
+-        schemaVersion: 1,
+-        peers: [...this.peers.values()]
+-      }, 384)
+-    );
+-    this.peerSaveChain = next;
+-    return next;
++  async savePeers(peers, revoked) {
++    await atomicJsonWrite(join6(this.directory, "trusted-peers.json"), {
++      schemaVersion: 1,
++      peers: [...peers.values()],
++      ...revoked.size ? { revokedDeviceIds: [...revoked] } : {}
++    }, 384);
++    this.peers = peers;
++    this.revokedDeviceIds = revoked;
+   }
+ };
+ var statIdSchema = external_exports.union([
+@@ -95548,6 +95569,9 @@
+   const scope3 = createHash5("sha256").update(origin).digest("hex").slice(0, 24);
+   return join6(root2, "servers", scope3, role2);
+ }
++function deviceFingerprint(peer) {
++  return createHash5("sha256").update(fromBase64Url(peer.publicKey)).digest("hex");
++}
+ function fingerprint2(publicKey) {
+   const compact = createHash5("sha256").update(fromBase64Url(publicKey)).digest("hex").slice(0, 12).toUpperCase();
+   return compact.match(/.{1,4}/g).join(" ");
+@@ -110738,6 +110762,15 @@
+   async handle(endpoint, payload, signal) {
+     try {
+       if (endpoint !== "settings.server.set" && endpoint !== "settings.identity.reset" && endpoint !== "settings.startup.retry" && endpoint !== "settings.legacyStorage.skip") await this.serverSwitchFlight;
++      if (endpoint === "host.device.revoke") {
++        if (!this.host?.revokePeer) throw new ClientModeError("METHOD_NOT_ALLOWED", "Host device revocation is unavailable.");
++        const input4 = record10(payload);
++        if (Object.keys(input4).length !== 2 || typeof input4.deviceId !== "string" || !input4.deviceId.trim() || typeof input4.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input4.fingerprint)) {
++          throw new ClientModeError("INVALID_MESSAGE", "Expected deviceId and current device fingerprint.");
++        }
++        await this.host.revokePeer(input4.deviceId, input4.fingerprint);
++        return ok3({ deviceId: input4.deviceId, revoked: true });
++      }
+       if (endpoint.startsWith("host.pairing.")) {
+         if (this.host?.pairingControl === void 0) throw new ClientModeError("METHOD_NOT_ALLOWED", "Host device pairing is unavailable.");
+         const action = endpoint.slice("host.pairing.".length);
+@@ -114924,6 +114957,11 @@
+       });
+     }
+     await Promise.all(replaced.map((connection2) => this.disconnect(connection2, "CONNECTION_REPLACED")));
++    // Replacement and admission can straddle a revoke, including in another process.
++    if (!await this.identities.withCurrentPeers(() => this.identities.isTrusted(channel.peerDeviceId, channel.peerIdentityKey)) || !this.identities.isTrusted(channel.peerDeviceId, channel.peerIdentityKey)) {
++      await channel.close("PEER_IDENTITY_MISMATCH");
++      throw new ConnectionRejectedError("PEER_IDENTITY_MISMATCH", "Local trust changed during admission.");
++    }
+     const router = this.createRouter(
+       { connectionId, peerDeviceId: channel.peerDeviceId, peerIdentityKey: channel.peerIdentityKey, memberRelayUpload: () => channel.memberRelayUpload === true, transportMode: () => channel.mode, sameLinkIpv6Endpoints: channel.sameLinkIpv6Endpoints?.bind(channel), lanWebAddress: channel.lanWebAddress?.bind(channel), createTransportUpgradeHost: channel.createTransportUpgradeHost?.bind(channel) },
+       (message) => this.sendTo(connectionId, channel, message)
+@@ -115057,6 +115095,21 @@
+     this.active.delete(connection.channel.security.connectionId);
+     connection.unsubscribe();
+     try {
++      // A minimal relay has no per-link lease close. Notify the authenticated
++      // client only after removing access; delivery is not required for denial.
++      if (code === "DEVICE_REVOKED") {
++        let timer2;
++        try {
++          await Promise.race([
++            connection.channel.send(createEvent("host.device.revoked", {})),
++            new Promise((resolve12) => { timer2 = setTimeout(resolve12, 500); })
++          ]);
++        } catch {
++          this.logger?.warn("revoked peer was unreachable");
++        } finally {
++          clearTimeout(timer2);
++        }
++      }
+       await connection.router.closePeerStreams();
+     } finally {
+       await connection.channel.close(code);
+@@ -116390,6 +116443,10 @@
+       });
+       return;
+     }
++    if (this.identities.revokedDeviceIds.has(descriptor.deviceId)) {
++      this.sendControl("connect.rejected", { connectionId: payload.connectionId, code: "DEVICE_REVOKED" });
++      return;
++    }
+     const existing = this.identities.trustedPeer(descriptor.deviceId);
+     const stalePin = existing !== void 0 && existing.publicKey !== descriptor.identityKey;
+     const rotateStalePin = stalePin && this.config.rotatePinnedPeerKey && existing.membershipId === descriptor.membershipId;
+@@ -116405,14 +116462,23 @@
+         clientDeviceId: shortId3(payload.clientDeviceId)
+       });
+     }
+-    const peer = existing !== void 0 && !stalePin && existing.membershipId === descriptor.membershipId && existing.name === descriptor.name && existing.platform === descriptor.platform ? existing : await this.identities.trustPeer({
+-      deviceId: descriptor.deviceId,
+-      name: descriptor.name,
+-      platform: descriptor.platform,
+-      publicKey: descriptor.identityKey,
+-      membershipId: descriptor.membershipId
+-    });
++    let peer = existing;
++    if (!peer || stalePin || peer.membershipId !== descriptor.membershipId || peer.name !== descriptor.name || peer.platform !== descriptor.platform) {
++      try {
++        peer = await this.identities.trustPeer({
++          deviceId: descriptor.deviceId, name: descriptor.name, platform: descriptor.platform,
++          publicKey: descriptor.identityKey, membershipId: descriptor.membershipId
++        });
++      } catch (error62) {
++        if (error62.code !== "DEVICE_REVOKED") throw error62;
++        peer = void 0;
++      }
++    }
+     if (this.socket !== sourceSocket) return;
++    if (!peer || !this.identities.isTrusted(peer.deviceId, peer.publicKey)) {
++      this.sendControl("connect.rejected", { connectionId: payload.connectionId, code: this.identities.revokedDeviceIds.has(descriptor.deviceId) ? "DEVICE_REVOKED" : "PEER_IDENTITY_MISMATCH" });
++      return;
++    }
+     const previous = this.tunnels.get(payload.connectionId);
+     previous?.noise.destroy();
+     const noise = new NoiseIkSession({
+@@ -116572,6 +116638,7 @@
+     }));
+     tunnel.channel = channel;
+     await this.connections.accept(channel);
++    if (this.tunnels.get(tunnel.connectionId) !== tunnel || !this.identities.isTrusted(tunnel.peer.deviceId, tunnel.peer.publicKey)) return;
+     this.sendControl("secure.handshake", {
+       connectionId: tunnel.connectionId,
+       targetDeviceId: tunnel.peer.deviceId,
+@@ -117096,6 +117163,13 @@
+     }));
+     await this.connections.close();
+   }
++  async revokeDevice(deviceId) {
++    const closing = [];
++    for (const tunnel of this.tunnels.values()) {
++      if (tunnel.peer.deviceId === deviceId) closing.push(this.dropTunnel(tunnel.connectionId, "DEVICE_REVOKED"));
++    }
++    await Promise.all(closing);
++  }
+   async dropTunnel(connectionId, code, detail) {
+     const tunnel = this.tunnels.get(connectionId);
+     if (tunnel === void 0) return;
+@@ -120262,6 +120336,8 @@
+     return this.connections.accept(channel);
+   }
+   hostStatus() {
++    const connectedClients = this.listConnectedClients();
++    const online = new Map(connectedClients.map((client) => [client.deviceId, client]));
+     const error62 = this.serverConnection?.lastError();
+     const authorization = this.serverApi?.currentAuthorization();
+     return {
+@@ -120276,7 +120352,16 @@
+       authorized: authorization !== void 0,
+       pairingHostOnly: this.serverApi?.pairingHostOnly() ?? false,
+       accountRequired: error62 === "ACCOUNT_AUTH_REQUIRED" || error62 === "AUTH_REQUIRED" || error62 === "AUTH_INVALID" || error62 === "TOKEN_EXPIRED" || error62 === "DEVICE_REVOKED" || error62 === "DEVICE_OWNERSHIP_REQUIRED",
+-      connectedClients: this.listConnectedClients()
++      connectedClients,
++      deviceRevocationAvailable: true,
++      trustedDevices: this.identities.listTrustedPeers().map((peer) => {
++        const client = online.get(peer.deviceId);
++        return {
++          deviceId: peer.deviceId, name: peer.name, platform: peer.platform,
++          fingerprint: deviceFingerprint(peer), online: client !== void 0,
++          ...client?.mode === void 0 ? {} : { mode: client.mode }
++        };
++      })
+     };
+   }
+   initializePairing() {
+@@ -120418,10 +120503,14 @@
+     this.logger.info("Host registration code authorized");
+     return result;
+   }
+-  async revokePeer(deviceId) {
+-    const revoked = await this.identities.revokePeer(deviceId);
+-    if (revoked) await this.connections.revoke(deviceId);
+-    return revoked;
++  async revokePeer(deviceId, fingerprint) {
++    await this.identities.revokePeer(deviceId, fingerprint);
++    try {
++      await this.connections.revoke(deviceId);
++    } finally {
++      await this.serverConnection?.revokeDevice(deviceId);
++    }
++    return true;
+   }
+   codexStatus() {
+     return this.codex.status();
+@@ -121911,6 +122000,11 @@
        connectionExports = await import("@deepseek-ai/dsh-client-connection");
      } catch {
      }
@@ -13,7 +306,7 @@ diff --git a/dist/index.js b/dist/index.js
      const createOwnerPeer = createOwnerPeerFactory(
        ctx,
        ownerPeerConstructor(connectionExports),
-@@ -122136,7 +122141,7 @@
+@@ -122136,7 +122230,7 @@
    const swapRoute = (nextWebServer) => {
      hasRegistered = true;
      if (pendingTransitions === 0 && disposeRoute === void 0) {
@@ -22,7 +315,7 @@ diff --git a/dist/index.js b/dist/index.js
          try {
            disposeRoute = controlRuntime.register(connection, nextWebServer);
          } catch (error62) {
-@@ -122156,7 +122161,8 @@
+@@ -122156,7 +122250,8 @@
            onError?.(error62);
          }
        }

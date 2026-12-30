@@ -31,6 +31,8 @@ struct HostStatus {
     bool accountRequired = false;
     bool devicesReported = false;
     QVariantList connectedDevices;
+    bool deviceRevocationAvailable = false;
+    QVariantList trustedDevices;
 };
 
 struct PairingView {
