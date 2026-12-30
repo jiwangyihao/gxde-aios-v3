@@ -157,7 +157,7 @@ test('cold writer-held refusal preserves revision; successful delete removes raw
     const readHandle = await f.ctx.sessionPersistence.open('owned', 'read');
     assert.deepEqual(await f.ctx.agentLoop.deleteSession('owned'), { deleted: true, sessionId: 'owned' });
     await assert.rejects(readFile(location), { code: 'ENOENT' });
-    assert.deepEqual(await readdir(dirname(location)), ['session.lock']);
+    assert.deepEqual(await readdir(dirname(location)), process.platform === 'win32' ? [] : ['session.lock']);
     await assert.rejects(readHandle.read());
     assert.deepEqual(await f.ctx.agentLoop.deleteSession('owned'), { deleted: true, sessionId: 'owned' });
     assert.equal((await f.ctx.agentLoop.deleteSession('never-existed')).error.code, 'not-found');

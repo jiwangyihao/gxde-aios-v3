@@ -95,7 +95,7 @@ diff --git a/lib/index.js b/lib/index.js
  			isUnsupportedMigrationError: (error) => error instanceof SessionFormatUnsupportedMigrationError
  		};
  		this.assertUsableRoot();
-+		this.deletionAuthority = createDeletionAuthority(this);
++		this.deletionAuthority = createDeletionAuthority(this, process.platform === "win32" ? { acquireLockHandleWin32, releaseLockHandleWin32, ensureDurableDirectoryWin32, publishNewFileWin32 } : undefined);
  	}
  	/**
  	* Refusal-diagnostics hook: the absolute target path, without touching the filesystem.
@@ -123,7 +123,7 @@ diff --git a/lib/index.js b/lib/index.js
  			materialized: false,
  			inheritedEventCount
  		}));
-+		if (process.platform === "linux" && snapshot.parentSession !== void 0) {
++		if (this.deletionAuthority.supported && snapshot.parentSession !== void 0) {
 +			try { await handle.flush(); }
 +			catch (error) { await handle.close(); throw error; }
 +		}
@@ -169,7 +169,7 @@ diff --git a/lib/index.js b/lib/index.js
  	/** Atomically write the header line + first batch (temp-write, fsync, publish). */
  	async materialize(meta, inheritedEventCount, events) {
 +		await this.deletionAuthority.assertWritable(meta.id, this.tracker.writers.get(meta.id));
-+		if (process.platform !== "linux" || meta.parentSession === void 0) return this.materializeMember(meta, inheritedEventCount, events);
++		if (!this.deletionAuthority.supported || meta.parentSession === void 0) return this.materializeMember(meta, inheritedEventCount, events);
 +		return this.deletionAuthority.membership(async () => {
 +			await this.deletionAuthority.validateParent(meta);
 +			return this.materializeMember(meta, inheritedEventCount, events);
@@ -216,7 +216,7 @@ diff --git a/lib/deletion.js b/lib/deletion.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/deletion.js
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,269 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 GXDE AIOS contributors
 +// Independently authored by PublicOwnerAuthor against official DSH 0.2.2-rc.1.
@@ -240,19 +240,30 @@ new file mode 100644
 +} });
 +
 +/** Exact, owner-internal extension. No write handles are opened for inspection. */
-+export function createDeletionAuthority(storage) {
++export function createDeletionAuthority(storage, windows) {
++  const supported = !!windows || process.platform === 'linux' || process.platform === 'darwin';
 +  const scope = new AsyncLocalStorage();
-+  const journal = createDeletionJournal(storage);
++  const journal = createDeletionJournal(storage, windows);
 +  let serial = Promise.resolve();
 +
 +  // Only namespace mutations serialize. Existing owners continue normal appends.
 +  // All patched providers sharing a root participate; old providers must be stopped at upgrade.
 +  function membership(operation) {
-+    if (process.platform !== 'linux') return operation();
++    if (!supported) return operation();
 +    if (scope.getStore()?.active) return operation();
 +    const next = serial.then(async () => {
++      const path = join(storage.root, '.session-membership.lock');
++      if (windows) {
++        const handle = await windows.acquireLockHandleWin32(path);
++        const token = { active: true };
++        try { return await scope.run(token, operation); }
++        finally {
++          token.active = false;
++          await windows.releaseLockHandleWin32(handle);
++        }
++      }
 +      await mkdir(storage.root, { recursive: true, mode: 0o700 });
-+      const lock = await open(join(storage.root, '.session-membership.lock'), 'a', 0o600);
++      const lock = await open(path, 'a', 0o600);
 +      const token = { active: true };
 +      try {
 +        await tryLockExclusive(lock.fd);
@@ -283,7 +294,7 @@ new file mode 100644
 +  }
 +
 +  async function capability() {
-+    if (process.platform !== 'linux') return { version: 1, supported: false };
++    if (!supported) return { version: 1, supported: false };
 +    try {
 +      derivedOwners();
 +      const recovered = await recover();
@@ -297,26 +308,26 @@ new file mode 100644
 +  }
 +
 +  async function has(id) {
-+    return process.platform === 'linux' && await journal.has(id);
++    return supported && await journal.has(id);
 +  }
 +  async function assertWritable(id, writer) {
 +    if (!writer?.deletionLeaseOwner && await has(id)) throw new SessionPersistenceNotFoundError(id);
 +  }
 +  async function recoveryRequirements() {
-+    if (process.platform !== 'linux') return [];
++    if (!supported) return [];
 +    const required = new Set();
 +    for (const intent of await journal.pending()) for (const name of intent.owners ?? []) required.add(name);
 +    return [...required];
 +  }
 +  async function recover() {
-+    if (process.platform !== 'linux') return [];
++    if (!supported) return [];
 +    const receipts = [];
 +    for (const intent of await journal.pending()) receipts.push(await remove(intent.sessionId));
 +    return receipts;
 +  }
 +
 +  async function validateParent(header) {
-+    if (process.platform !== 'linux' || header.parentSession === undefined) return;
++    if (!supported || header.parentSession === undefined) return;
 +    const parent = storage.tracker.writers.get(header.parentSession);
 +    if (parent && !parent.state.materialized) {
 +      await parent.drainLive();
@@ -356,15 +367,17 @@ new file mode 100644
 +    return { target, header };
 +  }
 +
-+  async function files(dir) {
++  async function files(dir, recovering = false) {
 +    const logs = [];
 +    for (const entry of await readdir(dir, { withFileTypes: true })) {
 +      if (entry.name === 'session.lock' && entry.isFile()) continue;
-+      const parsed = parseSessionFormatLogFilename(entry.name.endsWith('.zstd') ? entry.name.slice(0, -5) : entry.name);
++      const staged = windows && recovering && entry.name.endsWith('.deleting');
++      const name = staged ? entry.name.slice(0, -9) : entry.name;
++      const parsed = parseSessionFormatLogFilename(name.endsWith('.zstd') ? name.slice(0, -5) : name);
 +      if (!entry.isFile() || parsed === undefined) {
 +        refuse('unavailable', 'The session directory contains an unrecognized artifact.');
 +      }
-+      logs.push({ name: entry.name, version: parsed });
++      logs.push({ name: entry.name, version: parsed, staged });
 +    }
 +    // Remove predecessors first: an interrupted operation must not expose an
 +    // older generation as the authoritative history. Never unlink session.lock.
@@ -373,7 +386,7 @@ new file mode 100644
 +  }
 +
 +  async function remove(id, owned) {
-+    if (process.platform !== 'linux') return failure(id, 'unavailable', 'Permanent deletion is not available on this platform.');
++    if (!supported) return failure(id, 'unavailable', 'Permanent deletion is not available on this platform.');
 +    let phase = 'unknown';
 +    try {
 +      return await membership(async () => {
@@ -422,8 +435,17 @@ new file mode 100644
 +          }
 +          // Retirement may have drained previously buffered events. Re-enumerate
 +          // under the same original lease, never through a replacement writer.
-+          for (const log of await files(dir)) await unlink(join(dir, log.name));
-+          await storage.syncDirPosix(dir);
++          for (const log of await files(dir, !!existing)) {
++            let path = join(dir, log.name);
++            // Persist removal from the log namespace before acknowledging on Windows.
++            // A crash between move and unlink leaves a recoverable staged file.
++            if (windows && !log.staged) {
++              await windows.publishNewFileWin32(path, path + '.deleting');
++              path += '.deleting';
++            }
++            await unlink(path);
++          }
++          if (!windows) await storage.syncDirPosix(dir);
 +          storage.coldLogMemo.delete(id);
 +          for (const handle of [...storage.tracker.openHandles]) {
 +            if (handle.id === id) await handle.close();
@@ -462,13 +484,13 @@ new file mode 100644
 +      return failure(id, 'unavailable', 'Deletion was refused before its durable commit.');
 +    }
 +  }
-+  return { version: 2, membership, capability, validateParent, remove, has, assertWritable, recoveryRequirements, recover };
++  return { version: 2, supported, membership, capability, validateParent, remove, has, assertWritable, recoveryRequirements, recover };
 +}
 diff --git a/lib/deletion-intent.js b/lib/deletion-intent.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/deletion-intent.js
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,102 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 GXDE AIOS contributors
 +// Author: PublicOwnerAuthor. Durable decisions owned by the official JSONL backend.
@@ -479,7 +501,7 @@ new file mode 100644
 +export const DELETION_OWNERS = ['workspaceRegistry', 'sessionProjectionCache', 'sessionQuery'];
 +
 +/** Call mutations only while holding the backend's kernel namespace lease. */
-+export function createDeletionJournal(storage) {
++export function createDeletionJournal(storage, windows) {
 +  const directory = join(storage.root, '.session-deletions');
 +  function paths(id) {
 +    const key = createHash('sha256').update(id).digest('hex');
@@ -515,7 +537,8 @@ new file mode 100644
 +    return intent === undefined ? undefined : validate(intent, id, 'committed');
 +  }
 +  async function atomic(path, record) {
-+    const created = await mkdir(directory, { recursive: true, mode: 0o700 });
++    const created = windows ? await windows.ensureDurableDirectoryWin32(directory)
++      : await mkdir(directory, { recursive: true, mode: 0o700 });
 +    if (created !== undefined) {
 +      await storage.syncDirPosix(dirname(storage.root));
 +      await storage.syncDirPosix(storage.root);
@@ -527,8 +550,11 @@ new file mode 100644
 +        await file.writeFile(JSON.stringify(record) + '\n');
 +        await file.sync();
 +      } finally { await file.close(); }
-+      await rename(temporary, path);
-+      await storage.syncDirPosix(directory);
++      if (windows) await windows.publishNewFileWin32(temporary, path);
++      else {
++        await rename(temporary, path);
++        await storage.syncDirPosix(directory);
++      }
 +    } finally {
 +      try { await unlink(temporary); }
 +      catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -540,7 +566,7 @@ new file mode 100644
 +  async function acknowledge(id) {
 +    try { await unlink(paths(id).intent); }
 +    catch (error) { if (error.code !== 'ENOENT') throw error; }
-+    await storage.syncDirPosix(directory);
++    if (!windows) await storage.syncDirPosix(directory);
 +  }
 +  async function complete(id) {
 +    // Keep a minimal durable receipt, not the header or any conversation content.
