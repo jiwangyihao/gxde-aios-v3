@@ -1396,15 +1396,18 @@ TestCase {
         const confirm = findChild(dialog, "confirmChatAction"), cancel = findChild(dialog, "cancelChatAction")
         const ids = ["A", "C"]
         nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
-        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
+        tryVerify(() => dialog.active && cancel.activeFocus)
+        keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
         compare(engine.deleteBatches, [])
         nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        tryVerify(() => dialog.active && cancel.activeFocus)
         engine.connectionEpoch++
         tryCompare(confirm, "enabled", false); keyClick(Qt.Key_Escape); tryCompare(dialog, "visible", false)
         compare(engine.deleteBatches, [])
         nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
         ids.splice(0, 2, "B")
-        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Tab); tryVerify(() => confirm.activeFocus)
+        tryVerify(() => dialog.active && cancel.activeFocus)
+        keyClick(Qt.Key_Tab); tryVerify(() => confirm.activeFocus)
         keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
         compare(engine.deleteBatches, [{ids: ["A", "C"], epoch: engine.connectionEpoch}])
         engine.deletionSupported = false

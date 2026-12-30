@@ -1,5 +1,15 @@
 # GXDE AIOS 界面图库
 
+## 聊天：连续打开删除确认框时的键盘焦点（S11563 · F005）
+
+**Linux 隔离原生快验，不计实机验收。** 开发构建 `cc83d18207`，Qt 6.10.2 / GXTK7，私有 Xvfb + Openbox。下图为使用合成会话的确认框原窗（580×162），蓝框标出当前键盘焦点。
+
+![删除两个会话时，初始焦点在取消而非确认删除](images/S11563-chat-delete-cancel.png)
+
+连续三次打开确认框，每次窗口激活后焦点都在「取消」。第一次按空格关闭，未发出删除请求。第二次连接代次变化后，「确认删除」禁用，按 Esc 退出，仍未发出请求。第三次按 Tab 移到「确认删除」再按空格，只提交开窗时选定的 A、C，不包含随后改选的 B。
+
+`tst_chat.qml` 整份回归：X11 与 offscreen 各 125 项通过，均无失败、无跳过。测试验证确认框的键盘行为及请求目标，不代表真实主机已执行删除。
+
 ## macOS 传送门：r8 安装版的窗口选择（R358）
 
 Apple M5 从 r6 升级到 [r8 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r8)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图为传送门原窗，按窗口边界裁取，未缩放。
@@ -27,6 +37,16 @@ Apple M5 从 r5 升级到 [r6 完整版](https://github.com/jiwangyihao/gxde-aio
 | [![展开的暂存区与内容工厂](images/R356-macos-portal-expanded.png)](images/R356-macos-portal-expanded.png) | [![精简列表保留文件与拖柄](images/R356-macos-portal-compact.png)](images/R356-macos-portal-compact.png) |
 
 两次独立拖入同一个测试文件 `R356.txt`。暂存区保存的是原文件引用，重开后仍列出 1 项。左侧刷新按钮可点，点击后仍提示「暂时无法切换窗口」，未验证窗口切换成功。
+
+## Linux 小埃侧栏与设置（S11563）
+
+开发构建 `e7cfca4a2b`，Qt 6.10.2 / GXTK7，隔离 X11 原窗，未连接主机。宽窗直接点击侧栏；窄窗先点左上角的会话列表。鼠标移入侧栏或键盘聚焦时可见「更多操作」，左下角齿轮打开工作台设置。
+
+| 首页 900×620 | 宽窗点击记忆 1180×780 |
+| --- | --- |
+| ![小埃首页与设置齿轮](images/S11563-linux-nav-home.png) | ![记忆页显示未连接状态](images/S11563-linux-nav-wide-memory.png) |
+| **窄窗更多操作 740×520** | **窄窗打开设置 700×480** |
+| ![展开会话列表后打开更多操作](images/S11563-linux-nav-narrow-more.png) | ![工作台设置的引擎连接页](images/S11563-linux-nav-narrow-settings.png) |
 
 ## macOS 小埃首页（R357）
 
@@ -1984,3 +2004,13 @@ Code 的 `current-chat-code-two-live-children.png` 继续作为 `81409ecf` 双�
 ### 深色首页 · 900×620
 
 ![深色输入区显示未连接状态和禁用按钮上的白色箭头](images/R357-dark-home.png)
+
+## 小埃首页：浅色与深色文字层级（S11563 Tone）
+
+受测提交 `40d7763a`（含侧栏与焦点修复），Linux Qt 6.10.2 / GXTK7，私有 Xvfb、Openbox、96 DPI、软件渲染。两张均为 900×620 的离线原窗，未缩放，输入框左边界均为 x256。仅作隔离原生验证，不代表实机验收。
+
+| 浅色 | 深色 |
+| --- | --- |
+| [![浅色首页的欢迎语、会话说明和输入提示](images/S11563-tone-light.png)](images/S11563-tone-light.png) | [![深色首页的欢迎语、会话说明和输入提示](images/S11563-tone-dark.png)](images/S11563-tone-dark.png) |
+
+浅色欢迎语、空会话说明、输入提示和底栏文字的最深像素分别为 `#111111`、`#858585`、`#b0b0b0`、`#6f6f6f`，与原版浅色图一致。原版为已连接状态；这里保留默认气泡图标、禁用的新会话和离线提示。Qt 与原版的字形边缘和标点位置仍有差异，深色仅验证文字层级。
