@@ -15,6 +15,10 @@ Item {
     QtObject {
         id: testPlatform
         property bool available: true
+        property bool applicationActivationOnly: false
+        property int promptCount: 0
+        function requestWindowAccessibility() { promptCount += 1 }
+        function openWindowAccessibilitySettings() { return false }
         property bool activationSucceeds: true
         property int activationCount: 0
         property string activeWindow: ""
@@ -120,6 +124,8 @@ Item {
 
         function init() {
             testPlatform.available = true
+            testPlatform.applicationActivationOnly = false
+            testPlatform.promptCount = 0
             testPlatform.activationSucceeds = true
             testPlatform.activationCount = 0
             testPlatform.activeWindow = ""
@@ -290,6 +296,29 @@ Item {
             keyClick(Qt.Key_Space)
             compare(testPlatform.activeWindow, "window-42")
             compare(activated.count, 1)
+        }
+
+        function test_accessibilityGuideWithoutTargets() {
+            testPlatform.applicationActivationOnly = true
+            const grid = makeGrid(40, false)
+            const request = findChild(grid, "deskGridRequestAccessibility")
+            const settings = findChild(grid, "deskGridAccessibilitySettings")
+            const refresh = findChild(grid, "deskGridRefresh")
+            verify(grid.expanded && request.visible && settings.visible)
+            compare(testPlatform.promptCount, 0)
+            mouseClick(request)
+            compare(testPlatform.promptCount, 1)
+            testPlatform.available = false
+            verify(request.visible && settings.visible)
+            mouseClick(settings)
+            verify(grid.settingsOpenFailed)
+            compare(refresh.opacity, 1)
+            mouseClick(refresh)
+            compare(testPlatform.refreshCount, 1)
+            compare(testPlatform.activationCount, 0)
+            testPlatform.available = true
+            testPlatform.applicationActivationOnly = false
+            verify(!request.visible && !settings.visible && !grid.settingsOpenFailed)
         }
 
         function test_unavailableWindowListCanBeRetried() {

@@ -4,6 +4,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QHash>
 #include <QPointer>
@@ -476,14 +477,17 @@ public:
             if (!subscription->application()) continue;
             AXError error = kAXErrorSuccess;
             auto values = attribute(subscription->application(), kAXWindowsAttribute, &error);
+            // An unresponsive or non-AX process must not hide other applications.
             if (error == kAXErrorAttributeUnsupported || error == kAXErrorNoValue
+                || error == kAXErrorNotImplemented || error == kAXErrorCannotComplete
                 || error == kAXErrorInvalidUIElement) continue;
             if (error != kAXErrorSuccess)
                 return axStatus(error, QStringLiteral("Cannot enumerate application %1").arg(pid));
             if (!values || CFGetTypeID(values.get()) != CFArrayGetTypeID())
                 return {Code::Failed, QStringLiteral("An application returned an invalid Accessibility window list.")};
             auto array = static_cast<CFArrayRef>(values.get());
-            auto focused = attribute(subscription->application(), kAXFocusedWindowAttribute);
+            auto focused = pid == frontmost ? attribute(subscription->application(), kAXFocusedWindowAttribute)
+                                            : Cf<CFTypeRef>();
             NSRunningApplication *application = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
             const QString appId = QString::fromNSString(application.bundleIdentifier ?: application.executableURL.path);
             std::vector<AXUIElementRef> watched;
@@ -508,7 +512,7 @@ public:
                 auto title = attribute(element, kAXTitleAttribute);
                 auto minimized = attribute(element, kAXMinimizedAttribute);
                 result.push_back({entry->id, stringValue(title.get()), appId,
-                    pid == frontmost && focused && CFEqual(focused.get(), element), booleanValue(minimized.get())});
+                    focused && CFEqual(focused.get(), element), booleanValue(minimized.get())});
             }
             subscription->watch(watched);
         }
@@ -543,10 +547,43 @@ public:
         }
         NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:entry->pid];
         if (!app || app.terminated) return {Code::NotFound, QStringLiteral("The window's application has exited.")};
+        // Raising only changes z-order. Select the document itself when the
+        // application supports AXMain, even if a sibling is already frontmost.
+        const auto window = entry->element.get();
+        Boolean settable = false;
+        AXError error = AXUIElementIsAttributeSettable(window, kAXMainAttribute, &settable);
+        if (error == kAXErrorSuccess && settable) {
+            error = AXUIElementSetAttributeValue(window, kAXMainAttribute, kCFBooleanTrue);
+            if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot select the target window"));
+        } else if (error != kAXErrorSuccess && error != kAXErrorAttributeUnsupported
+                   && error != kAXErrorNotImplemented) {
+            return axStatus(error, QStringLiteral("Cannot inspect window selection support"));
+        }
         if (![app activateWithOptions:NSApplicationActivateIgnoringOtherApps])
             return {Code::Denied, QStringLiteral("macOS refused application activation.")};
-        return axStatus(AXUIElementPerformAction(entry->element.get(), kAXRaiseAction),
-                        QStringLiteral("Cannot raise the selected window"));
+        error = AXUIElementPerformAction(window, kAXRaiseAction);
+        if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot raise the selected window"));
+        changed();
+
+        // AppKit activation is asynchronous and its local active flag can be
+        // stale until the next run-loop turn. Read back the remote AX state.
+        const auto application = observers_.at(entry->pid)->application();
+        QElapsedTimer elapsed;
+        elapsed.start();
+        for (;;) {
+            auto frontmost = attribute(application, kAXFrontmostAttribute, &error);
+            if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot verify application activation"));
+            if (booleanValue(frontmost.get())) {
+                auto focused = attribute(application, kAXFocusedWindowAttribute, &error);
+                if (error != kAXErrorSuccess && error != kAXErrorNoValue)
+                    return axStatus(error, QStringLiteral("Cannot verify the focused window"));
+                if (focused && CFEqual(focused.get(), window)) return {};
+            }
+            if (elapsed.elapsed() >= 150) break;
+            QThread::msleep(10);
+        }
+        if (auto status = resolve(id, entry); !status) return status;
+        return {Code::Failed, QStringLiteral("The selected window did not receive focus.")};
     }
     Status setMinimized(const QString &id, bool minimized) override {
         if (auto status = accessibilityStatus(); !status) return status;
@@ -635,12 +672,28 @@ private:
         AXError error = kAXErrorSuccess;
         auto role = attribute(it.value()->element.get(), kAXRoleAttribute, &error);
         if (error != kAXErrorSuccess) {
-            if (error == kAXErrorInvalidUIElement) entries_.erase(it);
+            if (error == kAXErrorInvalidUIElement) {
+                entries_.erase(it);
+                changed();
+            }
             return axStatus(error, QStringLiteral("Cannot resolve the selected window"));
         }
         if (!role || !CFEqual(role.get(), kAXWindowRole)) {
             entries_.erase(it);
+            changed();
             return {Code::NotFound, QStringLiteral("The Accessibility object is no longer a window.")};
+        }
+        // A closed document can retain an AX role until its destruction
+        // notification arrives. Never activate a surviving sibling in its place.
+        auto windows = attribute(observers_.at(it.value()->pid)->application(), kAXWindowsAttribute, &error);
+        if (error != kAXErrorSuccess && error != kAXErrorNoValue)
+            return axStatus(error, QStringLiteral("Cannot inspect the application's current windows"));
+        const auto array = windows && CFGetTypeID(windows.get()) == CFArrayGetTypeID()
+            ? static_cast<CFArrayRef>(windows.get()) : nullptr;
+        if (!array || !CFArrayContainsValue(array, CFRangeMake(0, CFArrayGetCount(array)), it.value()->element.get())) {
+            entries_.erase(it);
+            changed();
+            return {Code::NotFound, QStringLiteral("The selected window is no longer listed by its application.")};
         }
         entry = it.value();
         return {};

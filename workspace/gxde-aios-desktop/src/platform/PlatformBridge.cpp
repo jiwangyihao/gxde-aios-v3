@@ -1,5 +1,10 @@
 #include "PlatformBridge.h"
 #include "DesktopServices.h"
+#ifdef Q_OS_MACOS
+#include <ApplicationServices/ApplicationServices.h>
+#include <QDesktopServices>
+#include <QUrl>
+#endif
 #include <QCursor>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -392,9 +397,11 @@ void PlatformBridge::applyChatDecoration() {
 }
 
 QString PlatformBridge::settingsStatus() const {
-    if (m_statusCode == Code::Ok) return tr("全局拖拽已启用");
+    const bool windowError = m_windowErrorCode != Code::Ok;
+    const auto code = windowError ? m_windowErrorCode : m_statusCode;
+    if (code == Code::Ok) return tr("全局拖拽已启用");
     QString reason;
-    switch (m_statusCode) {
+    switch (code) {
     case Code::Unsupported: reason = tr("当前平台不支持"); break;
     case Code::Denied: reason = tr("权限被拒绝"); break;
     case Code::Cancelled: reason = tr("操作已取消"); break;
@@ -404,8 +411,8 @@ QString PlatformBridge::settingsStatus() const {
     case Code::Stopped: reason = tr("服务已停止"); break;
     default: reason = tr("操作失败"); break;
     }
+    if (windowError) return tr("未能读取窗口列表：%1").arg(reason);
     if (m_statusSource == StatusSource::Overlay) return tr("未能显示传送门：%1").arg(reason);
-    if (m_statusSource == StatusSource::Windows) return tr("未能读取窗口列表：%1").arg(reason);
     return tr("全局拖拽未启用：%1").arg(reason);
 }
 
@@ -442,6 +449,30 @@ void PlatformBridge::startDaemonWindowCheck() {
     refreshWindows();
 }
 
+void PlatformBridge::requestWindowAccessibility() {
+#ifdef Q_OS_MACOS
+    if (!m_applicationActivationOnly) return;
+    // Prompt only on a user gesture, from the same process that enumerates windows.
+    // The system dialog is asynchronous; its immediate result is not a refusal.
+    const void *key = kAXTrustedCheckOptionPrompt;
+    const void *value = kCFBooleanTrue;
+    const auto options = CFDictionaryCreate(kCFAllocatorDefault, &key, &value, 1,
+                                             &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const bool alreadyTrusted = AXIsProcessTrustedWithOptions(options);
+    CFRelease(options);
+    if (alreadyTrusted) refreshWindows();
+#endif
+}
+
+bool PlatformBridge::openWindowAccessibilitySettings() {
+#ifdef Q_OS_MACOS
+    return m_applicationActivationOnly && QDesktopServices::openUrl(
+        QUrl(QStringLiteral("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")));
+#else
+    return false;
+#endif
+}
+
 void PlatformBridge::refreshWindows() {
     // A WM may emit windowsChanged while begin/select/cancel is waiting for its own
     // requests. Never replace an open snapshot with a new live task list or start another.
@@ -457,20 +488,21 @@ void PlatformBridge::refreshWindows() {
         if (!posted) qWarning().noquote() << tr("窗口跃迁提醒未发送：%1").arg(posted.message);
     }
 #endif
-    const bool applicationOnly = state && m_navigation->tasks->property("applicationActivationOnly").toBool();
+    // The macOS backend checks trust before enumeration, which may independently fail.
+    const bool applicationOnly = m_navigation->tasks->property("applicationActivationOnly").toBool();
     const bool availabilityChanged = m_available != bool(state) || m_applicationActivationOnly != applicationOnly;
     m_applicationActivationOnly = applicationOnly;
-    const bool statusChanged = !state && (m_status != state.message || m_statusCode != state.code || m_statusSource != StatusSource::Windows);
+    const bool statusChanged = m_windowErrorCode != state.code || (!state && m_windowError != state.message);
+    m_windowErrorCode = state.code;
     m_available = bool(state);
     if (!state) {
-        m_status = state.message;
-        m_statusCode = state.code;
-        m_statusSource = StatusSource::Windows;
+        m_windowError = state.message;
         m_gridKey.clear(); // The original session can still be cancelled; its cards are no longer safe.
         setWindows({});
         if (alive) setGridStatus(tr("窗口跃迁不可用：%1").arg(state.message));
     } else if (!gridRequiresDrag()) {
         setWindows(displayRows(live, {}));
+        if (alive && availabilityChanged) setGridStatus({});
     } else if (availabilityChanged && !m_gridActive) {
         setGridStatus({});
     }

@@ -21,7 +21,9 @@ GX.Pane {
     property real lastDragY: 0
     readonly property var snapshot: platform.windows
     readonly property bool applicationOnly: platform.applicationActivationOnly === true
-    readonly property string applicationHint: qsTr("仅激活单窗应用。要选择具体窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许本应用，然后刷新。")
+    property bool settingsOpenFailed: false
+    readonly property string applicationHint: qsTr("要切换同一应用的不同窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许 GXDE AIOS。返回后自动刷新。")
+    onApplicationOnlyChanged: settingsOpenFailed = false
     readonly property bool nativeGuide: platform.nativeGridActive
     readonly property bool showingTargets: !nativeGuide && platform.available
         && (platform.gridRequiresDrag ? platform.gridActive : snapshot.length > 0)
@@ -154,6 +156,14 @@ GX.Pane {
         target: grid.platform
         function onDragEnded() { grid.endDrag() }
     }
+    Connections {
+        target: Qt.application
+        enabled: grid.applicationOnly && grid.portalWindow.visible
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive)
+                grid.platform.refreshWindows()
+        }
+    }
 
     Timer {
         id: dwell
@@ -178,7 +188,8 @@ GX.Pane {
             // Replace the gate rather than placing drag targets below the clip.
             visible: !grid.nativeGuide && !(grid.platform.gridActive && grid.portalWindow.automaticOpening)
             Layout.fillWidth: true
-            Layout.minimumHeight: grid.compactEntry ? 88 : 112
+            Layout.minimumHeight: grid.applicationOnly ? entryContent.implicitHeight + 2 * Metrics.spaceS
+                : grid.compactEntry ? 88 : 112
             Layout.preferredHeight: Layout.minimumHeight
             radius: 14
             readonly property color restingColor: GX.GxdePalette.dark ? "#1b1b1e" : GX.GxdePalette.settingsTile
@@ -217,7 +228,7 @@ GX.Pane {
                 anchors.margins: Metrics.spaceXS
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
-                opacity: !grid.platform.available || gateHover.hovered || visualFocus ? 1 : 0
+                opacity: grid.applicationOnly || !grid.platform.available || gateHover.hovered || visualFocus ? 1 : 0
                 glyph: "refresh"
                 text: qsTr("刷新")
                 enabled: !grid.platform.gridBusy
@@ -225,6 +236,7 @@ GX.Pane {
                 onClicked: grid.platform.refreshWindows()
             }
             ColumnLayout {
+                id: entryContent
                 anchors.centerIn: parent
                 width: parent.width - 2 * Metrics.spaceXS
                 spacing: Metrics.spaceXS
@@ -240,7 +252,8 @@ GX.Pane {
                 GX.Label {
                     Layout.fillWidth: true
                     text: !grid.platform.available ? qsTr("暂时无法切换窗口")
-                        : grid.applicationOnly ? grid.applicationHint
+                        : grid.applicationOnly ? (grid.snapshot.length ? qsTr("仅可激活单窗应用") : qsTr("没有可选择的窗口"))
+                        : !grid.platform.gridRequiresDrag && !grid.snapshot.length ? qsTr("没有可选择的窗口")
                         : grid.platform.gridActive ? qsTr("保持拖拽\n在目标窗口上停留")
                         : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n打开窗口选择") : qsTr("拖拽悬停或点击窗口")
                     textFormat: Text.PlainText
@@ -249,6 +262,35 @@ GX.Pane {
                     wrapMode: Text.Wrap
                     color: grid.platform.available ? GX.GxdePalette.dialogMessage : GX.GxdePalette.textDisabled
                     Accessible.ignored: true
+                }
+                GX.Label {
+                    visible: grid.applicationOnly
+                    Layout.fillWidth: true
+                    text: grid.settingsOpenFailed ? qsTr("未能打开系统设置。%1").arg(grid.applicationHint) : grid.applicationHint
+                    textFormat: Text.PlainText
+                    font.pixelSize: Metrics.smallSize
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    Accessible.name: text
+                }
+                RowLayout {
+                    visible: grid.applicationOnly
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: Metrics.spaceS
+                    GX.Button {
+                        objectName: "deskGridRequestAccessibility"
+                        text: qsTr("请求辅助功能授权")
+                        focusPolicy: Qt.StrongFocus
+                        Accessible.name: text
+                        onClicked: grid.platform.requestWindowAccessibility()
+                    }
+                    GX.Button {
+                        objectName: "deskGridAccessibilitySettings"
+                        text: qsTr("打开系统设置")
+                        focusPolicy: Qt.StrongFocus
+                        Accessible.name: text
+                        onClicked: grid.settingsOpenFailed = !grid.platform.openWindowAccessibilitySettings()
+                    }
                 }
             }
             GX.ToolTip {

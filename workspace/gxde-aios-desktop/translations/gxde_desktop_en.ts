@@ -3530,8 +3530,24 @@ Click to process the selected staged items, or drag original files, images, or t
             <translation>Window switching is unavailable</translation>
         </message>
         <message>
-            <source>仅激活单窗应用。要选择具体窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许本应用，然后刷新。</source>
-            <translation>Only single-window apps can be activated. To select individual windows, allow this app in System Settings → Privacy &amp; Security → Accessibility, then refresh.</translation>
+            <source>要切换同一应用的不同窗口，请在系统设置 → 隐私与安全性 → 辅助功能中允许 GXDE AIOS。返回后自动刷新。</source>
+            <translation>To switch between windows of the same app, allow GXDE AIOS in System Settings → Privacy &amp; Security → Accessibility. The list refreshes when you return.</translation>
+        </message>
+        <message>
+            <source>仅可激活单窗应用</source>
+            <translation>Only single-window apps can be activated</translation>
+        </message>
+        <message>
+            <source>未能打开系统设置。%1</source>
+            <translation>Could not open System Settings. %1</translation>
+        </message>
+        <message>
+            <source>请求辅助功能授权</source>
+            <translation>Request Accessibility</translation>
+        </message>
+        <message>
+            <source>打开系统设置</source>
+            <translation>Open System Settings</translation>
         </message>
         <message>
             <source>窗口跃迁区</source>

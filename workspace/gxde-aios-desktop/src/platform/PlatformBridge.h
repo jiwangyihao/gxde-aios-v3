@@ -35,7 +35,7 @@ public:
     ~PlatformBridge() override;
     bool available() const { return m_available; }
     bool applicationActivationOnly() const { return m_applicationActivationOnly; }
-    QString status() const { return m_status; }
+    QString status() const { return m_windowErrorCode == gxde::platform::Code::Ok ? m_status : m_windowError; }
     QString settingsStatus() const;
     QVariantMap daemonServiceStates() const { return m_daemonServices.states(); }
     Q_INVOKABLE void refreshDaemonServiceStates() { m_daemonServices.refresh(); }
@@ -60,6 +60,8 @@ public:
     QString chatDecorationStatus() const { return m_decorationStatus; }
     void startDaemonWindowCheck();
     Q_INVOKABLE void refreshWindows();
+    Q_INVOKABLE void requestWindowAccessibility();
+    Q_INVOKABLE bool openWindowAccessibilitySettings();
     Q_INVOKABLE bool beginWindowGrid(QWindow *portal);
     Q_INVOKABLE bool selectGridWindow(const QString &sessionKey, const QString &id);
     Q_INVOKABLE bool cancelWindowGrid();
@@ -117,7 +119,9 @@ private:
     QPointer<QWindow> m_window;
     QVariantList m_windows;
     QString m_status;
-    enum class StatusSource { Drag, Overlay, Windows };
+    QString m_windowError;
+    gxde::platform::Code m_windowErrorCode = gxde::platform::Code::Ok;
+    enum class StatusSource { Drag, Overlay };
     StatusSource m_statusSource = StatusSource::Drag;
     gxde::platform::Code m_statusCode = gxde::platform::Code::Ok;
     QString m_gridKey, m_gridStatus;

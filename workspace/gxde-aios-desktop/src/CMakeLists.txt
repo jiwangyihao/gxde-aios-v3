@@ -62,6 +62,9 @@ target_include_directories(gxde_desktop_core PUBLIC . "${GXDE_CONTRACTS_DIR}/inc
 target_link_libraries(gxde_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2
     Qt6::Network Qt6::WebSockets Qt6::Widgets GXDE::Portal GXDE::WindowEffects
     PRIVATE GXDE::AudioMetadata "${QRENCODE_LIBRARY}" ICU::i18n ICU::uc)
+if(APPLE)
+    target_link_libraries(gxde_desktop_core PRIVATE "-framework ApplicationServices")
+endif()
 if(gxde_native_notifications)
     target_link_libraries(gxde_desktop_core PUBLIC GXDE::Notifications)
     target_compile_definitions(gxde_desktop_core PUBLIC GXDE_DESKTOP_NOTIFICATIONS=1)
