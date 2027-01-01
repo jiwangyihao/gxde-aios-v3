@@ -44,6 +44,14 @@ Host 依次创建会话、确认选型、提交消息，各一次。本地模型
 
 `tst_chat.qml` 整份回归：X11 与 offscreen 各 125 项通过，均无失败、无跳过。测试验证确认框的键盘行为及请求目标，不代表真实主机已执行删除。
 
+## macOS 传送门：授权引导与旧卡片拒绝（R372）
+
+| 候选件 `641ab7d14d`：辅助功能授权入口 | 已安装 r9：拒绝不再唯一的目标 |
+| --- | --- |
+| ![未授权时的传送门及打开系统设置入口](images/R372-macos-ax-guide.png) | ![测试应用新增第二窗后，原单窗卡片被拒绝](images/R372-macos-r9-stale.png) |
+
+两图来自同一台 Apple M5。正式 r9 的辅助功能预检未获授权；点击旧卡片后焦点留在传送门。左图不是 r9 安装件，也不证明授权后的同进程双窗切换。
+
 ## macOS 传送门：r8 安装版的窗口选择（R358）
 
 Apple M5 从 r6 升级到 [r8 完整版](https://github.com/jiwangyihao/gxde-aios-v3/releases/tag/gxde-aios-desktop-macos-arm64-v0.1.0-r8)。从 `/Applications/GXDE AIOS.app` 启动，使用隔离数据目录。下图为传送门原窗，按窗口边界裁取，未缩放。
