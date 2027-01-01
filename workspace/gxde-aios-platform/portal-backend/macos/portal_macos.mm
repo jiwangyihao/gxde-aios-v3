@@ -4,7 +4,6 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 
-#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QHash>
 #include <QPointer>
@@ -565,25 +564,18 @@ public:
         if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot raise the selected window"));
         changed();
 
-        // AppKit activation is asynchronous and its local active flag can be
-        // stale until the next run-loop turn. Read back the remote AX state.
-        const auto application = observers_.at(entry->pid)->application();
-        QElapsedTimer elapsed;
-        elapsed.start();
-        for (;;) {
-            auto frontmost = attribute(application, kAXFrontmostAttribute, &error);
-            if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot verify application activation"));
-            if (booleanValue(frontmost.get())) {
-                auto focused = attribute(application, kAXFocusedWindowAttribute, &error);
-                if (error != kAXErrorSuccess && error != kAXErrorNoValue)
-                    return axStatus(error, QStringLiteral("Cannot verify the focused window"));
-                if (focused && CFEqual(focused.get(), window)) return {};
-            }
-            if (elapsed.elapsed() >= 150) break;
-            QThread::msleep(10);
-        }
-        if (auto status = resolve(id, entry); !status) return status;
-        return {Code::Failed, QStringLiteral("The selected window did not receive focus.")};
+        // Activation can finish asynchronously. Take one snapshot; later AX
+        // notifications refresh the list without waiting on the GUI thread.
+        NSArray *attributes = @[(__bridge NSString *)kAXFrontmostAttribute,
+                                (__bridge NSString *)kAXFocusedWindowAttribute];
+        CFArrayRef values = nullptr;
+        error = AXUIElementCopyMultipleAttributeValues(observers_.at(entry->pid)->application(),
+            (__bridge CFArrayRef)attributes, kAXCopyMultipleAttributeOptionStopOnError, &values);
+        Cf<CFArrayRef> snapshot(values);
+        if (error != kAXErrorSuccess) return axStatus(error, QStringLiteral("Cannot verify window focus"));
+        if (snapshot && CFArrayGetCount(values) == 2 && booleanValue(CFArrayGetValueAtIndex(values, 0))
+            && CFEqual(CFArrayGetValueAtIndex(values, 1), window)) return {};
+        return {Code::Failed, QStringLiteral("Could not confirm focus on the selected window.")};
     }
     Status setMinimized(const QString &id, bool minimized) override {
         if (auto status = accessibilityStatus(); !status) return status;
